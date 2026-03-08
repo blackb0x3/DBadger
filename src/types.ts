@@ -91,9 +91,16 @@ export interface ResultSummary {
   details?: JsonValue;
 }
 
+export interface SqlResultColumn {
+  key: string;
+  name: string;
+  dataType: string;
+  nullable?: boolean | null;
+}
+
 export interface TableQueryResult {
   kind: "table";
-  columns: string[];
+  columns: SqlResultColumn[];
   rows: Record<string, JsonValue>[];
   rowCount: number;
   executionTimeMs: number;

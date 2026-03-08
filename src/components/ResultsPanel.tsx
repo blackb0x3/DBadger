@@ -5,7 +5,7 @@ import {
   type ColumnDef,
 } from "@tanstack/react-table";
 
-import type { JsonValue, QueryExecutionResult } from "../types";
+import type { JsonValue, QueryExecutionResult, SqlResultColumn } from "../types";
 import { JsonTree } from "./JsonTree";
 
 interface ResultsPanelProps {
@@ -72,8 +72,8 @@ function TableResultView({
   result: Extract<QueryExecutionResult, { kind: "table" }>;
 }) {
   const columns: ColumnDef<Record<string, JsonValue>>[] = result.columns.map((column) => ({
-    accessorKey: column,
-    header: column,
+    accessorKey: column.key,
+    header: () => <TableColumnHeader column={column} />,
     cell: ({ getValue }) => <CellValue value={getValue<JsonValue>()} />,
   }));
 
@@ -241,6 +241,21 @@ function CellValue({ value }: { value: JsonValue }) {
   }
 
   return <span>{String(value)}</span>;
+}
+
+function TableColumnHeader({ column }: { column: SqlResultColumn }) {
+  const nullableLabel =
+    column.nullable === true ? "nullable" : column.nullable === false ? "not null" : undefined;
+
+  return (
+    <div>
+      <div className="font-medium text-slate-200">{column.name}</div>
+      <div className="mt-1 text-[10px] uppercase tracking-[0.16em] text-slate-500">
+        {column.dataType}
+        {nullableLabel ? ` • ${nullableLabel}` : ""}
+      </div>
+    </div>
+  );
 }
 
 function isRecord(value: JsonValue): value is Record<string, JsonValue> {

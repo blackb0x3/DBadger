@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sqlx::{
     any::{install_default_drivers, AnyPoolOptions},
-    AnyPool, Column, Row,
+    AnyPool, Column, Executor, Row, TypeInfo,
 };
 use sqlx_core::any::AnyValueKind;
 
@@ -81,10 +81,19 @@ pub struct ResultSummary {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SqlResultColumn {
+    pub key: String,
+    pub name: String,
+    pub data_type: String,
+    pub nullable: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum QueryExecutionResult {
     Table {
-        columns: Vec<String>,
+        columns: Vec<SqlResultColumn>,
         rows: Vec<Map<String, Value>>,
         row_count: usize,
         execution_time_ms: u64,
@@ -160,30 +169,18 @@ impl DatabaseAdapter for SqlAdapter {
     async fn execute_query(&self, query: &str) -> Result<QueryExecutionResult> {
         let started_at = Instant::now();
         let pool = self.connect_sql(None).await?;
-        let normalized = query.trim().to_ascii_lowercase();
-        let should_fetch_rows = normalized.starts_with("select")
-            || normalized.starts_with("with")
-            || normalized.starts_with("pragma")
-            || normalized.starts_with("show")
-            || normalized.starts_with("describe")
-            || normalized.starts_with("explain")
-            || normalized.contains(" returning ");
+        let describe = (&pool).describe(query).await?;
+        let columns = sql_result_columns(&describe);
 
-        if should_fetch_rows {
+        if !columns.is_empty() {
             let rows: Vec<sqlx::any::AnyRow> = sqlx::query(query).fetch_all(&pool).await?;
-            let columns = rows
-                .first()
-                .map(|row: &sqlx::any::AnyRow| {
-                    row.columns()
-                        .iter()
-                        .map(|column| column.name().to_string())
-                        .collect::<Vec<_>>()
-                })
-                .unwrap_or_default();
-            let payload = rows.iter().map(any_row_to_json).collect::<Vec<_>>();
+            let payload = rows
+                .iter()
+                .map(|row| any_row_to_json(row, &columns))
+                .collect::<Vec<_>>();
             let row_count = payload.len();
             let message = if row_count == 0 {
-                Some("Query completed without returning rows.".to_string())
+                Some("Query returned 0 rows.".to_string())
             } else {
                 None
             };
@@ -816,7 +813,40 @@ fn connection_label(connection: &ConnectionConfig) -> &'static str {
     }
 }
 
-fn any_row_to_json(row: &sqlx::any::AnyRow) -> Map<String, Value> {
+fn sql_result_columns(describe: &sqlx::Describe<sqlx::Any>) -> Vec<SqlResultColumn> {
+    let mut seen_names = HashMap::new();
+
+    describe
+        .columns()
+        .iter()
+        .enumerate()
+        .map(|(index, column)| {
+            let base_name = if column.name().is_empty() {
+                format!("column_{}", index + 1)
+            } else {
+                column.name().to_string()
+            };
+            let occurrence = seen_names
+                .entry(base_name.clone())
+                .and_modify(|count| *count += 1)
+                .or_insert(1);
+            let key = if *occurrence == 1 {
+                base_name.clone()
+            } else {
+                format!("{base_name}__{}", *occurrence)
+            };
+
+            SqlResultColumn {
+                key,
+                name: base_name,
+                data_type: column.type_info().name().to_string(),
+                nullable: describe.nullable(index),
+            }
+        })
+        .collect()
+}
+
+fn any_row_to_json(row: &sqlx::any::AnyRow, columns: &[SqlResultColumn]) -> Map<String, Value> {
     let mut map = Map::new();
 
     for (index, column) in row.columns().iter().enumerate() {
@@ -832,7 +862,11 @@ fn any_row_to_json(row: &sqlx::any::AnyRow) -> Map<String, Value> {
             AnyValueKind::Blob(value) => Value::String(format!("binary({} bytes)", value.len())),
             _ => Value::Null,
         };
-        map.insert(column.name().to_string(), value);
+        let key = columns
+            .get(index)
+            .map(|entry| entry.key.clone())
+            .unwrap_or_else(|| column.name().to_string());
+        map.insert(key, value);
     }
 
     map
