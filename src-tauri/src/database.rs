@@ -72,8 +72,18 @@ pub enum ConnectionConfig {
         database: String,
         encrypt: bool,
         trust_server_certificate: bool,
+        #[serde(default = "default_azure_sql_schema_visibility")]
+        schema_visibility: AzureSqlSchemaVisibility,
         auth: AzureSqlAuth,
     },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum AzureSqlSchemaVisibility {
+    #[default]
+    DboOnly,
+    All,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -266,7 +276,11 @@ impl DatabaseAdapter for SqlAdapter {
                 logs.push(query_log_entry(
                     format!("log-statement-{}", statement_index + 1),
                     "info",
-                    format!("Statement {} returned {} rows", statement_index + 1, row_count),
+                    format!(
+                        "Statement {} returned {} rows",
+                        statement_index + 1,
+                        row_count
+                    ),
                     Some(statement.to_string()),
                     Some(statement_index + 1),
                 ));
@@ -553,10 +567,14 @@ impl DatabaseAdapter for AzureSqlAdapter {
                     .await?
                     .into_first_result()
                     .await?;
-
-                Ok(rows
+                let schema_names = rows
                     .into_iter()
                     .filter_map(|row| row.get::<&str, _>("name").map(ToOwned::to_owned))
+                    .collect::<Vec<_>>();
+                let visible_schema_names = self.visible_schema_names(schema_names);
+
+                Ok(visible_schema_names
+                    .into_iter()
                     .map(|schema_name| {
                         schema_node(
                             "schema",
@@ -692,6 +710,28 @@ impl AzureSqlAdapter {
         match &self.connection {
             ConnectionConfig::AzureSql { database, .. } => database,
             _ => unreachable!("Azure SQL adapter received non-Azure SQL connection"),
+        }
+    }
+
+    fn schema_visibility(&self) -> AzureSqlSchemaVisibility {
+        match &self.connection {
+            ConnectionConfig::AzureSql {
+                schema_visibility, ..
+            } => schema_visibility.clone(),
+            _ => unreachable!("Azure SQL adapter received non-Azure SQL connection"),
+        }
+    }
+
+    fn visible_schema_names(&self, schema_names: Vec<String>) -> Vec<String> {
+        match self.schema_visibility() {
+            AzureSqlSchemaVisibility::All => schema_names,
+            AzureSqlSchemaVisibility::DboOnly => {
+                if schema_names.iter().any(|schema_name| schema_name == "dbo") {
+                    vec!["dbo".to_string()]
+                } else {
+                    schema_names
+                }
+            }
         }
     }
 
@@ -1291,6 +1331,10 @@ fn connection_label(connection: &ConnectionConfig) -> &'static str {
     }
 }
 
+fn default_azure_sql_schema_visibility() -> AzureSqlSchemaVisibility {
+    AzureSqlSchemaVisibility::DboOnly
+}
+
 fn sql_result_columns(describe: &sqlx::Describe<sqlx::Any>) -> Vec<SqlResultColumn> {
     let mut seen_names = HashMap::new();
 
@@ -1529,7 +1573,10 @@ async fn azure_query_result_sets(
         logs.push(query_log_entry(
             format!("log-statement-{statement_index}"),
             "info",
-            format!("Statement {} completed without a row result set", statement_index),
+            format!(
+                "Statement {} completed without a row result set",
+                statement_index
+            ),
             Some(query.to_string()),
             Some(statement_index),
         ));
@@ -1586,7 +1633,10 @@ fn elapsed_ms(started_at: Instant) -> u64 {
     started_at.elapsed().as_millis() as u64
 }
 
-fn single_execution_result(result: QueryResultSetData, started_at: Instant) -> QueryExecutionResult {
+fn single_execution_result(
+    result: QueryResultSetData,
+    started_at: Instant,
+) -> QueryExecutionResult {
     QueryExecutionResult {
         result_sets: vec![QueryResultSet {
             id: "result-1".to_string(),

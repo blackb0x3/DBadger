@@ -32,13 +32,7 @@ export function SchemaBrowser({
   const [treeState, setTreeState] = useState<Record<string, TreeState>>({});
 
   useEffect(() => {
-    setTreeState((current) =>
-      Object.fromEntries(
-        Object.entries(current).filter(([key]) =>
-          connections.some((connection) => key.startsWith(`${connection.id}:`)),
-        ),
-      ),
-    );
+    setTreeState({});
   }, [connections]);
 
   async function toggleNode(connection: ConnectionConfig, node?: SchemaNode) {

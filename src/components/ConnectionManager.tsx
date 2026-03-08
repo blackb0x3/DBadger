@@ -4,6 +4,7 @@ import { databaseLabel } from "../lib/query";
 import type {
   AppToast,
   AzureSqlAuth,
+  AzureSqlSchemaVisibility,
   ConnectionConfig,
   ConnectionTestResult,
   DatabaseKind,
@@ -425,6 +426,27 @@ function ConnectionFields({
                 <option value="true">Trust any cert</option>
               </select>
             </Field>
+            <Field label="Schema navigator">
+              <select
+                className="db-input"
+                value={draft.schemaVisibility}
+                onChange={(event) =>
+                  onChange({
+                    ...draft,
+                    schemaVisibility:
+                      event.currentTarget.value as AzureSqlSchemaVisibility,
+                  })
+                }
+              >
+                <option value="dboOnly">Show `dbo` only</option>
+                <option value="all">Show all user schemas</option>
+              </select>
+            </Field>
+          </div>
+          <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-4 text-sm text-slate-400">
+            Azure SQL connections default to the `dbo` schema in the navigator.
+            Switch this to all schemas only when you need to browse additional
+            database objects.
           </div>
           <AzureSqlAuthFields
             auth={draft.auth}
@@ -603,6 +625,7 @@ function makeDraft(
         database: "",
         encrypt: true,
         trustServerCertificate: false,
+        schemaVisibility: "dboOnly",
         auth: makeAzureSqlAuth("sql"),
       };
   }

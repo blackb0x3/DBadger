@@ -6,7 +6,7 @@ import {
   writeTextFile,
 } from "@tauri-apps/plugin-fs";
 
-import type { ConnectionConfig, StoredConnections } from "../types";
+import type { AzureSqlAuth, ConnectionConfig, StoredConnections } from "../types";
 
 const CONNECTIONS_DIR = "dbadger";
 const CONNECTIONS_FILE = `${CONNECTIONS_DIR}/connections.json`;
@@ -63,7 +63,7 @@ async function ensureStorageDir() {
 }
 
 function normalizeConnection(connection: ConnectionConfig): ConnectionConfig {
-  if (connection.kind !== "azuresql" || "auth" in connection) {
+  if (connection.kind !== "azuresql") {
     return connection;
   }
 
@@ -76,6 +76,15 @@ function normalizeConnection(connection: ConnectionConfig): ConnectionConfig {
     database: string;
     encrypt: boolean;
     trustServerCertificate: boolean;
+    schemaVisibility?: "dboOnly" | "all";
+    auth?: {
+      mode: "sql" | "entraDeveloper" | "entraServicePrincipal" | "entraManagedIdentity";
+      username?: string;
+      password?: string;
+      tenantId?: string;
+      clientId?: string;
+      clientSecret?: string;
+    };
     username?: string;
     password?: string;
   };
@@ -89,10 +98,50 @@ function normalizeConnection(connection: ConnectionConfig): ConnectionConfig {
     database: legacyConnection.database,
     encrypt: legacyConnection.encrypt,
     trustServerCertificate: legacyConnection.trustServerCertificate,
-    auth: {
-      mode: "sql",
-      username: legacyConnection.username ?? "",
-      password: legacyConnection.password ?? "",
-    },
+    schemaVisibility:
+      legacyConnection.schemaVisibility === "all" ? "all" : "dboOnly",
+    auth: normalizeAzureSqlAuth(legacyConnection),
   };
+}
+
+function normalizeAzureSqlAuth(connection: {
+  auth?: {
+    mode: "sql" | "entraDeveloper" | "entraServicePrincipal" | "entraManagedIdentity";
+    username?: string;
+    password?: string;
+    tenantId?: string;
+    clientId?: string;
+    clientSecret?: string;
+  };
+  username?: string;
+  password?: string;
+}): AzureSqlAuth {
+  switch (connection.auth?.mode) {
+    case "entraDeveloper":
+      return { mode: "entraDeveloper" };
+    case "entraServicePrincipal":
+      return {
+        mode: "entraServicePrincipal",
+        tenantId: connection.auth.tenantId ?? "",
+        clientId: connection.auth.clientId ?? "",
+        clientSecret: connection.auth.clientSecret ?? "",
+      };
+    case "entraManagedIdentity":
+      return {
+        mode: "entraManagedIdentity",
+        clientId: connection.auth.clientId || undefined,
+      };
+    case "sql":
+      return {
+        mode: "sql",
+        username: connection.auth.username ?? "",
+        password: connection.auth.password ?? "",
+      };
+    default:
+      return {
+        mode: "sql",
+        username: connection.username ?? "",
+        password: connection.password ?? "",
+      };
+  }
 }

@@ -16,6 +16,7 @@ export type DatabaseKind =
 export type TabSwitchingMode = "cycle" | "lastViewed";
 export type EditorWordWrapMode = "off" | "on";
 export type ToastTone = "info" | "success" | "error";
+export type AzureSqlSchemaVisibility = "dboOnly" | "all";
 
 interface BaseConnection {
   id: string;
@@ -59,6 +60,7 @@ export interface AzureSqlConnection extends BaseConnection {
   database: string;
   encrypt: boolean;
   trustServerCertificate: boolean;
+  schemaVisibility: AzureSqlSchemaVisibility;
   auth: AzureSqlAuth;
 }
 
