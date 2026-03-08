@@ -57,7 +57,7 @@ export function SettingsPanel({
             <SettingsSection
               eyebrow="Tabs"
               title="Keyboard tab switching"
-              description="Choose how DBadger should move between query tabs when keyboard navigation is enabled."
+              description="Choose how DBadger should move between query tabs when you press Ctrl+Tab or Cmd+Tab."
             >
               <OptionGrid<TabSwitchingMode>
                 value={settings.tabSwitchingMode}
@@ -114,8 +114,8 @@ export function SettingsPanel({
             <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-4 text-sm text-slate-400">
               <p>Changes save immediately after you select an option.</p>
               <p>
-                The tab-switching preference is stored now so keyboard behavior can
-                hook into the same setting in the next section.
+                The tab-switching preference applies immediately to keyboard
+                navigation in the editor and workspace.
               </p>
             </div>
             <button

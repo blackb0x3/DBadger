@@ -1,5 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
-import { startTransition, useCallback, useEffect, useState } from "react";
+import {
+  startTransition,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useState,
+} from "react";
 
 import { ConnectionManager } from "./components/ConnectionManager";
 import { QueryTabs } from "./components/QueryTabs";
@@ -25,6 +31,12 @@ import type {
   SchemaNode,
 } from "./types";
 
+interface TabSwitchSession {
+  modifierKey: "Control" | "Meta";
+  candidateTabIds: string[];
+  selectedIndex: number;
+}
+
 function App() {
   const [connections, setConnections] = useState<ConnectionConfig[]>([]);
   const [loadingConnections, setLoadingConnections] = useState(true);
@@ -36,6 +48,8 @@ function App() {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
   const [savingSettings, setSavingSettings] = useState(false);
   const [toasts, setToasts] = useState<AppToast[]>([]);
+  const [tabHistory, setTabHistory] = useState<string[]>([]);
+  const [tabSwitchSession, setTabSwitchSession] = useState<TabSwitchSession | null>(null);
   const [resultsByTab, setResultsByTab] = useState<
     Record<string, QueryExecutionResult | undefined>
   >({});
@@ -109,6 +123,7 @@ function App() {
       const connection = connections.find((entry) => entry.id === activeConnectionId);
       const nextTab = makeQueryTab(0, connection);
       setActiveTabId(nextTab.id);
+      setTabHistory([nextTab.id]);
       return [nextTab];
     });
 
@@ -122,6 +137,150 @@ function App() {
       setActiveTabId(tabs[0].id);
     }
   }, [activeTabId, tabs]);
+
+  useEffect(() => {
+    const availableTabIds = new Set(tabs.map((tab) => tab.id));
+    setTabHistory((current) => current.filter((tabId) => availableTabIds.has(tabId)));
+  }, [tabs]);
+
+  useEffect(() => {
+    if (!activeTabId || !tabs.some((tab) => tab.id === activeTabId)) {
+      return;
+    }
+
+    if (tabSwitchSession) {
+      return;
+    }
+
+    setTabHistory((current) => recordTabVisit(current, activeTabId));
+  }, [activeTabId, tabSwitchSession, tabs]);
+
+  useEffect(() => {
+    if (!tabSwitchSession) {
+      return;
+    }
+
+    const availableTabIds = new Set(tabs.map((tab) => tab.id));
+    const candidateTabIds = tabSwitchSession.candidateTabIds.filter((tabId) =>
+      availableTabIds.has(tabId),
+    );
+
+    if (candidateTabIds.length === 0) {
+      setTabSwitchSession(null);
+      return;
+    }
+
+    const selectedIndex = Math.min(
+      tabSwitchSession.selectedIndex,
+      candidateTabIds.length - 1,
+    );
+
+    if (
+      candidateTabIds.length !== tabSwitchSession.candidateTabIds.length ||
+      selectedIndex !== tabSwitchSession.selectedIndex
+    ) {
+      setTabSwitchSession({
+        ...tabSwitchSession,
+        candidateTabIds,
+        selectedIndex,
+      });
+    }
+  }, [tabSwitchSession, tabs]);
+
+  const handleTabShortcut = useEffectEvent(
+    (
+      direction: "forward" | "backward" = "forward",
+      modifierKey?: "Control" | "Meta",
+    ) => {
+      if (isConnectionManagerOpen || isSettingsOpen) {
+        return;
+      }
+
+      if (settings.tabSwitchingMode === "lastViewed" && modifierKey) {
+        const candidateTabIds =
+          tabSwitchSession?.modifierKey === modifierKey
+            ? tabSwitchSession.candidateTabIds
+            : getLastViewedCycleTabIds(tabs, activeTabId, tabHistory);
+
+        if (candidateTabIds.length === 0) {
+          return;
+        }
+
+        const step = direction === "backward" ? -1 : 1;
+        const startingIndex = direction === "backward" ? 0 : -1;
+        const previousIndex =
+          tabSwitchSession?.modifierKey === modifierKey
+            ? tabSwitchSession.selectedIndex
+            : startingIndex;
+        const selectedIndex = modulo(previousIndex + step, candidateTabIds.length);
+        const nextTabId = candidateTabIds[selectedIndex];
+
+        setTabSwitchSession({
+          modifierKey,
+          candidateTabIds,
+          selectedIndex,
+        });
+        setActiveTabId(nextTabId);
+        return;
+      }
+
+      const nextTabId = resolveNextTabId(
+        tabs,
+        activeTabId,
+        settings.tabSwitchingMode,
+        tabHistory,
+        direction,
+      );
+
+      if (nextTabId && nextTabId !== activeTabId) {
+        setActiveTabId(nextTabId);
+      }
+    },
+  );
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Tab" || !(event.ctrlKey || event.metaKey) || event.altKey) {
+        return;
+      }
+
+      if (isConnectionManagerOpen || isSettingsOpen || tabs.length < 2) {
+        return;
+      }
+
+      event.preventDefault();
+      handleTabShortcut(
+        event.shiftKey ? "backward" : "forward",
+        event.metaKey ? "Meta" : "Control",
+      );
+    }
+
+    function handleKeyUp(event: KeyboardEvent) {
+      if (event.key === tabSwitchSession?.modifierKey) {
+        setTabSwitchSession(null);
+      }
+    }
+
+    function handleWindowBlur() {
+      setTabSwitchSession(null);
+    }
+
+    window.addEventListener("keydown", handleKeyDown, true);
+    window.addEventListener("keyup", handleKeyUp, true);
+    window.addEventListener("blur", handleWindowBlur);
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown, true);
+      window.removeEventListener("keyup", handleKeyUp, true);
+      window.removeEventListener("blur", handleWindowBlur);
+    };
+  }, [
+    handleTabShortcut,
+    isConnectionManagerOpen,
+    isSettingsOpen,
+    tabSwitchSession?.modifierKey,
+    tabs.length,
+  ]);
 
   async function persistConnections(nextConnections: ConnectionConfig[]) {
     try {
@@ -188,14 +347,27 @@ function App() {
   }
 
   function closeTab(tabId: string) {
-    setTabs((current) => {
-      const remaining = current.filter((tab) => tab.id !== tabId);
-      const fallback = remaining[remaining.length - 1];
+    const remainingTabs = tabs.filter((tab) => tab.id !== tabId);
+    const remainingHistory = tabHistory.filter((historyTabId) => historyTabId !== tabId);
+
+    if (remainingTabs.length === 0) {
+      const replacementTab = makeQueryTab(0);
+      setTabs([replacementTab]);
+      setActiveTabId(replacementTab.id);
+      setTabHistory([replacementTab.id]);
+    } else {
+      setTabs(remainingTabs);
+      setTabHistory(remainingHistory);
+
       if (activeTabId === tabId) {
-        setActiveTabId(fallback?.id);
+        setActiveTabId(
+          remainingHistory.find((historyTabId) =>
+            remainingTabs.some((tab) => tab.id === historyTabId),
+          ) ?? remainingTabs[remainingTabs.length - 1]?.id,
+        );
       }
-      return remaining.length > 0 ? remaining : [makeQueryTab(0)];
-    });
+    }
+
     setResultsByTab((current) => {
       const next = { ...current };
       delete next[tabId];
@@ -408,6 +580,69 @@ function upsertConnection(
   }
 
   return connections.map((entry) => (entry.id === connection.id ? connection : entry));
+}
+
+function recordTabVisit(history: string[], tabId: string) {
+  return [tabId, ...history.filter((entry) => entry !== tabId)];
+}
+
+function getLastViewedCycleTabIds(
+  tabs: QueryTab[],
+  activeTabId: string | undefined,
+  tabHistory: string[],
+) {
+  const currentTabId = activeTabId ?? tabs[0]?.id;
+
+  if (!currentTabId) {
+    return [];
+  }
+
+  const availableTabIds = new Set(tabs.map((tab) => tab.id));
+  const previousTabIds = tabHistory.filter(
+    (tabId) => tabId !== currentTabId && availableTabIds.has(tabId),
+  );
+
+  return [...previousTabIds, currentTabId];
+}
+
+function resolveNextTabId(
+  tabs: QueryTab[],
+  activeTabId: string | undefined,
+  switchingMode: AppSettings["tabSwitchingMode"],
+  tabHistory: string[],
+  direction: "forward" | "backward",
+) {
+  if (tabs.length < 2) {
+    return undefined;
+  }
+
+  const currentTabId = activeTabId ?? tabs[0]?.id;
+
+  if (!currentTabId) {
+    return tabs[0]?.id;
+  }
+
+  if (switchingMode === "lastViewed") {
+    return (
+      tabHistory.find((tabId) => tabId !== currentTabId && tabs.some((tab) => tab.id === tabId)) ??
+      tabs.find((tab) => tab.id !== currentTabId)?.id
+    );
+  }
+
+  const currentIndex = tabs.findIndex((tab) => tab.id === currentTabId);
+
+  if (currentIndex === -1) {
+    return tabs[0]?.id;
+  }
+
+  const nextIndex =
+    (currentIndex + (direction === "backward" ? -1 : 1) + tabs.length) % tabs.length;
+
+  return tabs[nextIndex]?.id;
+}
+
+function modulo(value: number, length: number) {
+  return ((value % length) + length) % length;
 }
 
 export default App;
