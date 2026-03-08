@@ -4,8 +4,16 @@ import {
   useReactTable,
   type ColumnDef,
 } from "@tanstack/react-table";
+import { useEffect, useState } from "react";
 
-import type { JsonValue, QueryExecutionResult, SqlResultColumn } from "../types";
+import type {
+  JsonValue,
+  QueryExecutionResult,
+  QueryLogEntry,
+  QueryResultSet,
+  QueryResultSetData,
+  SqlResultColumn,
+} from "../types";
 import { JsonTree } from "./JsonTree";
 
 interface ResultsPanelProps {
@@ -15,6 +23,17 @@ interface ResultsPanelProps {
 }
 
 export function ResultsPanel({ result, error, running }: ResultsPanelProps) {
+  const [activeViewId, setActiveViewId] = useState<string>();
+
+  useEffect(() => {
+    if (!result) {
+      setActiveViewId(undefined);
+      return;
+    }
+
+    setActiveViewId(result.resultSets[0]?.id ?? (result.logs.length > 0 ? "logs" : undefined));
+  }, [result]);
+
   if (running) {
     return (
       <section className="flex h-full items-center justify-center bg-slate-950/60">
@@ -40,36 +59,117 @@ export function ResultsPanel({ result, error, running }: ResultsPanelProps) {
     return (
       <section className="flex h-full items-center justify-center bg-slate-950/60">
         <p className="max-w-sm text-center text-sm text-slate-500">
-          Query results will appear here. SQL renders as a grid, while MongoDB and Neo4j results
-          keep a raw JSON view beside the structured preview.
+          Query results will appear here. SQL scripts can now return multiple result
+          tabs plus a dedicated logs view, while MongoDB and Neo4j keep their
+          structured JSON preview.
         </p>
       </section>
     );
   }
 
-  if (result.kind === "table") {
-    return <TableResultView result={result} />;
+  const hasLogs = result.logs.length > 0;
+  const shouldShowTabs = result.resultSets.length > 1 || hasLogs;
+  const activeResultSet =
+    result.resultSets.find((entry) => entry.id === activeViewId) ?? result.resultSets[0];
+  const activeView = activeViewId === "logs" && hasLogs ? "logs" : "result";
+
+  if (!shouldShowTabs && activeResultSet) {
+    return renderResultSet(activeResultSet, result.executionTimeMs);
   }
 
-  if (result.kind === "message") {
-    return (
-      <section className="h-full space-y-4 overflow-auto bg-slate-950/60 p-5">
-        <ResultMeta executionTimeMs={result.executionTimeMs} summary={result.summary} />
-        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-50">
-          {result.message}
+  return (
+    <section className="flex h-full flex-col bg-slate-950/60">
+      <div className="border-b border-slate-900 bg-slate-950/90 px-4 py-3">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-auto">
+            {result.resultSets.map((resultSet) => (
+              <button
+                key={resultSet.id}
+                type="button"
+                className={`shrink-0 rounded-full border px-3 py-1.5 text-sm transition ${
+                  activeView === "result" && activeResultSet?.id === resultSet.id
+                    ? "border-amber-300/40 bg-amber-400/10 text-amber-100"
+                    : "border-slate-800 bg-slate-950/80 text-slate-400 hover:border-slate-700 hover:text-slate-200"
+                }`}
+                onClick={() => setActiveViewId(resultSet.id)}
+              >
+                {resultSet.label}
+              </button>
+            ))}
+            {hasLogs ? (
+              <button
+                type="button"
+                className={`shrink-0 rounded-full border px-3 py-1.5 text-sm transition ${
+                  activeView === "logs"
+                    ? "border-sky-300/35 bg-sky-400/10 text-sky-100"
+                    : "border-slate-800 bg-slate-950/80 text-slate-400 hover:border-slate-700 hover:text-slate-200"
+                }`}
+                onClick={() => setActiveViewId("logs")}
+              >
+                Logs
+              </button>
+            ) : null}
+          </div>
+          <ResultMeta executionTimeMs={result.executionTimeMs} />
         </div>
-        {result.summary?.details ? <JsonTree value={result.summary.details} /> : null}
-      </section>
-    );
-  }
+      </div>
 
-  return <DocumentResultView result={result} />;
+      <div className="min-h-0 flex-1">
+        {activeView === "logs" ? (
+          <LogsView logs={result.logs} executionTimeMs={result.executionTimeMs} />
+        ) : activeResultSet ? (
+          renderResultSet(activeResultSet, result.executionTimeMs, false)
+        ) : (
+          <section className="flex h-full items-center justify-center bg-slate-950/60">
+            <p className="text-sm text-slate-500">No result sets were returned.</p>
+          </section>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function renderResultSet(
+  resultSet: QueryResultSet,
+  executionTimeMs: number,
+  showMeta = true,
+) {
+  switch (resultSet.result.kind) {
+    case "table":
+      return (
+        <TableResultView
+          result={resultSet.result}
+          executionTimeMs={executionTimeMs}
+          showMeta={showMeta}
+        />
+      );
+    case "message":
+      return (
+        <MessageResultView
+          result={resultSet.result}
+          executionTimeMs={executionTimeMs}
+          showMeta={showMeta}
+        />
+      );
+    case "documents":
+      return (
+        <DocumentResultView
+          result={resultSet.result}
+          executionTimeMs={executionTimeMs}
+          showMeta={showMeta}
+        />
+      );
+  }
 }
 
 function TableResultView({
   result,
+  executionTimeMs,
+  showMeta,
 }: {
-  result: Extract<QueryExecutionResult, { kind: "table" }>;
+  result: Extract<QueryResultSetData, { kind: "table" }>;
+  executionTimeMs: number;
+  showMeta: boolean;
 }) {
   const columns: ColumnDef<Record<string, JsonValue>>[] = result.columns.map((column) => ({
     accessorKey: column.key,
@@ -85,10 +185,12 @@ function TableResultView({
 
   return (
     <section className="flex h-full flex-col bg-slate-950/60">
-      <div className="border-b border-slate-900 bg-slate-950/90 px-5 py-3">
-        <ResultMeta executionTimeMs={result.executionTimeMs} summary={{ rows: result.rowCount }} />
-        {result.message ? <p className="mt-1 text-xs text-slate-400">{result.message}</p> : null}
-      </div>
+      {showMeta ? (
+        <div className="border-b border-slate-900 bg-slate-950/90 px-5 py-3">
+          <ResultMeta executionTimeMs={executionTimeMs} summary={{ rows: result.rowCount }} />
+          {result.message ? <p className="mt-1 text-xs text-slate-400">{result.message}</p> : null}
+        </div>
+      ) : null}
       <div className="min-h-0 overflow-auto">
         <table className="min-w-full border-collapse text-left text-sm">
           <thead className="sticky top-0 z-10 bg-slate-900/95">
@@ -124,10 +226,34 @@ function TableResultView({
   );
 }
 
+function MessageResultView({
+  result,
+  executionTimeMs,
+  showMeta,
+}: {
+  result: Extract<QueryResultSetData, { kind: "message" }>;
+  executionTimeMs: number;
+  showMeta: boolean;
+}) {
+  return (
+    <section className="h-full space-y-4 overflow-auto bg-slate-950/60 p-5">
+      {showMeta ? <ResultMeta executionTimeMs={executionTimeMs} summary={result.summary} /> : null}
+      <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-50">
+        {result.message}
+      </div>
+      {result.summary?.details ? <JsonTree value={result.summary.details} /> : null}
+    </section>
+  );
+}
+
 function DocumentResultView({
   result,
+  executionTimeMs,
+  showMeta,
 }: {
-  result: Extract<QueryExecutionResult, { kind: "documents" }>;
+  result: Extract<QueryResultSetData, { kind: "documents" }>;
+  executionTimeMs: number;
+  showMeta: boolean;
 }) {
   const objectDocuments = result.documents.filter(isRecord);
   const columns = Array.from(
@@ -150,12 +276,14 @@ function DocumentResultView({
 
   return (
     <section className="flex h-full flex-col bg-slate-950/60">
-      <div className="border-b border-slate-900 bg-slate-950/90 px-5 py-3">
-        <ResultMeta
-          executionTimeMs={result.executionTimeMs}
-          summary={result.summary ?? { rows: result.rowCount }}
-        />
-      </div>
+      {showMeta ? (
+        <div className="border-b border-slate-900 bg-slate-950/90 px-5 py-3">
+          <ResultMeta
+            executionTimeMs={executionTimeMs}
+            summary={result.summary ?? { rows: result.rowCount }}
+          />
+        </div>
+      ) : null}
       <div className="grid min-h-0 flex-1 gap-px bg-slate-900 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
         <div className="min-h-0 overflow-auto bg-slate-950 p-4">
           <h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">
@@ -192,7 +320,9 @@ function DocumentResultView({
               </tbody>
             </table>
           ) : (
-            <p className="text-sm text-slate-500">The result is not a flat object list, so only the JSON view is available.</p>
+            <p className="text-sm text-slate-500">
+              The result is not a flat object list, so only the JSON view is available.
+            </p>
           )}
         </div>
         <div className="min-h-0 overflow-auto bg-[#0b111d] p-4">
@@ -207,6 +337,48 @@ function DocumentResultView({
             ))}
           </div>
         </div>
+      </div>
+    </section>
+  );
+}
+
+function LogsView({
+  logs,
+  executionTimeMs,
+}: {
+  logs: QueryLogEntry[];
+  executionTimeMs: number;
+}) {
+  return (
+    <section className="h-full overflow-auto bg-slate-950/60 p-5">
+      <ResultMeta executionTimeMs={executionTimeMs} />
+      <div className="mt-4 space-y-3">
+        {logs.map((entry) => (
+          <div
+            key={entry.id}
+            className={`rounded-2xl border p-4 ${
+              entry.tone === "success"
+                ? "border-emerald-500/25 bg-emerald-500/8"
+                : entry.tone === "error"
+                  ? "border-rose-500/25 bg-rose-500/8"
+                  : "border-slate-800 bg-slate-950/80"
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-3">
+              {entry.statementIndex ? (
+                <span className="rounded-full border border-slate-700 px-2 py-0.5 text-[10px] uppercase tracking-[0.16em] text-slate-400">
+                  Statement {entry.statementIndex}
+                </span>
+              ) : null}
+              <span className="text-sm font-medium text-slate-100">{entry.title}</span>
+            </div>
+            {entry.message ? (
+              <pre className="mt-3 overflow-auto whitespace-pre-wrap break-words rounded-2xl border border-slate-800 bg-[#0b111d] p-3 text-xs text-slate-300">
+                {entry.message}
+              </pre>
+            ) : null}
+          </div>
+        ))}
       </div>
     </section>
   );
@@ -259,5 +431,5 @@ function TableColumnHeader({ column }: { column: SqlResultColumn }) {
 }
 
 function isRecord(value: JsonValue): value is Record<string, JsonValue> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }

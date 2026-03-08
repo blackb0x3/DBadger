@@ -1,4 +1,6 @@
 import Editor, { type OnMount } from "@monaco-editor/react";
+import { useEffectEvent, useRef } from "react";
+import type { editor } from "monaco-editor";
 
 import { configureMonaco } from "../lib/monaco";
 import { databaseLabel, getLanguageForConnection } from "../lib/query";
@@ -12,7 +14,7 @@ interface QueryTabsProps {
   onAddTab: () => void;
   onCloseTab: (tabId: string) => void;
   onUpdateTab: (tabId: string, patch: Partial<QueryTab>) => void;
-  onRun: () => void;
+  onRun: (query: string) => void;
   running: boolean;
   editorWordWrap: EditorWordWrapMode;
 }
@@ -33,11 +35,28 @@ export function QueryTabs({
   const activeConnection = connections.find(
     (connection) => connection.id === activeTab?.connectionId,
   );
+  const editorInstanceRef = useRef<editor.IStandaloneCodeEditor | null>(null);
 
-  const handleMount: OnMount = (_, monaco) => {
+  const runActiveQuery = useEffectEvent(() => {
+    if (!activeTab) {
+      return;
+    }
+
+    onRun(resolveQueryToRun(editorInstanceRef.current, activeTab.query));
+  });
+
+  const handleMount: OnMount = (editor, monaco) => {
+    editorInstanceRef.current = editor;
     configureMonaco(monaco);
     monaco.editor.setTheme("dbadger-dark");
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
+      runActiveQuery();
+    });
   };
+
+  function handleRun() {
+    runActiveQuery();
+  }
 
   return (
     <section className="flex h-full flex-col bg-[#101726]">
@@ -118,7 +137,7 @@ export function QueryTabs({
             type="button"
             className="db-button-primary"
             disabled={!activeTab || running}
-            onClick={onRun}
+            onClick={handleRun}
           >
             {running ? "Running…" : "Run query"}
           </button>
@@ -158,4 +177,22 @@ export function QueryTabs({
       </div>
     </section>
   );
+}
+
+function resolveQueryToRun(
+  editorInstance: editor.IStandaloneCodeEditor | null,
+  fallbackQuery: string,
+) {
+  const selection = editorInstance?.getSelection();
+  const model = editorInstance?.getModel();
+
+  if (selection && model && !selection.isEmpty()) {
+    const selectedQuery = model.getValueInRange(selection).trim();
+
+    if (selectedQuery.length > 0) {
+      return selectedQuery;
+    }
+  }
+
+  return editorInstance?.getValue() ?? fallbackQuery;
 }

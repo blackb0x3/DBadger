@@ -242,7 +242,7 @@ function App() {
     })();
   }
 
-  async function runQuery() {
+  async function runQuery(query: string) {
     if (!activeTab) {
       return;
     }
@@ -259,6 +259,14 @@ function App() {
       return;
     }
 
+    if (query.trim().length === 0) {
+      setErrorsByTab((current) => ({
+        ...current,
+        [activeTab.id]: "Enter a query or select non-empty text before running.",
+      }));
+      return;
+    }
+
     setRunningTabId(activeTab.id);
     setErrorsByTab((current) => ({
       ...current,
@@ -268,7 +276,7 @@ function App() {
     try {
       const result = await invoke<QueryExecutionResult>("execute_query", {
         connection,
-        query: activeTab.query,
+        query,
       });
 
       startTransition(() => {

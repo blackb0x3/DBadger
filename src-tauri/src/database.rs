@@ -22,7 +22,7 @@ use sqlx::{
 use sqlx_core::any::AnyValueKind;
 use tiberius::{
     error::Error as TiberiusError, AuthMethod, Client as TiberiusClient, ColumnData, ColumnType,
-    Config as TiberiusConfig, EncryptionLevel,
+    Config as TiberiusConfig, EncryptionLevel, QueryItem,
 };
 use tokio::net::TcpStream;
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
@@ -130,24 +130,47 @@ pub struct SqlResultColumn {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueryExecutionResult {
+    pub result_sets: Vec<QueryResultSet>,
+    pub logs: Vec<QueryLogEntry>,
+    pub execution_time_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueryResultSet {
+    pub id: String,
+    pub label: String,
+    pub result: QueryResultSetData,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueryLogEntry {
+    pub id: String,
+    pub tone: String,
+    pub title: String,
+    pub message: Option<String>,
+    pub statement_index: Option<usize>,
+}
+
+#[derive(Debug, Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
-pub enum QueryExecutionResult {
+pub enum QueryResultSetData {
     Table {
         columns: Vec<SqlResultColumn>,
         rows: Vec<Map<String, Value>>,
         row_count: usize,
-        execution_time_ms: u64,
         message: Option<String>,
     },
     Documents {
         documents: Vec<Value>,
         row_count: usize,
-        execution_time_ms: u64,
         summary: Option<ResultSummary>,
     },
     Message {
         message: String,
-        execution_time_ms: u64,
         summary: Option<ResultSummary>,
     },
 }
@@ -210,43 +233,61 @@ impl DatabaseAdapter for SqlAdapter {
     async fn execute_query(&self, query: &str) -> Result<QueryExecutionResult> {
         let started_at = Instant::now();
         let pool = self.connect_sql(None).await?;
-        let describe = (&pool).describe(query).await?;
-        let columns = sql_result_columns(&describe);
+        let mut conn = pool.acquire().await?;
+        let statements = split_sql_statements(query);
+        let mut result_sets = Vec::new();
+        let mut logs = Vec::new();
+        let mut result_index = 0usize;
 
-        if !columns.is_empty() {
-            let rows: Vec<sqlx::any::AnyRow> = sqlx::query(query).fetch_all(&pool).await?;
-            let payload = rows
-                .iter()
-                .map(|row| any_row_to_json(row, &columns))
-                .collect::<Vec<_>>();
-            let row_count = payload.len();
-            let message = if row_count == 0 {
-                Some("Query returned 0 rows.".to_string())
+        for (statement_index, statement) in statements.iter().enumerate() {
+            let describe = (&mut *conn).describe(statement).await?;
+            let columns = sql_result_columns(&describe);
+
+            if !columns.is_empty() {
+                let rows: Vec<sqlx::any::AnyRow> =
+                    sqlx::query(statement).fetch_all(&mut *conn).await?;
+                let payload = rows
+                    .iter()
+                    .map(|row| any_row_to_json(row, &columns))
+                    .collect::<Vec<_>>();
+                let row_count = payload.len();
+                result_index += 1;
+                result_sets.push(table_result_set(
+                    format!("result-{result_index}"),
+                    format!("Result {result_index}"),
+                    columns,
+                    payload,
+                    if row_count == 0 {
+                        Some("Query returned 0 rows.".to_string())
+                    } else {
+                        None
+                    },
+                ));
+                logs.push(query_log_entry(
+                    format!("log-statement-{}", statement_index + 1),
+                    "info",
+                    format!("Statement {} returned {} rows", statement_index + 1, row_count),
+                    Some(statement.to_string()),
+                    Some(statement_index + 1),
+                ));
             } else {
-                None
-            };
-
-            return Ok(QueryExecutionResult::Table {
-                columns,
-                row_count,
-                rows: payload,
-                execution_time_ms: elapsed_ms(started_at),
-                message,
-            });
+                let result: sqlx::any::AnyQueryResult =
+                    sqlx::query(statement).execute(&mut *conn).await?;
+                logs.push(query_log_entry(
+                    format!("log-statement-{}", statement_index + 1),
+                    "success",
+                    format!(
+                        "Statement {} completed with {} rows affected",
+                        statement_index + 1,
+                        result.rows_affected()
+                    ),
+                    Some(statement.to_string()),
+                    Some(statement_index + 1),
+                ));
+            }
         }
 
-        let result: sqlx::any::AnyQueryResult = sqlx::query(query).execute(&pool).await?;
-        Ok(QueryExecutionResult::Message {
-            message: format!(
-                "Statement completed. {} rows affected.",
-                result.rows_affected()
-            ),
-            execution_time_ms: elapsed_ms(started_at),
-            summary: Some(ResultSummary {
-                rows: Some(result.rows_affected() as usize),
-                details: None,
-            }),
-        })
+        Ok(bundle_execution_result(result_sets, logs, started_at))
     }
 }
 
@@ -574,82 +615,75 @@ impl DatabaseAdapter for AzureSqlAdapter {
     async fn execute_query(&self, query: &str) -> Result<QueryExecutionResult> {
         let started_at = Instant::now();
         let mut client = self.connect().await?;
+        let statements = split_sql_statements(query);
+        let mut result_sets = Vec::new();
+        let mut logs = Vec::new();
+        let mut result_index = 0usize;
 
-        match self.describe_query(&mut client, query).await {
-            Ok(columns) if !columns.is_empty() => {
-                let rows = azure_query_rows(&mut client, query).await?;
-                let payload = rows
-                    .iter()
-                    .map(|row| azure_row_to_json(row, &columns))
-                    .collect::<Vec<_>>();
-                let row_count = payload.len();
-                let message = if row_count == 0 {
-                    Some("Query returned 0 rows.".to_string())
-                } else {
-                    None
-                };
-
-                Ok(QueryExecutionResult::Table {
-                    columns,
-                    rows: payload,
-                    row_count,
-                    execution_time_ms: elapsed_ms(started_at),
-                    message,
-                })
-            }
-            Ok(_) => {
-                let result = client.execute(query, &[]).await?;
-                let rows_affected = result.total();
-
-                Ok(QueryExecutionResult::Message {
-                    message: format!("Statement completed. {} rows affected.", rows_affected),
-                    execution_time_ms: elapsed_ms(started_at),
-                    summary: Some(ResultSummary {
-                        rows: Some(rows_affected as usize),
-                        details: None,
-                    }),
-                })
-            }
-            Err(_) if azure_query_should_fetch_rows(query) => {
-                let mut stream = client.query(query, &[]).await?;
-                let columns = stream
-                    .columns()
-                    .await?
-                    .map(azure_stream_columns)
-                    .unwrap_or_default();
-                let rows = stream.into_first_result().await?;
-                let payload = rows
-                    .iter()
-                    .map(|row| azure_row_to_json(row, &columns))
-                    .collect::<Vec<_>>();
-                let row_count = payload.len();
-
-                Ok(QueryExecutionResult::Table {
-                    columns,
-                    rows: payload,
-                    row_count,
-                    execution_time_ms: elapsed_ms(started_at),
-                    message: if row_count == 0 {
-                        Some("Query returned 0 rows.".to_string())
-                    } else {
-                        None
-                    },
-                })
-            }
-            Err(_) => {
-                let result = client.execute(query, &[]).await?;
-                let rows_affected = result.total();
-
-                Ok(QueryExecutionResult::Message {
-                    message: format!("Statement completed. {} rows affected.", rows_affected),
-                    execution_time_ms: elapsed_ms(started_at),
-                    summary: Some(ResultSummary {
-                        rows: Some(rows_affected as usize),
-                        details: None,
-                    }),
-                })
+        for (statement_index, statement) in statements.iter().enumerate() {
+            match self.describe_query(&mut client, statement).await {
+                Ok(_columns) if !_columns.is_empty() => {
+                    let (mut statement_sets, mut statement_logs, next_index) =
+                        azure_query_result_sets(
+                            &mut client,
+                            statement,
+                            statement_index + 1,
+                            result_index,
+                        )
+                        .await?;
+                    result_sets.append(&mut statement_sets);
+                    logs.append(&mut statement_logs);
+                    result_index = next_index;
+                }
+                Ok(_) => {
+                    let result = client.execute(statement, &[]).await?;
+                    let row_counts = result.rows_affected().to_vec();
+                    let rows_affected: u64 = row_counts.iter().sum();
+                    logs.push(query_log_entry(
+                        format!("log-statement-{}", statement_index + 1),
+                        "success",
+                        format!(
+                            "Statement {} completed with {} rows affected",
+                            statement_index + 1,
+                            rows_affected
+                        ),
+                        Some(statement.to_string()),
+                        Some(statement_index + 1),
+                    ));
+                }
+                Err(_) if azure_query_should_fetch_rows(statement) => {
+                    let (mut statement_sets, mut statement_logs, next_index) =
+                        azure_query_result_sets(
+                            &mut client,
+                            statement,
+                            statement_index + 1,
+                            result_index,
+                        )
+                        .await?;
+                    result_sets.append(&mut statement_sets);
+                    logs.append(&mut statement_logs);
+                    result_index = next_index;
+                }
+                Err(_) => {
+                    let result = client.execute(statement, &[]).await?;
+                    let row_counts = result.rows_affected().to_vec();
+                    let rows_affected: u64 = row_counts.iter().sum();
+                    logs.push(query_log_entry(
+                        format!("log-statement-{}", statement_index + 1),
+                        "success",
+                        format!(
+                            "Statement {} completed with {} rows affected",
+                            statement_index + 1,
+                            rows_affected
+                        ),
+                        Some(statement.to_string()),
+                        Some(statement_index + 1),
+                    ));
+                }
             }
         }
+
+        Ok(bundle_execution_result(result_sets, logs, started_at))
     }
 }
 
@@ -916,15 +950,17 @@ impl DatabaseAdapter for MongoAdapter {
                     .map(document_to_json)
                     .collect::<Result<Vec<_>>>()?;
                 let row_count = documents.len();
-                Ok(QueryExecutionResult::Documents {
-                    row_count,
-                    documents,
-                    execution_time_ms: elapsed_ms(started_at),
-                    summary: Some(ResultSummary {
-                        rows: Some(row_count),
-                        details: Some(Value::String(collection_name)),
-                    }),
-                })
+                Ok(single_execution_result(
+                    QueryResultSetData::Documents {
+                        documents,
+                        row_count,
+                        summary: Some(ResultSummary {
+                            rows: Some(row_count),
+                            details: Some(Value::String(collection_name)),
+                        }),
+                    },
+                    started_at,
+                ))
             }
             "aggregate" => {
                 let collection_name = command
@@ -945,15 +981,17 @@ impl DatabaseAdapter for MongoAdapter {
                     .map(document_to_json)
                     .collect::<Result<Vec<_>>>()?;
                 let row_count = documents.len();
-                Ok(QueryExecutionResult::Documents {
-                    row_count,
-                    documents,
-                    execution_time_ms: elapsed_ms(started_at),
-                    summary: Some(ResultSummary {
-                        rows: Some(row_count),
-                        details: Some(Value::String(collection_name)),
-                    }),
-                })
+                Ok(single_execution_result(
+                    QueryResultSetData::Documents {
+                        documents,
+                        row_count,
+                        summary: Some(ResultSummary {
+                            rows: Some(row_count),
+                            details: Some(Value::String(collection_name)),
+                        }),
+                    },
+                    started_at,
+                ))
             }
             "insertone" => {
                 let collection_name = command
@@ -963,14 +1001,16 @@ impl DatabaseAdapter for MongoAdapter {
                 let document =
                     value_to_document(command.document.context("Missing `document` payload.")?)?;
                 let result = collection.insert_one(document).await?;
-                Ok(QueryExecutionResult::Message {
-                    message: "Document inserted successfully.".to_string(),
-                    execution_time_ms: elapsed_ms(started_at),
-                    summary: Some(ResultSummary {
-                        rows: Some(1),
-                        details: Some(serde_json::to_value(result)?),
-                    }),
-                })
+                Ok(single_execution_result(
+                    QueryResultSetData::Message {
+                        message: "Document inserted successfully.".to_string(),
+                        summary: Some(ResultSummary {
+                            rows: Some(1),
+                            details: Some(serde_json::to_value(result)?),
+                        }),
+                    },
+                    started_at,
+                ))
             }
             "insertmany" => {
                 let collection_name = command
@@ -985,14 +1025,16 @@ impl DatabaseAdapter for MongoAdapter {
                     .collect::<Result<Vec<_>>>()?;
                 let inserted_count = documents.len();
                 let result = collection.insert_many(documents).await?;
-                Ok(QueryExecutionResult::Message {
-                    message: "Documents inserted successfully.".to_string(),
-                    execution_time_ms: elapsed_ms(started_at),
-                    summary: Some(ResultSummary {
-                        rows: Some(inserted_count),
-                        details: Some(serde_json::to_value(result)?),
-                    }),
-                })
+                Ok(single_execution_result(
+                    QueryResultSetData::Message {
+                        message: "Documents inserted successfully.".to_string(),
+                        summary: Some(ResultSummary {
+                            rows: Some(inserted_count),
+                            details: Some(serde_json::to_value(result)?),
+                        }),
+                    },
+                    started_at,
+                ))
             }
             "updateone" => {
                 let collection_name = command
@@ -1004,14 +1046,16 @@ impl DatabaseAdapter for MongoAdapter {
                 let update =
                     value_to_document(command.update.context("Missing `update` payload.")?)?;
                 let result = collection.update_one(filter, update).await?;
-                Ok(QueryExecutionResult::Message {
-                    message: "Document updated successfully.".to_string(),
-                    execution_time_ms: elapsed_ms(started_at),
-                    summary: Some(ResultSummary {
-                        rows: Some(result.modified_count as usize),
-                        details: Some(serde_json::to_value(result)?),
-                    }),
-                })
+                Ok(single_execution_result(
+                    QueryResultSetData::Message {
+                        message: "Document updated successfully.".to_string(),
+                        summary: Some(ResultSummary {
+                            rows: Some(result.modified_count as usize),
+                            details: Some(serde_json::to_value(result)?),
+                        }),
+                    },
+                    started_at,
+                ))
             }
             "replaceone" => {
                 let collection_name = command
@@ -1026,14 +1070,16 @@ impl DatabaseAdapter for MongoAdapter {
                         .context("Missing `replacement` payload.")?,
                 )?;
                 let result = collection.replace_one(filter, replacement).await?;
-                Ok(QueryExecutionResult::Message {
-                    message: "Document replaced successfully.".to_string(),
-                    execution_time_ms: elapsed_ms(started_at),
-                    summary: Some(ResultSummary {
-                        rows: Some(result.modified_count as usize),
-                        details: Some(serde_json::to_value(result)?),
-                    }),
-                })
+                Ok(single_execution_result(
+                    QueryResultSetData::Message {
+                        message: "Document replaced successfully.".to_string(),
+                        summary: Some(ResultSummary {
+                            rows: Some(result.modified_count as usize),
+                            details: Some(serde_json::to_value(result)?),
+                        }),
+                    },
+                    started_at,
+                ))
             }
             "deletemany" => {
                 let collection_name = command
@@ -1043,28 +1089,32 @@ impl DatabaseAdapter for MongoAdapter {
                 let filter =
                     value_to_document(command.filter.unwrap_or_else(|| Value::Object(Map::new())))?;
                 let result = collection.delete_many(filter).await?;
-                Ok(QueryExecutionResult::Message {
-                    message: "Documents deleted successfully.".to_string(),
-                    execution_time_ms: elapsed_ms(started_at),
-                    summary: Some(ResultSummary {
-                        rows: Some(result.deleted_count as usize),
-                        details: Some(serde_json::to_value(result)?),
-                    }),
-                })
+                Ok(single_execution_result(
+                    QueryResultSetData::Message {
+                        message: "Documents deleted successfully.".to_string(),
+                        summary: Some(ResultSummary {
+                            rows: Some(result.deleted_count as usize),
+                            details: Some(serde_json::to_value(result)?),
+                        }),
+                    },
+                    started_at,
+                ))
             }
             "runcommand" => {
                 let document =
                     value_to_document(command.document.context("Missing `document` payload.")?)?;
                 let result = database.run_command(document).await?;
-                Ok(QueryExecutionResult::Documents {
-                    row_count: 1,
-                    documents: vec![document_to_json(result)?],
-                    execution_time_ms: elapsed_ms(started_at),
-                    summary: Some(ResultSummary {
-                        rows: Some(1),
-                        details: None,
-                    }),
-                })
+                Ok(single_execution_result(
+                    QueryResultSetData::Documents {
+                        documents: vec![document_to_json(result)?],
+                        row_count: 1,
+                        summary: Some(ResultSummary {
+                            rows: Some(1),
+                            details: None,
+                        }),
+                    },
+                    started_at,
+                ))
             }
             other => Err(anyhow!("Unsupported MongoDB operation `{other}`.")),
         }
@@ -1155,23 +1205,27 @@ impl DatabaseAdapter for Neo4jAdapter {
             }
             let row_count = documents.len();
 
-            return Ok(QueryExecutionResult::Documents {
-                row_count,
-                documents,
-                execution_time_ms: elapsed_ms(started_at),
-                summary: Some(ResultSummary {
-                    rows: Some(row_count),
-                    details: None,
-                }),
-            });
+            return Ok(single_execution_result(
+                QueryResultSetData::Documents {
+                    documents,
+                    row_count,
+                    summary: Some(ResultSummary {
+                        rows: Some(row_count),
+                        details: None,
+                    }),
+                },
+                started_at,
+            ));
         }
 
         graph.run(neo_query(query)).await?;
-        Ok(QueryExecutionResult::Message {
-            message: "Cypher statement completed.".to_string(),
-            execution_time_ms: elapsed_ms(started_at),
-            summary: None,
-        })
+        Ok(single_execution_result(
+            QueryResultSetData::Message {
+                message: "Cypher statement completed.".to_string(),
+                summary: None,
+            },
+            started_at,
+        ))
     }
 }
 
@@ -1276,15 +1330,6 @@ async fn azure_sql_connect(
     let tcp = TcpStream::connect(config.get_addr()).await?;
     tcp.set_nodelay(true)?;
     TiberiusClient::connect(config, tcp.compat_write()).await
-}
-
-async fn azure_query_rows(client: &mut AzureSqlClient, query: &str) -> Result<Vec<tiberius::Row>> {
-    client
-        .query(query, &[])
-        .await?
-        .into_first_result()
-        .await
-        .map_err(Into::into)
 }
 
 fn azure_stream_columns(columns: &[tiberius::Column]) -> Vec<SqlResultColumn> {
@@ -1400,6 +1445,99 @@ fn azure_query_should_fetch_rows(query: &str) -> bool {
         || normalized.contains(" output ")
 }
 
+async fn azure_query_result_sets(
+    client: &mut AzureSqlClient,
+    query: &str,
+    statement_index: usize,
+    result_index_start: usize,
+) -> Result<(Vec<QueryResultSet>, Vec<QueryLogEntry>, usize)> {
+    let mut stream = client.query(query, &[]).await?;
+    let mut result_sets = Vec::new();
+    let mut logs = Vec::new();
+    let mut current_columns: Option<Vec<SqlResultColumn>> = None;
+    let mut current_rows: Vec<Map<String, Value>> = Vec::new();
+    let mut result_index = result_index_start;
+
+    while let Some(item) = stream.try_next().await? {
+        match item {
+            QueryItem::Metadata(metadata) => {
+                if let Some(columns) = current_columns.take() {
+                    result_index += 1;
+                    let row_count = current_rows.len();
+                    result_sets.push(table_result_set(
+                        format!("result-{result_index}"),
+                        format!("Result {result_index}"),
+                        columns,
+                        std::mem::take(&mut current_rows),
+                        if row_count == 0 {
+                            Some("Query returned 0 rows.".to_string())
+                        } else {
+                            None
+                        },
+                    ));
+                    logs.push(query_log_entry(
+                        format!("log-statement-{statement_index}-result-{result_index}"),
+                        "info",
+                        format!(
+                            "Statement {} produced result set {} with {} rows",
+                            statement_index, result_index, row_count
+                        ),
+                        Some(query.to_string()),
+                        Some(statement_index),
+                    ));
+                }
+
+                current_columns = Some(azure_stream_columns(metadata.columns()));
+            }
+            QueryItem::Row(row) => {
+                if current_columns.is_none() {
+                    current_columns = Some(azure_stream_columns(row.columns()));
+                }
+
+                if let Some(columns) = current_columns.as_ref() {
+                    current_rows.push(azure_row_to_json(&row, columns));
+                }
+            }
+        }
+    }
+
+    if let Some(columns) = current_columns.take() {
+        result_index += 1;
+        let row_count = current_rows.len();
+        result_sets.push(table_result_set(
+            format!("result-{result_index}"),
+            format!("Result {result_index}"),
+            columns,
+            current_rows,
+            if row_count == 0 {
+                Some("Query returned 0 rows.".to_string())
+            } else {
+                None
+            },
+        ));
+        logs.push(query_log_entry(
+            format!("log-statement-{statement_index}-result-{result_index}"),
+            "info",
+            format!(
+                "Statement {} produced result set {} with {} rows",
+                statement_index, result_index, row_count
+            ),
+            Some(query.to_string()),
+            Some(statement_index),
+        ));
+    } else {
+        logs.push(query_log_entry(
+            format!("log-statement-{statement_index}"),
+            "info",
+            format!("Statement {} completed without a row result set", statement_index),
+            Some(query.to_string()),
+            Some(statement_index),
+        ));
+    }
+
+    Ok((result_sets, logs, result_index))
+}
+
 fn any_row_to_json(row: &sqlx::any::AnyRow, columns: &[SqlResultColumn]) -> Map<String, Value> {
     let mut map = Map::new();
 
@@ -1446,4 +1584,205 @@ fn neo_row_to_json(row: &neo4rs::Row) -> Value {
 
 fn elapsed_ms(started_at: Instant) -> u64 {
     started_at.elapsed().as_millis() as u64
+}
+
+fn single_execution_result(result: QueryResultSetData, started_at: Instant) -> QueryExecutionResult {
+    QueryExecutionResult {
+        result_sets: vec![QueryResultSet {
+            id: "result-1".to_string(),
+            label: "Results".to_string(),
+            result,
+        }],
+        logs: vec![],
+        execution_time_ms: elapsed_ms(started_at),
+    }
+}
+
+fn bundle_execution_result(
+    result_sets: Vec<QueryResultSet>,
+    logs: Vec<QueryLogEntry>,
+    started_at: Instant,
+) -> QueryExecutionResult {
+    QueryExecutionResult {
+        result_sets,
+        logs,
+        execution_time_ms: elapsed_ms(started_at),
+    }
+}
+
+fn table_result_set(
+    id: String,
+    label: String,
+    columns: Vec<SqlResultColumn>,
+    rows: Vec<Map<String, Value>>,
+    message: Option<String>,
+) -> QueryResultSet {
+    let row_count = rows.len();
+
+    QueryResultSet {
+        id,
+        label,
+        result: QueryResultSetData::Table {
+            columns,
+            rows,
+            row_count,
+            message,
+        },
+    }
+}
+
+fn query_log_entry(
+    id: impl Into<String>,
+    tone: &str,
+    title: impl Into<String>,
+    message: Option<String>,
+    statement_index: Option<usize>,
+) -> QueryLogEntry {
+    QueryLogEntry {
+        id: id.into(),
+        tone: tone.to_string(),
+        title: title.into(),
+        message,
+        statement_index,
+    }
+}
+
+fn split_sql_statements(script: &str) -> Vec<String> {
+    let mut statements = Vec::new();
+    let mut current = String::new();
+    let mut chars = script.chars().peekable();
+    let mut block_comment_depth = 0usize;
+    let mut single_quote = false;
+    let mut double_quote = false;
+    let mut bracket_quote = false;
+    let mut line_comment = false;
+    let mut dollar_quote_tag: Option<String> = None;
+
+    while let Some(ch) = chars.next() {
+        current.push(ch);
+
+        if line_comment {
+            if ch == '\n' {
+                line_comment = false;
+            }
+            continue;
+        }
+
+        if let Some(tag) = &dollar_quote_tag {
+            if ch == '$' {
+                let mut candidate = String::from("$");
+
+                while let Some(next) = chars.peek().copied() {
+                    candidate.push(next);
+                    chars.next();
+                    current.push(next);
+
+                    if next == '$' {
+                        break;
+                    }
+                }
+
+                if &candidate == tag {
+                    dollar_quote_tag = None;
+                }
+            }
+            continue;
+        }
+
+        if block_comment_depth > 0 {
+            if ch == '/' && matches!(chars.peek(), Some('*')) {
+                current.push('*');
+                chars.next();
+                block_comment_depth += 1;
+                continue;
+            }
+
+            if ch == '*' && matches!(chars.peek(), Some('/')) {
+                current.push('/');
+                chars.next();
+                block_comment_depth -= 1;
+            }
+
+            continue;
+        }
+
+        if single_quote {
+            if ch == '\'' {
+                if matches!(chars.peek(), Some('\'')) {
+                    current.push('\'');
+                    chars.next();
+                } else {
+                    single_quote = false;
+                }
+            }
+            continue;
+        }
+
+        if double_quote {
+            if ch == '"' {
+                double_quote = false;
+            }
+            continue;
+        }
+
+        if bracket_quote {
+            if ch == ']' {
+                bracket_quote = false;
+            }
+            continue;
+        }
+
+        match ch {
+            '\'' => single_quote = true,
+            '"' => double_quote = true,
+            '[' => bracket_quote = true,
+            '-' if matches!(chars.peek(), Some('-')) => {
+                current.push('-');
+                chars.next();
+                line_comment = true;
+            }
+            '/' if matches!(chars.peek(), Some('*')) => {
+                current.push('*');
+                chars.next();
+                block_comment_depth = 1;
+            }
+            '$' => {
+                let mut probe = String::from("$");
+
+                while let Some(next) = chars.peek().copied() {
+                    if next == '$' {
+                        probe.push(next);
+                        current.push(next);
+                        chars.next();
+                        dollar_quote_tag = Some(probe);
+                        break;
+                    }
+
+                    if next.is_ascii_alphanumeric() || next == '_' {
+                        probe.push(next);
+                        current.push(next);
+                        chars.next();
+                        continue;
+                    }
+
+                    break;
+                }
+            }
+            ';' => {
+                let trimmed = current.trim();
+                if !trimmed.is_empty() {
+                    statements.push(trimmed.trim_end_matches(';').trim().to_string());
+                }
+                current.clear();
+            }
+            _ => {}
+        }
+    }
+
+    let trimmed = current.trim();
+    if !trimmed.is_empty() {
+        statements.push(trimmed.to_string());
+    }
+
+    statements
 }

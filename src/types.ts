@@ -150,6 +150,8 @@ export interface ResultSummary {
   details?: JsonValue;
 }
 
+export type QueryLogTone = "info" | "success" | "error";
+
 export interface SqlResultColumn {
   key: string;
   name: string;
@@ -157,31 +159,48 @@ export interface SqlResultColumn {
   nullable?: boolean | null;
 }
 
-export interface TableQueryResult {
+export interface TableQueryResultSet {
   kind: "table";
   columns: SqlResultColumn[];
   rows: Record<string, JsonValue>[];
   rowCount: number;
-  executionTimeMs: number;
   message?: string;
 }
 
-export interface DocumentQueryResult {
+export interface DocumentQueryResultSet {
   kind: "documents";
   documents: JsonValue[];
   rowCount: number;
-  executionTimeMs: number;
   summary?: ResultSummary;
 }
 
-export interface MessageQueryResult {
+export interface MessageQueryResultSet {
   kind: "message";
   message: string;
-  executionTimeMs: number;
   summary?: ResultSummary;
 }
 
-export type QueryExecutionResult =
-  | TableQueryResult
-  | DocumentQueryResult
-  | MessageQueryResult;
+export type QueryResultSetData =
+  | TableQueryResultSet
+  | DocumentQueryResultSet
+  | MessageQueryResultSet;
+
+export interface QueryResultSet {
+  id: string;
+  label: string;
+  result: QueryResultSetData;
+}
+
+export interface QueryLogEntry {
+  id: string;
+  tone: QueryLogTone;
+  title: string;
+  message?: string;
+  statementIndex?: number;
+}
+
+export interface QueryExecutionResult {
+  resultSets: QueryResultSet[];
+  logs: QueryLogEntry[];
+  executionTimeMs: number;
+}
