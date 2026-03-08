@@ -15,6 +15,7 @@ Implemented so far:
 
 - Connection manager UI with create/edit/delete/test flows
 - Local connection persistence via Tauri fs API to `AppConfig/dbadger/connections.json`
+- Local app settings persistence via Tauri fs API to `AppConfig/dbadger/settings.json`
 - Tauri fs capabilities configured for app config persistence
 - Supported connection types:
   - PostgreSQL
@@ -34,15 +35,29 @@ Implemented so far:
   - JSON for MongoDB command documents
   - Custom Cypher language registration for Neo4j
 - Query execution through Tauri IPC
+- Editor execution UX:
+  - run selected text if the editor selection is non-empty
+  - otherwise run the full editor contents
+  - `Ctrl+Enter` triggers the same execution path as the Run button
 - Result rendering:
   - table/grid for SQL-family databases
   - JSON tree + structured preview for MongoDB/Neo4j
+- SQL result workflows:
+  - SQL executions can return multiple result sets
+  - result sets render as tabs inside the results panel
+  - a dedicated `Logs` tab shows per-statement execution/log output
 - SQL table metadata improvements:
   - SQL result columns now carry stable keys, type names, and nullability where available
   - duplicate SQL column names are preserved instead of collapsing
 - Resizable split-pane layout
 - Tailwind-based dark styling
 - Rust backend abstracted behind a shared adapter trait
+- Lightweight settings surface
+  - tab switching mode preference is persisted for future `Ctrl+Tab` behavior
+  - editor word-wrap preference is persisted and applied live
+- Toast system
+  - connection save/test/delete feedback now uses toasts
+  - app-level storage/settings failures also surface through toasts
 
 ## What has been validated
 
@@ -71,6 +86,8 @@ Frontend:
 - `src/components/QueryTabs.tsx`
 - `src/components/ResultsPanel.tsx`
 - `src/components/SplitPane.tsx`
+- `src/components/SettingsPanel.tsx`
+- `src/components/ToastViewport.tsx`
 - `src/components/JsonTree.tsx`
 
 Backend:
@@ -105,6 +122,12 @@ Notes:
 - Azure SQL uses `tiberius` with either SQL auth or Entra token-based auth, depending on the saved connection mode.
 - MongoDB query execution expects a JSON command document, not mongo shell JavaScript.
 - Neo4j execution expects Cypher text and returns JSON-serializable rows.
+- SQL-family execution now returns a bundled payload:
+  - zero or more result sets
+  - a logs collection
+  - total execution time
+- PostgreSQL/SQLite multi-statement scripts are split and executed statement-by-statement on the same connection.
+- Azure SQL can surface multiple native result sets from a single statement or script.
 
 ## Product direction
 
@@ -130,44 +153,39 @@ The current user has explicitly requested the following ideas be represented and
 - Add a connection-manager setting to configure this schema visibility behavior
 - Start showing toasts for app messages instead of bolting status text into existing panels
 - The current actions-panel message inside the connection manager should become a toast
+- `Ctrl+Enter` should be equivalent to pressing `Run query`
+- When SQL returns multiple result sets, show each as a separate results tab
+- The results area should also contain a dedicated logs tab similar to DataGrip
 
 ## Recommended next steps
 
 Recommended order of work:
 
-1. Build a lightweight app settings system.
-   - Create a real settings page or settings surface.
-   - Persist user-level preferences locally.
-   - This should become the natural home for tab-switching behavior, toast preferences if needed, and future UX options.
-
-2. Introduce a toast system and remove inline status messaging where it does not belong.
-   - Connection save/test/delete feedback should use toasts.
-   - Reuse the same mechanism for app-wide success/error/info messages.
-   - Avoid scattering status boxes across components.
-
-3. Improve editor execution behavior.
-   - If the editor has a selection, execute only the selected text.
-   - If there is no selection, execute the full editor contents.
-   - Be careful with Monaco APIs and tab state.
-   - Preserve the current frontend/backend split: selection logic in React, execution in Rust.
-
-4. Add keyboard-driven tab navigation.
+1. Add keyboard-driven tab navigation.
    - Implement `Ctrl+Tab`.
    - Support configurable switching behavior:
      - normal cycle
      - previously viewed tab
    - Persist the chosen mode in settings.
 
-5. Rework the connection manager for schema visibility preferences.
+2. Rework the connection manager for schema visibility preferences.
    - Add a per-connection option for showing only `dbo` by default versus loading additional schemas.
    - Adjust Azure SQL schema fetching accordingly.
    - Make `dbo` the default visible schema for Azure SQL connections unless the connection config says otherwise.
 
-6. Clean up UI polish issues.
+3. Clean up UI polish issues.
    - Fix white dropdown styling so selects visually match the dark theme.
    - Remove the tiny visual gap between editor/results sections.
    - Make results table headers fully opaque.
    - Rework the main header, remove the old action buttons, and add an app logo.
+
+Completed recently:
+
+- settings infrastructure
+- toast infrastructure
+- selected-text/full-editor execution behavior
+- `Ctrl+Enter` execution shortcut
+- multi-result SQL rendering with a dedicated logs tab
 
 ## Constraints to preserve
 
@@ -178,6 +196,8 @@ Recommended order of work:
 - Preserve the adapter-style backend design so adding more databases remains straightforward.
 - Do not revert working Azure SQL / Entra support.
 - Do not regress connection persistence or Tauri capability behavior.
+- Reuse the settings and toast systems instead of introducing one-off preference/message patterns.
+- Preserve the bundled multi-result SQL execution contract unless frontend and backend are intentionally revised together.
 
 ## Working assumptions
 
@@ -185,6 +205,7 @@ Recommended order of work:
 - Build on the existing architecture instead of replacing it wholesale.
 - The app now has real user-tested Azure SQL support, so future changes must preserve that workflow.
 - UI polish matters. The user is paying attention to visual consistency and interaction quality, not just backend capability.
+- The next highest-value unfinished area is tab navigation, not more storage/toast/editor groundwork.
 
 ## First step when resuming
 
@@ -194,14 +215,14 @@ Start by reading:
 - `src/components/ConnectionManager.tsx`
 - `src/components/QueryTabs.tsx`
 - `src/components/ResultsPanel.tsx`
+- `src/components/SettingsPanel.tsx`
+- `src/components/ToastViewport.tsx`
 - `src/components/SchemaBrowser.tsx`
 - `src/styles.css`
 - `src-tauri/src/database.rs`
 
 Then inspect `git status` and continue from the highest-value unfinished area, with a strong bias toward:
 
-- settings infrastructure
-- toast infrastructure
-- editor execution UX
 - tab switching behavior
 - Azure SQL schema filtering defaults
+- remaining visual polish
