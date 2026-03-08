@@ -1,0 +1,129 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Space Grotesk", "Avenir Next", "Segoe UI", sans-serif;
+  --font-body: "IBM Plex Sans", "Avenir Next", "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", "Cascadia Code", monospace;
+  --color-db-panel: #0e1523;
+  --color-db-panel-soft: #151f31;
+  --color-db-accent: #f2b36f;
+}
+
+:root {
+  color: #eef2ff;
+  background:
+    radial-gradient(circle at top left, rgba(242, 179, 111, 0.15), transparent 20%),
+    radial-gradient(circle at bottom right, rgba(103, 168, 255, 0.16), transparent 22%),
+    #07101a;
+  font-family: var(--font-body);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.db-input {
+  width: 100%;
+  border-radius: 18px;
+  border: 1px solid rgba(71, 85, 105, 0.7);
+  background: rgba(12, 18, 31, 0.92);
+  padding: 0.85rem 1rem;
+  color: #e2e8f0;
+  outline: none;
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease,
+    background-color 140ms ease;
+}
+
+.db-input:focus {
+  border-color: rgba(242, 179, 111, 0.8);
+  box-shadow: 0 0 0 1px rgba(242, 179, 111, 0.35);
+}
+
+.db-button-primary,
+.db-button-secondary,
+.db-button-danger {
+  border-radius: 999px;
+  padding: 0.8rem 1.2rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.db-button-primary {
+  border: 1px solid rgba(242, 179, 111, 0.5);
+  background: linear-gradient(135deg, rgba(242, 179, 111, 0.18), rgba(242, 179, 111, 0.08));
+  color: #fff4dc;
+}
+
+.db-button-primary:hover:not(:disabled) {
+  border-color: rgba(242, 179, 111, 0.9);
+  background: linear-gradient(135deg, rgba(242, 179, 111, 0.26), rgba(242, 179, 111, 0.14));
+}
+
+.db-button-secondary {
+  border: 1px solid rgba(71, 85, 105, 0.85);
+  background: rgba(10, 14, 24, 0.92);
+  color: #cbd5e1;
+}
+
+.db-button-secondary:hover:not(:disabled) {
+  border-color: rgba(148, 163, 184, 0.8);
+  color: white;
+}
+
+.db-button-danger {
+  border: 1px solid rgba(244, 63, 94, 0.35);
+  background: rgba(127, 29, 29, 0.18);
+  color: #fecdd3;
+}
+
+.db-button-danger:hover:not(:disabled) {
+  border-color: rgba(251, 113, 133, 0.7);
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.18);
+}

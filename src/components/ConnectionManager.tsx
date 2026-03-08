@@ -1,0 +1,385 @@
+import { type ReactNode, useEffect, useState } from "react";
+
+import { databaseLabel } from "../lib/query";
+import type {
+  ConnectionConfig,
+  ConnectionTestResult,
+  DatabaseKind,
+} from "../types";
+
+interface ConnectionManagerProps {
+  open: boolean;
+  connections: ConnectionConfig[];
+  onClose: () => void;
+  onSave: (connection: ConnectionConfig) => Promise<void>;
+  onDelete: (connectionId: string) => Promise<void>;
+  onTest: (connection: ConnectionConfig) => Promise<ConnectionTestResult>;
+}
+
+export function ConnectionManager({
+  open,
+  connections,
+  onClose,
+  onSave,
+  onDelete,
+  onTest,
+}: ConnectionManagerProps) {
+  const [selectedId, setSelectedId] = useState<string>("new");
+  const [draft, setDraft] = useState<ConnectionConfig>(makeDraft("postgresql"));
+  const [status, setStatus] = useState<string>();
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    if (selectedId === "new") {
+      setDraft(makeDraft(draft.kind));
+      return;
+    }
+
+    const connection = connections.find((entry) => entry.id === selectedId);
+    if (connection) {
+      setDraft(connection);
+    }
+  }, [connections, draft.kind, open, selectedId]);
+
+  if (!open) {
+    return null;
+  }
+
+  async function handleSave() {
+    setSaving(true);
+    setStatus(undefined);
+    try {
+      await onSave(draft);
+      setStatus("Connection saved.");
+      setSelectedId(draft.id);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (selectedId === "new") {
+      setDraft(makeDraft(draft.kind));
+      return;
+    }
+
+    setSaving(true);
+    setStatus(undefined);
+    try {
+      await onDelete(selectedId);
+      setSelectedId("new");
+      setDraft(makeDraft("postgresql"));
+      setStatus("Connection deleted.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleTest() {
+    setSaving(true);
+    setStatus(undefined);
+    try {
+      const result = await onTest(draft);
+      setStatus(result.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex bg-slate-950/80 backdrop-blur-sm">
+      <div className="m-auto grid h-[88vh] w-[min(1100px,92vw)] grid-cols-[260px_minmax(0,1fr)] overflow-hidden rounded-[28px] border border-slate-800 bg-[#0c1321] shadow-[0_40px_120px_rgba(0,0,0,0.6)]">
+        <aside className="border-r border-slate-800 bg-slate-950/80 p-4">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-sm font-semibold uppercase tracking-[0.22em] text-slate-500">
+              Connections
+            </h2>
+            <button
+              type="button"
+              className="rounded-full border border-amber-300/30 px-3 py-1 text-xs text-amber-200 transition hover:border-amber-200"
+              onClick={() => {
+                setSelectedId("new");
+                setDraft(makeDraft("postgresql"));
+              }}
+            >
+              New
+            </button>
+          </div>
+          <div className="space-y-2">
+            {connections.map((connection) => (
+              <button
+                key={connection.id}
+                type="button"
+                className={`w-full rounded-2xl border px-3 py-3 text-left transition ${
+                  selectedId === connection.id
+                    ? "border-amber-300/60 bg-amber-400/10"
+                    : "border-slate-800 bg-slate-900/60 hover:border-slate-700"
+                }`}
+                onClick={() => {
+                  setSelectedId(connection.id);
+                  setDraft(connection);
+                  setStatus(undefined);
+                }}
+              >
+                <div className="text-sm font-medium text-slate-100">{connection.name}</div>
+                <div className="mt-1 text-xs uppercase tracking-[0.18em] text-slate-500">
+                  {databaseLabel(connection.kind)}
+                </div>
+              </button>
+            ))}
+          </div>
+        </aside>
+        <section className="flex min-h-0 flex-col">
+          <header className="border-b border-slate-800 px-6 py-5">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <h2 className="font-display text-2xl text-slate-50">
+                  {selectedId === "new" ? "Create connection" : draft.name}
+                </h2>
+                <p className="mt-1 text-sm text-slate-400">
+                  Each database type keeps its own transport fields while sharing the same local JSON storage.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="rounded-full border border-slate-700 px-4 py-2 text-sm text-slate-300 transition hover:border-slate-500 hover:text-white"
+                onClick={onClose}
+              >
+                Close
+              </button>
+            </div>
+          </header>
+          <div className="grid min-h-0 flex-1 gap-6 overflow-auto px-6 py-6 lg:grid-cols-[minmax(0,1fr)_280px]">
+            <div className="space-y-5">
+              <div className="grid gap-4 md:grid-cols-2">
+                <Field label="Display name">
+                  <input
+                    className="db-input"
+                    value={draft.name}
+                    onChange={(event) =>
+                      setDraft({ ...draft, name: event.currentTarget.value })
+                    }
+                    placeholder="Local analytics"
+                  />
+                </Field>
+                <Field label="Database type">
+                  <select
+                    className="db-input"
+                    value={draft.kind}
+                    onChange={(event) => {
+                      const nextKind = event.currentTarget.value as DatabaseKind;
+                      setDraft(makeDraft(nextKind, draft.id, draft.name));
+                      setSelectedId("new");
+                    }}
+                  >
+                    {(["postgresql", "sqlite", "mongodb", "neo4j"] as DatabaseKind[]).map((kind) => (
+                      <option key={kind} value={kind}>
+                        {databaseLabel(kind)}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+              <ConnectionFields draft={draft} onChange={setDraft} />
+            </div>
+            <aside className="space-y-4 rounded-[24px] border border-slate-800 bg-slate-950/70 p-5">
+              <h3 className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">
+                Actions
+              </h3>
+              <button type="button" className="db-button-primary w-full" disabled={saving} onClick={handleSave}>
+                Save connection
+              </button>
+              <button type="button" className="db-button-secondary w-full" disabled={saving} onClick={handleTest}>
+                Test connection
+              </button>
+              <button type="button" className="db-button-danger w-full" disabled={saving} onClick={handleDelete}>
+                Delete
+              </button>
+              <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 text-sm text-slate-400">
+                {status ?? "PostgreSQL and SQLite use structured fields. MongoDB expects a URI, and Neo4j uses a Bolt URI plus credentials."}
+              </div>
+            </aside>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function ConnectionFields({
+  draft,
+  onChange,
+}: {
+  draft: ConnectionConfig;
+  onChange: (connection: ConnectionConfig) => void;
+}) {
+  switch (draft.kind) {
+    case "postgresql":
+      return (
+        <>
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+            <Field label="Host">
+              <input className="db-input" value={draft.host} onChange={(event) => onChange({ ...draft, host: event.currentTarget.value })} />
+            </Field>
+            <Field label="Port">
+              <input
+                className="db-input"
+                type="number"
+                value={draft.port}
+                onChange={(event) => onChange({ ...draft, port: Number(event.currentTarget.value) || 5432 })}
+              />
+            </Field>
+            <Field label="Database">
+              <input className="db-input" value={draft.database} onChange={(event) => onChange({ ...draft, database: event.currentTarget.value })} />
+            </Field>
+            <Field label="SSL">
+              <select
+                className="db-input"
+                value={draft.ssl ? "true" : "false"}
+                onChange={(event) => onChange({ ...draft, ssl: event.currentTarget.value === "true" })}
+              >
+                <option value="false">Disable</option>
+                <option value="true">Require</option>
+              </select>
+            </Field>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <Field label="Username">
+              <input className="db-input" value={draft.username} onChange={(event) => onChange({ ...draft, username: event.currentTarget.value })} />
+            </Field>
+            <Field label="Password">
+              <input className="db-input" type="password" value={draft.password} onChange={(event) => onChange({ ...draft, password: event.currentTarget.value })} />
+            </Field>
+          </div>
+        </>
+      );
+    case "sqlite":
+      return (
+        <Field label="SQLite file path">
+          <input
+            className="db-input"
+            value={draft.filePath}
+            onChange={(event) => onChange({ ...draft, filePath: event.currentTarget.value })}
+            placeholder="/Users/me/data/app.db"
+          />
+        </Field>
+      );
+    case "mongodb":
+      return (
+        <div className="grid gap-4 md:grid-cols-2">
+          <Field label="Connection string">
+            <input
+              className="db-input"
+              value={draft.connectionString}
+              onChange={(event) => onChange({ ...draft, connectionString: event.currentTarget.value })}
+              placeholder="mongodb://localhost:27017"
+            />
+          </Field>
+          <Field label="Default database">
+            <input
+              className="db-input"
+              value={draft.database ?? ""}
+              onChange={(event) => onChange({ ...draft, database: event.currentTarget.value || undefined })}
+              placeholder="sample_mflix"
+            />
+          </Field>
+        </div>
+      );
+    case "neo4j":
+      return (
+        <>
+          <div className="grid gap-4 md:grid-cols-2">
+            <Field label="Bolt URI">
+              <input
+                className="db-input"
+                value={draft.uri}
+                onChange={(event) => onChange({ ...draft, uri: event.currentTarget.value })}
+                placeholder="bolt://localhost:7687"
+              />
+            </Field>
+            <Field label="Database">
+              <input
+                className="db-input"
+                value={draft.database ?? ""}
+                onChange={(event) => onChange({ ...draft, database: event.currentTarget.value || undefined })}
+                placeholder="neo4j"
+              />
+            </Field>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <Field label="Username">
+              <input className="db-input" value={draft.username} onChange={(event) => onChange({ ...draft, username: event.currentTarget.value })} />
+            </Field>
+            <Field label="Password">
+              <input className="db-input" type="password" value={draft.password} onChange={(event) => onChange({ ...draft, password: event.currentTarget.value })} />
+            </Field>
+          </div>
+        </>
+      );
+  }
+}
+
+function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <label className="block">
+      <span className="mb-2 block text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
+        {label}
+      </span>
+      {children}
+    </label>
+  );
+}
+
+function makeDraft(
+  kind: DatabaseKind,
+  id: string = crypto.randomUUID(),
+  name = "",
+): ConnectionConfig {
+  switch (kind) {
+    case "postgresql":
+      return {
+        id,
+        name,
+        kind,
+        host: "localhost",
+        port: 5432,
+        database: "postgres",
+        username: "postgres",
+        password: "",
+        ssl: false,
+      };
+    case "sqlite":
+      return {
+        id,
+        name,
+        kind,
+        filePath: "",
+      };
+    case "mongodb":
+      return {
+        id,
+        name,
+        kind,
+        connectionString: "mongodb://localhost:27017",
+      };
+    case "neo4j":
+      return {
+        id,
+        name,
+        kind,
+        uri: "bolt://localhost:7687",
+        username: "neo4j",
+        password: "",
+      };
+  }
+}
