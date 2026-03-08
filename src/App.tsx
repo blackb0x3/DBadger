@@ -76,9 +76,16 @@ function App() {
   }, [activeTabId, tabs]);
 
   async function persistConnections(nextConnections: ConnectionConfig[]) {
-    await saveConnections(nextConnections);
-    setConnections(nextConnections);
-    setStorageError(undefined);
+    try {
+      await saveConnections(nextConnections);
+      setConnections(nextConnections);
+      setStorageError(undefined);
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Unable to save connections.";
+      setStorageError(message);
+      throw error;
+    }
   }
 
   async function handleSaveConnection(connection: ConnectionConfig) {

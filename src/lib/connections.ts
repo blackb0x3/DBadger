@@ -36,7 +36,9 @@ export async function loadConnections(): Promise<ConnectionConfig[]> {
   });
   const parsed = JSON.parse(raw) as StoredConnections;
 
-  return Array.isArray(parsed.connections) ? parsed.connections : [];
+  return Array.isArray(parsed.connections)
+    ? parsed.connections.map(normalizeConnection)
+    : [];
 }
 
 export async function saveConnections(
@@ -58,4 +60,39 @@ async function ensureStorageDir() {
     baseDir: BaseDirectory.AppConfig,
     recursive: true,
   });
+}
+
+function normalizeConnection(connection: ConnectionConfig): ConnectionConfig {
+  if (connection.kind !== "azuresql" || "auth" in connection) {
+    return connection;
+  }
+
+  const legacyConnection = connection as {
+    id: string;
+    name: string;
+    kind: "azuresql";
+    server: string;
+    port: number;
+    database: string;
+    encrypt: boolean;
+    trustServerCertificate: boolean;
+    username?: string;
+    password?: string;
+  };
+
+  return {
+    id: legacyConnection.id,
+    name: legacyConnection.name,
+    kind: "azuresql",
+    server: legacyConnection.server,
+    port: legacyConnection.port,
+    database: legacyConnection.database,
+    encrypt: legacyConnection.encrypt,
+    trustServerCertificate: legacyConnection.trustServerCertificate,
+    auth: {
+      mode: "sql",
+      username: legacyConnection.username ?? "",
+      password: legacyConnection.password ?? "",
+    },
+  };
 }

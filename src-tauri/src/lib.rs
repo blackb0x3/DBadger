@@ -1,6 +1,9 @@
 mod database;
 
-use database::{adapter_for, init_sql_drivers, ConnectionConfig, ConnectionTestResult, QueryExecutionResult, SchemaNode};
+use database::{
+    adapter_for, init_sql_drivers, ConnectionConfig, ConnectionTestResult, QueryExecutionResult,
+    SchemaNode,
+};
 
 #[tauri::command]
 async fn test_connection(connection: ConnectionConfig) -> Result<ConnectionTestResult, String> {
@@ -21,7 +24,10 @@ async fn fetch_schema(
     node: Option<SchemaNode>,
 ) -> Result<Vec<SchemaNode>, String> {
     let adapter = adapter_for(connection);
-    adapter.fetch_schema(node).await.map_err(|error| error.to_string())
+    adapter
+        .fetch_schema(node)
+        .await
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]

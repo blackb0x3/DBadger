@@ -2,6 +2,11 @@ use std::{collections::HashMap, path::Path, sync::OnceLock, time::Instant};
 
 use anyhow::{anyhow, Context, Result};
 use async_trait::async_trait;
+use azure_core::credentials::{Secret, TokenCredential};
+use azure_identity::{
+    ClientSecretCredential, DeveloperToolsCredential, ManagedIdentityCredential,
+    ManagedIdentityCredentialOptions, UserAssignedId,
+};
 use futures::TryStreamExt;
 use mongodb::{
     bson::{self, Document},
@@ -15,6 +20,12 @@ use sqlx::{
     AnyPool, Column, Executor, Row, TypeInfo,
 };
 use sqlx_core::any::AnyValueKind;
+use tiberius::{
+    error::Error as TiberiusError, AuthMethod, Client as TiberiusClient, ColumnData, ColumnType,
+    Config as TiberiusConfig, EncryptionLevel,
+};
+use tokio::net::TcpStream;
+use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind")]
@@ -51,6 +62,35 @@ pub enum ConnectionConfig {
         username: String,
         password: String,
         database: Option<String>,
+    },
+    #[serde(rename = "azuresql", rename_all = "camelCase")]
+    AzureSql {
+        id: String,
+        name: String,
+        server: String,
+        port: u16,
+        database: String,
+        encrypt: bool,
+        trust_server_certificate: bool,
+        auth: AzureSqlAuth,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "mode", rename_all = "camelCase")]
+pub enum AzureSqlAuth {
+    Sql {
+        username: String,
+        password: String,
+    },
+    EntraDeveloper,
+    EntraServicePrincipal {
+        tenant_id: String,
+        client_id: String,
+        client_secret: String,
+    },
+    EntraManagedIdentity {
+        client_id: Option<String>,
     },
 }
 
@@ -131,6 +171,7 @@ pub fn adapter_for(connection: ConnectionConfig) -> Box<dyn DatabaseAdapter> {
         }),
         ConnectionConfig::MongoDb { .. } => Box::new(MongoAdapter { connection }),
         ConnectionConfig::Neo4j { .. } => Box::new(Neo4jAdapter { connection }),
+        ConnectionConfig::AzureSql { .. } => Box::new(AzureSqlAdapter { connection }),
     }
 }
 
@@ -196,7 +237,10 @@ impl DatabaseAdapter for SqlAdapter {
 
         let result: sqlx::any::AnyQueryResult = sqlx::query(query).execute(&pool).await?;
         Ok(QueryExecutionResult::Message {
-            message: format!("Statement completed. {} rows affected.", result.rows_affected()),
+            message: format!(
+                "Statement completed. {} rows affected.",
+                result.rows_affected()
+            ),
             execution_time_ms: elapsed_ms(started_at),
             summary: Some(ResultSummary {
                 rows: Some(result.rows_affected() as usize),
@@ -236,7 +280,12 @@ impl SqlAdapter {
             .max_connections(5)
             .connect(&url)
             .await
-            .with_context(|| format!("Failed to connect to {}", connection_label(&self.connection)))
+            .with_context(|| {
+                format!(
+                    "Failed to connect to {}",
+                    connection_label(&self.connection)
+                )
+            })
     }
 
     async fn fetch_postgres_schema(&self, node: Option<SchemaNode>) -> Result<Vec<SchemaNode>> {
@@ -279,9 +328,8 @@ impl SqlAdapter {
                 Ok(rows
                     .into_iter()
                     .map(|row: sqlx::any::AnyRow| {
-                        let schema_name = row
-                            .try_get::<String, _>("schema_name")
-                            .unwrap_or_default();
+                        let schema_name =
+                            row.try_get::<String, _>("schema_name").unwrap_or_default();
                         schema_node(
                             "schema",
                             &schema_name,
@@ -320,7 +368,9 @@ impl SqlAdapter {
                     .into_iter()
                     .map(|row: sqlx::any::AnyRow| {
                         let name = row.try_get::<String, _>("name").unwrap_or_default();
-                        let kind = row.try_get::<String, _>("kind").unwrap_or_else(|_| "table".to_string());
+                        let kind = row
+                            .try_get::<String, _>("kind")
+                            .unwrap_or_else(|_| "table".to_string());
                         schema_node(
                             &kind,
                             &name,
@@ -362,7 +412,9 @@ impl SqlAdapter {
                 Ok(rows
                     .into_iter()
                     .map(|row: sqlx::any::AnyRow| {
-                        let schema_name = row.try_get::<String, _>("name").unwrap_or_else(|_| "main".to_string());
+                        let schema_name = row
+                            .try_get::<String, _>("name")
+                            .unwrap_or_else(|_| "main".to_string());
                         schema_node(
                             "schema",
                             &schema_name,
@@ -391,7 +443,9 @@ impl SqlAdapter {
                     .into_iter()
                     .map(|row: sqlx::any::AnyRow| {
                         let name = row.try_get::<String, _>("name").unwrap_or_default();
-                        let kind = row.try_get::<String, _>("type").unwrap_or_else(|_| "table".to_string());
+                        let kind = row
+                            .try_get::<String, _>("type")
+                            .unwrap_or_else(|_| "table".to_string());
                         schema_node(
                             &kind,
                             &name,
@@ -403,6 +457,364 @@ impl SqlAdapter {
             }
             Some(_) => Ok(vec![]),
         }
+    }
+}
+
+type AzureSqlClient = TiberiusClient<Compat<TcpStream>>;
+const AZURE_SQL_SCOPE: &str = "https://database.windows.net/.default";
+
+struct AzureSqlAdapter {
+    connection: ConnectionConfig,
+}
+
+#[async_trait]
+impl DatabaseAdapter for AzureSqlAdapter {
+    async fn test_connection(&self) -> Result<String> {
+        let mut client = self.connect().await?;
+        let row = client
+            .query("SELECT DB_NAME() AS current_database", &[])
+            .await?
+            .into_row()
+            .await?;
+        let database_name = row
+            .and_then(|row| {
+                row.get::<&str, _>("current_database")
+                    .map(ToOwned::to_owned)
+            })
+            .unwrap_or_else(|| self.database_name().to_string());
+
+        Ok(format!(
+            "Connection established successfully to {database_name}."
+        ))
+    }
+
+    async fn fetch_schema(&self, node: Option<SchemaNode>) -> Result<Vec<SchemaNode>> {
+        match node {
+            None => {
+                let database_name = self.database_name().to_string();
+                Ok(vec![schema_node(
+                    "database",
+                    &database_name,
+                    vec![database_name.clone()],
+                    false,
+                )])
+            }
+            Some(node) if node.kind == "database" => {
+                let mut client = self.connect().await?;
+                let rows = client
+                    .query(
+                        "SELECT name
+                         FROM sys.schemas
+                         WHERE name NOT IN ('sys', 'INFORMATION_SCHEMA', 'guest')
+                         ORDER BY name",
+                        &[],
+                    )
+                    .await?
+                    .into_first_result()
+                    .await?;
+
+                Ok(rows
+                    .into_iter()
+                    .filter_map(|row| row.get::<&str, _>("name").map(ToOwned::to_owned))
+                    .map(|schema_name| {
+                        schema_node(
+                            "schema",
+                            &schema_name,
+                            vec![node.path[0].clone(), schema_name.clone()],
+                            false,
+                        )
+                    })
+                    .collect())
+            }
+            Some(node) if node.kind == "schema" => {
+                let schema_name = node
+                    .path
+                    .get(1)
+                    .context("Missing Azure SQL schema name in path.")?
+                    .clone();
+                let mut client = self.connect().await?;
+                let rows = client
+                    .query(
+                        "SELECT o.name,
+                                CASE
+                                    WHEN o.type IN ('V') THEN 'view'
+                                    WHEN o.type IN ('P', 'PC') THEN 'procedure'
+                                    WHEN o.type IN ('FN', 'IF', 'TF', 'FS', 'FT') THEN 'function'
+                                    ELSE 'table'
+                                END AS kind
+                         FROM sys.objects o
+                         INNER JOIN sys.schemas s ON s.schema_id = o.schema_id
+                         WHERE s.name = @P1
+                           AND o.type IN ('U', 'V', 'P', 'PC', 'FN', 'IF', 'TF', 'FS', 'FT')
+                         ORDER BY kind, o.name",
+                        &[&schema_name],
+                    )
+                    .await?
+                    .into_first_result()
+                    .await?;
+
+                Ok(rows
+                    .into_iter()
+                    .map(|row| {
+                        let name = row.get::<&str, _>("name").unwrap_or_default().to_string();
+                        let kind = row.get::<&str, _>("kind").unwrap_or("table").to_string();
+                        schema_node(
+                            &kind,
+                            &name,
+                            vec![node.path[0].clone(), schema_name.clone(), name.clone()],
+                            true,
+                        )
+                    })
+                    .collect())
+            }
+            Some(_) => Ok(vec![]),
+        }
+    }
+
+    async fn execute_query(&self, query: &str) -> Result<QueryExecutionResult> {
+        let started_at = Instant::now();
+        let mut client = self.connect().await?;
+
+        match self.describe_query(&mut client, query).await {
+            Ok(columns) if !columns.is_empty() => {
+                let rows = azure_query_rows(&mut client, query).await?;
+                let payload = rows
+                    .iter()
+                    .map(|row| azure_row_to_json(row, &columns))
+                    .collect::<Vec<_>>();
+                let row_count = payload.len();
+                let message = if row_count == 0 {
+                    Some("Query returned 0 rows.".to_string())
+                } else {
+                    None
+                };
+
+                Ok(QueryExecutionResult::Table {
+                    columns,
+                    rows: payload,
+                    row_count,
+                    execution_time_ms: elapsed_ms(started_at),
+                    message,
+                })
+            }
+            Ok(_) => {
+                let result = client.execute(query, &[]).await?;
+                let rows_affected = result.total();
+
+                Ok(QueryExecutionResult::Message {
+                    message: format!("Statement completed. {} rows affected.", rows_affected),
+                    execution_time_ms: elapsed_ms(started_at),
+                    summary: Some(ResultSummary {
+                        rows: Some(rows_affected as usize),
+                        details: None,
+                    }),
+                })
+            }
+            Err(_) if azure_query_should_fetch_rows(query) => {
+                let mut stream = client.query(query, &[]).await?;
+                let columns = stream
+                    .columns()
+                    .await?
+                    .map(azure_stream_columns)
+                    .unwrap_or_default();
+                let rows = stream.into_first_result().await?;
+                let payload = rows
+                    .iter()
+                    .map(|row| azure_row_to_json(row, &columns))
+                    .collect::<Vec<_>>();
+                let row_count = payload.len();
+
+                Ok(QueryExecutionResult::Table {
+                    columns,
+                    rows: payload,
+                    row_count,
+                    execution_time_ms: elapsed_ms(started_at),
+                    message: if row_count == 0 {
+                        Some("Query returned 0 rows.".to_string())
+                    } else {
+                        None
+                    },
+                })
+            }
+            Err(_) => {
+                let result = client.execute(query, &[]).await?;
+                let rows_affected = result.total();
+
+                Ok(QueryExecutionResult::Message {
+                    message: format!("Statement completed. {} rows affected.", rows_affected),
+                    execution_time_ms: elapsed_ms(started_at),
+                    summary: Some(ResultSummary {
+                        rows: Some(rows_affected as usize),
+                        details: None,
+                    }),
+                })
+            }
+        }
+    }
+}
+
+impl AzureSqlAdapter {
+    fn database_name(&self) -> &str {
+        match &self.connection {
+            ConnectionConfig::AzureSql { database, .. } => database,
+            _ => unreachable!("Azure SQL adapter received non-Azure SQL connection"),
+        }
+    }
+
+    async fn connect(&self) -> Result<AzureSqlClient> {
+        let mut config = self.config()?;
+        config.authentication(self.auth_method().await?);
+
+        match azure_sql_connect(config.clone()).await {
+            Ok(client) => Ok(client),
+            Err(TiberiusError::Routing { host, port }) => {
+                let mut rerouted = config;
+                rerouted.host(host);
+                rerouted.port(port);
+                azure_sql_connect(rerouted)
+                    .await
+                    .context("Azure SQL redirected the connection to an alternate address.")
+            }
+            Err(error) => Err(error).context("Failed to connect to Azure SQL."),
+        }
+    }
+
+    fn config(&self) -> Result<TiberiusConfig> {
+        let (server, port, database, encrypt, trust_server_certificate) = match &self.connection {
+            ConnectionConfig::AzureSql {
+                server,
+                port,
+                database,
+                encrypt,
+                trust_server_certificate,
+                ..
+            } => (
+                server.clone(),
+                *port,
+                database.clone(),
+                *encrypt,
+                *trust_server_certificate,
+            ),
+            _ => unreachable!("Azure SQL adapter received non-Azure SQL connection"),
+        };
+
+        let mut config = TiberiusConfig::new();
+        config.host(server);
+        config.port(port);
+        config.database(database);
+        config.application_name("DBadger");
+        config.encryption(if encrypt {
+            EncryptionLevel::Required
+        } else {
+            EncryptionLevel::Off
+        });
+
+        if trust_server_certificate {
+            config.trust_cert();
+        }
+
+        Ok(config)
+    }
+
+    async fn auth_method(&self) -> Result<AuthMethod> {
+        let auth = match &self.connection {
+            ConnectionConfig::AzureSql { auth, .. } => auth,
+            _ => unreachable!("Azure SQL adapter received non-Azure SQL connection"),
+        };
+
+        match auth {
+            AzureSqlAuth::Sql { username, password } => {
+                Ok(AuthMethod::sql_server(username.clone(), password.clone()))
+            }
+            AzureSqlAuth::EntraDeveloper => {
+                let credential = DeveloperToolsCredential::new(None)
+                    .context("Failed to initialize Microsoft Entra developer-tools credential.")?;
+                let token = credential
+                    .get_token(&[AZURE_SQL_SCOPE], None)
+                    .await
+                    .context(
+                    "Failed to acquire an Azure SQL token from Azure CLI or Azure Developer CLI.",
+                )?;
+                Ok(AuthMethod::aad_token(token.token.secret()))
+            }
+            AzureSqlAuth::EntraServicePrincipal {
+                tenant_id,
+                client_id,
+                client_secret,
+            } => {
+                let credential = ClientSecretCredential::new(
+                    tenant_id,
+                    client_id.clone(),
+                    Secret::new(client_secret.clone()),
+                    None,
+                )
+                .context("Failed to initialize Microsoft Entra service-principal credential.")?;
+                let token = credential
+                    .get_token(&[AZURE_SQL_SCOPE], None)
+                    .await
+                    .context(
+                    "Failed to acquire an Azure SQL token with the configured service principal.",
+                )?;
+                Ok(AuthMethod::aad_token(token.token.secret()))
+            }
+            AzureSqlAuth::EntraManagedIdentity { client_id } => {
+                let credential =
+                    ManagedIdentityCredential::new(Some(ManagedIdentityCredentialOptions {
+                        user_assigned_id: client_id.clone().map(UserAssignedId::ClientId),
+                        ..Default::default()
+                    }))
+                    .context("Failed to initialize Microsoft Entra managed-identity credential.")?;
+                let token = credential
+                    .get_token(&[AZURE_SQL_SCOPE], None)
+                    .await
+                    .context("Failed to acquire an Azure SQL token from managed identity.")?;
+                Ok(AuthMethod::aad_token(token.token.secret()))
+            }
+        }
+    }
+
+    async fn describe_query(
+        &self,
+        client: &mut AzureSqlClient,
+        query: &str,
+    ) -> Result<Vec<SqlResultColumn>> {
+        let rows = client
+            .query("EXEC sp_describe_first_result_set @P1, NULL, 0", &[&query])
+            .await?
+            .into_first_result()
+            .await?;
+        let mut seen_names = HashMap::new();
+        let mut columns = Vec::with_capacity(rows.len());
+
+        for (index, row) in rows.into_iter().enumerate() {
+            let base_name = row
+                .get::<&str, _>("name")
+                .filter(|name| !name.is_empty())
+                .map(ToOwned::to_owned)
+                .unwrap_or_else(|| format!("column_{}", index + 1));
+            let occurrence = seen_names
+                .entry(base_name.clone())
+                .and_modify(|count| *count += 1)
+                .or_insert(1);
+            let key = if *occurrence == 1 {
+                base_name.clone()
+            } else {
+                format!("{base_name}__{}", *occurrence)
+            };
+            let data_type = row
+                .get::<&str, _>("system_type_name")
+                .map(ToOwned::to_owned)
+                .unwrap_or_else(|| "sql_variant".to_string());
+
+            columns.push(SqlResultColumn {
+                key,
+                name: base_name,
+                data_type,
+                nullable: row.get::<bool, _>("is_nullable"),
+            });
+        }
+
+        Ok(columns)
     }
 }
 
@@ -491,8 +903,12 @@ impl DatabaseAdapter for MongoAdapter {
                     .collection
                     .context("MongoDB `find` requires a `collection` field.")?;
                 let collection = database.collection::<Document>(&collection_name);
-                let filter = value_to_document(command.filter.unwrap_or_else(|| Value::Object(Map::new())))?;
-                let cursor = collection.find(filter).limit(command.limit.unwrap_or(100)).await?;
+                let filter =
+                    value_to_document(command.filter.unwrap_or_else(|| Value::Object(Map::new())))?;
+                let cursor = collection
+                    .find(filter)
+                    .limit(command.limit.unwrap_or(100))
+                    .await?;
                 let documents = cursor
                     .try_collect::<Vec<Document>>()
                     .await?
@@ -583,7 +999,8 @@ impl DatabaseAdapter for MongoAdapter {
                     .collection
                     .context("MongoDB `updateOne` requires a `collection` field.")?;
                 let collection = database.collection::<Document>(&collection_name);
-                let filter = value_to_document(command.filter.unwrap_or_else(|| Value::Object(Map::new())))?;
+                let filter =
+                    value_to_document(command.filter.unwrap_or_else(|| Value::Object(Map::new())))?;
                 let update =
                     value_to_document(command.update.context("Missing `update` payload.")?)?;
                 let result = collection.update_one(filter, update).await?;
@@ -623,7 +1040,8 @@ impl DatabaseAdapter for MongoAdapter {
                     .collection
                     .context("MongoDB `deleteMany` requires a `collection` field.")?;
                 let collection = database.collection::<Document>(&collection_name);
-                let filter = value_to_document(command.filter.unwrap_or_else(|| Value::Object(Map::new())))?;
+                let filter =
+                    value_to_document(command.filter.unwrap_or_else(|| Value::Object(Map::new())))?;
                 let result = collection.delete_many(filter).await?;
                 Ok(QueryExecutionResult::Message {
                     message: "Documents deleted successfully.".to_string(),
@@ -766,7 +1184,12 @@ impl Neo4jAdapter {
                 password,
                 database,
                 ..
-            } => (uri.clone(), username.clone(), password.clone(), database.clone()),
+            } => (
+                uri.clone(),
+                username.clone(),
+                password.clone(),
+                database.clone(),
+            ),
             _ => unreachable!("Neo4j adapter received non-Neo4j connection"),
         };
 
@@ -810,6 +1233,7 @@ fn connection_label(connection: &ConnectionConfig) -> &'static str {
         ConnectionConfig::Sqlite { .. } => "SQLite",
         ConnectionConfig::MongoDb { .. } => "MongoDB",
         ConnectionConfig::Neo4j { .. } => "Neo4j",
+        ConnectionConfig::AzureSql { .. } => "Azure SQL",
     }
 }
 
@@ -844,6 +1268,136 @@ fn sql_result_columns(describe: &sqlx::Describe<sqlx::Any>) -> Vec<SqlResultColu
             }
         })
         .collect()
+}
+
+async fn azure_sql_connect(
+    config: TiberiusConfig,
+) -> std::result::Result<AzureSqlClient, TiberiusError> {
+    let tcp = TcpStream::connect(config.get_addr()).await?;
+    tcp.set_nodelay(true)?;
+    TiberiusClient::connect(config, tcp.compat_write()).await
+}
+
+async fn azure_query_rows(client: &mut AzureSqlClient, query: &str) -> Result<Vec<tiberius::Row>> {
+    client
+        .query(query, &[])
+        .await?
+        .into_first_result()
+        .await
+        .map_err(Into::into)
+}
+
+fn azure_stream_columns(columns: &[tiberius::Column]) -> Vec<SqlResultColumn> {
+    let mut seen_names = HashMap::new();
+
+    columns
+        .iter()
+        .enumerate()
+        .map(|(index, column)| {
+            let base_name = if column.name().is_empty() {
+                format!("column_{}", index + 1)
+            } else {
+                column.name().to_string()
+            };
+            let occurrence = seen_names
+                .entry(base_name.clone())
+                .and_modify(|count| *count += 1)
+                .or_insert(1);
+            let key = if *occurrence == 1 {
+                base_name.clone()
+            } else {
+                format!("{base_name}__{}", *occurrence)
+            };
+
+            SqlResultColumn {
+                key,
+                name: base_name,
+                data_type: azure_column_type_name(column.column_type()),
+                nullable: None,
+            }
+        })
+        .collect()
+}
+
+fn azure_column_type_name(column_type: ColumnType) -> String {
+    match column_type {
+        ColumnType::Null => "null",
+        ColumnType::Bit | ColumnType::Bitn => "bit",
+        ColumnType::Int1 => "tinyint",
+        ColumnType::Int2 => "smallint",
+        ColumnType::Int4 => "int",
+        ColumnType::Int8 => "bigint",
+        ColumnType::Float4 => "float(24)",
+        ColumnType::Float8 => "float(53)",
+        ColumnType::Money => "money",
+        ColumnType::Money4 => "smallmoney",
+        ColumnType::Datetime4 => "smalldatetime",
+        ColumnType::Datetime | ColumnType::Datetimen => "datetime",
+        ColumnType::Daten => "date",
+        ColumnType::Timen => "time",
+        ColumnType::Datetime2 => "datetime2",
+        ColumnType::DatetimeOffsetn => "datetimeoffset",
+        ColumnType::Guid => "uniqueidentifier",
+        ColumnType::Intn => "int",
+        ColumnType::Decimaln => "decimal",
+        ColumnType::Numericn => "numeric",
+        ColumnType::Floatn => "float",
+        ColumnType::BigVarBin | ColumnType::BigBinary | ColumnType::Image => "varbinary",
+        ColumnType::BigVarChar | ColumnType::BigChar | ColumnType::Text => "varchar",
+        ColumnType::NVarchar | ColumnType::NChar | ColumnType::NText => "nvarchar",
+        ColumnType::Xml => "xml",
+        ColumnType::Udt => "udt",
+        ColumnType::SSVariant => "sql_variant",
+    }
+    .to_string()
+}
+
+fn azure_row_to_json(row: &tiberius::Row, columns: &[SqlResultColumn]) -> Map<String, Value> {
+    let mut map = Map::new();
+
+    for (index, (_, value)) in row.cells().enumerate() {
+        let key = columns
+            .get(index)
+            .map(|column| column.key.clone())
+            .unwrap_or_else(|| format!("column_{}", index + 1));
+        map.insert(key, azure_column_data_to_json(value));
+    }
+
+    map
+}
+
+fn azure_column_data_to_json(value: &ColumnData<'static>) -> Value {
+    match value {
+        ColumnData::U8(Some(value)) => Value::from(*value),
+        ColumnData::I16(Some(value)) => Value::from(*value),
+        ColumnData::I32(Some(value)) => Value::from(*value),
+        ColumnData::I64(Some(value)) => Value::from(*value),
+        ColumnData::F32(Some(value)) => Value::from(*value as f64),
+        ColumnData::F64(Some(value)) => Value::from(*value),
+        ColumnData::Bit(Some(value)) => Value::Bool(*value),
+        ColumnData::String(Some(value)) => Value::String(value.to_string()),
+        ColumnData::Guid(Some(value)) => Value::String(value.to_string()),
+        ColumnData::Binary(Some(value)) => Value::String(format!("binary({} bytes)", value.len())),
+        ColumnData::Numeric(Some(value)) => Value::String(value.to_string()),
+        ColumnData::Xml(Some(value)) => Value::String(value.to_string()),
+        ColumnData::DateTime(Some(value)) => Value::String(format!("{value:?}")),
+        ColumnData::SmallDateTime(Some(value)) => Value::String(format!("{value:?}")),
+        ColumnData::Time(Some(value)) => Value::String(format!("{value:?}")),
+        ColumnData::Date(Some(value)) => Value::String(format!("{value:?}")),
+        ColumnData::DateTime2(Some(value)) => Value::String(format!("{value:?}")),
+        ColumnData::DateTimeOffset(Some(value)) => Value::String(format!("{value:?}")),
+        _ => Value::Null,
+    }
+}
+
+fn azure_query_should_fetch_rows(query: &str) -> bool {
+    let normalized = query.trim().to_ascii_lowercase();
+
+    normalized.starts_with("select")
+        || normalized.starts_with("with")
+        || normalized.starts_with("exec")
+        || normalized.starts_with("execute")
+        || normalized.contains(" output ")
 }
 
 fn any_row_to_json(row: &sqlx::any::AnyRow, columns: &[SqlResultColumn]) -> Map<String, Value> {

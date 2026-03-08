@@ -5,6 +5,13 @@ FROM information_schema.tables
 ORDER BY table_name
 LIMIT 25;`;
 
+const DEFAULT_AZURE_SQL_QUERY = `SELECT TOP 25
+  TABLE_SCHEMA,
+  TABLE_NAME,
+  TABLE_TYPE
+FROM INFORMATION_SCHEMA.TABLES
+ORDER BY TABLE_SCHEMA, TABLE_NAME;`;
+
 const DEFAULT_SQLITE_QUERY = `SELECT name, type
 FROM sqlite_schema
 WHERE type IN ('table', 'view')
@@ -48,6 +55,8 @@ export function getDefaultQuery(connection?: ConnectionConfig): string {
       return DEFAULT_MONGO_QUERY;
     case "neo4j":
       return DEFAULT_NEO4J_QUERY;
+    case "azuresql":
+      return DEFAULT_AZURE_SQL_QUERY;
     case "postgresql":
       return DEFAULT_SQL_QUERY;
     default:
@@ -77,5 +86,7 @@ export function databaseLabel(kind: DatabaseKind): string {
       return "MongoDB";
     case "neo4j":
       return "Neo4j";
+    case "azuresql":
+      return "Azure SQL";
   }
 }

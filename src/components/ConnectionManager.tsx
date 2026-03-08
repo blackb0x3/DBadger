@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useState } from "react";
 
 import { databaseLabel } from "../lib/query";
 import type {
+  AzureSqlAuth,
   ConnectionConfig,
   ConnectionTestResult,
   DatabaseKind,
@@ -56,6 +57,8 @@ export function ConnectionManager({
       await onSave(draft);
       setStatus("Connection saved.");
       setSelectedId(draft.id);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : String(error));
     } finally {
       setSaving(false);
     }
@@ -74,6 +77,8 @@ export function ConnectionManager({
       setSelectedId("new");
       setDraft(makeDraft("postgresql"));
       setStatus("Connection deleted.");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : String(error));
     } finally {
       setSaving(false);
     }
@@ -85,6 +90,8 @@ export function ConnectionManager({
     try {
       const result = await onTest(draft);
       setStatus(result.message);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : String(error));
     } finally {
       setSaving(false);
     }
@@ -176,7 +183,7 @@ export function ConnectionManager({
                       setSelectedId("new");
                     }}
                   >
-                    {(["postgresql", "sqlite", "mongodb", "neo4j"] as DatabaseKind[]).map((kind) => (
+                    {(["postgresql", "sqlite", "mongodb", "neo4j", "azuresql"] as DatabaseKind[]).map((kind) => (
                       <option key={kind} value={kind}>
                         {databaseLabel(kind)}
                       </option>
@@ -200,7 +207,8 @@ export function ConnectionManager({
                 Delete
               </button>
               <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 text-sm text-slate-400">
-                {status ?? "PostgreSQL and SQLite use structured fields. MongoDB expects a URI, and Neo4j uses a Bolt URI plus credentials."}
+                {status ??
+                  "PostgreSQL, Azure SQL, and SQLite use structured fields. MongoDB expects a URI, and Neo4j uses a Bolt URI plus credentials."}
               </div>
             </aside>
           </div>
@@ -320,6 +328,187 @@ function ConnectionFields({
           </div>
         </>
       );
+    case "azuresql":
+      return (
+        <>
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+            <Field label="Server">
+              <input
+                className="db-input"
+                value={draft.server}
+                onChange={(event) => onChange({ ...draft, server: event.currentTarget.value })}
+                placeholder="my-server.database.windows.net"
+              />
+            </Field>
+            <Field label="Port">
+              <input
+                className="db-input"
+                type="number"
+                value={draft.port}
+                onChange={(event) => onChange({ ...draft, port: Number(event.currentTarget.value) || 1433 })}
+              />
+            </Field>
+            <Field label="Database">
+              <input
+                className="db-input"
+                value={draft.database}
+                onChange={(event) => onChange({ ...draft, database: event.currentTarget.value })}
+                placeholder="appdb"
+              />
+            </Field>
+            <Field label="Encryption">
+              <select
+                className="db-input"
+                value={draft.encrypt ? "true" : "false"}
+                onChange={(event) => onChange({ ...draft, encrypt: event.currentTarget.value === "true" })}
+              >
+                <option value="true">Required</option>
+                <option value="false">Login only</option>
+              </select>
+            </Field>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <Field label="Login type">
+              <select
+                className="db-input"
+                value={draft.auth.mode}
+                onChange={(event) =>
+                  onChange({
+                    ...draft,
+                    auth: makeAzureSqlAuth(
+                      event.currentTarget.value as AzureSqlAuth["mode"],
+                    ),
+                  })
+                }
+              >
+                <option value="sql">SQL login</option>
+                <option value="entraDeveloper">Microsoft Entra: developer tools</option>
+                <option value="entraServicePrincipal">Microsoft Entra: service principal</option>
+                <option value="entraManagedIdentity">Microsoft Entra: managed identity</option>
+              </select>
+            </Field>
+            <Field label="Trust server certificate">
+              <select
+                className="db-input"
+                value={draft.trustServerCertificate ? "true" : "false"}
+                onChange={(event) =>
+                  onChange({
+                    ...draft,
+                    trustServerCertificate: event.currentTarget.value === "true",
+                  })
+                }
+              >
+                <option value="false">Validate</option>
+                <option value="true">Trust any cert</option>
+              </select>
+            </Field>
+          </div>
+          <AzureSqlAuthFields
+            auth={draft.auth}
+            onChange={(auth) => onChange({ ...draft, auth })}
+          />
+        </>
+      );
+  }
+}
+
+function AzureSqlAuthFields({
+  auth,
+  onChange,
+}: {
+  auth: AzureSqlAuth;
+  onChange: (auth: AzureSqlAuth) => void;
+}) {
+  switch (auth.mode) {
+    case "sql":
+      return (
+        <div className="grid gap-4 md:grid-cols-2">
+          <Field label="Username">
+            <input
+              className="db-input"
+              value={auth.username}
+              onChange={(event) =>
+                onChange({ ...auth, username: event.currentTarget.value })
+              }
+              placeholder="sqladmin"
+            />
+          </Field>
+          <Field label="Password">
+            <input
+              className="db-input"
+              type="password"
+              value={auth.password}
+              onChange={(event) =>
+                onChange({ ...auth, password: event.currentTarget.value })
+              }
+            />
+          </Field>
+        </div>
+      );
+    case "entraDeveloper":
+      return (
+        <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-4 text-sm text-slate-400">
+          Uses your local Microsoft Entra developer session. Sign in first with
+          `az login` or `azd auth login`, then test or save the connection.
+        </div>
+      );
+    case "entraServicePrincipal":
+      return (
+        <div className="grid gap-4 md:grid-cols-3">
+          <Field label="Tenant ID">
+            <input
+              className="db-input"
+              value={auth.tenantId}
+              onChange={(event) =>
+                onChange({ ...auth, tenantId: event.currentTarget.value })
+              }
+              placeholder="00000000-0000-0000-0000-000000000000"
+            />
+          </Field>
+          <Field label="Client ID">
+            <input
+              className="db-input"
+              value={auth.clientId}
+              onChange={(event) =>
+                onChange({ ...auth, clientId: event.currentTarget.value })
+              }
+              placeholder="00000000-0000-0000-0000-000000000000"
+            />
+          </Field>
+          <Field label="Client Secret">
+            <input
+              className="db-input"
+              type="password"
+              value={auth.clientSecret}
+              onChange={(event) =>
+                onChange({ ...auth, clientSecret: event.currentTarget.value })
+              }
+            />
+          </Field>
+        </div>
+      );
+    case "entraManagedIdentity":
+      return (
+        <div className="grid gap-4 md:grid-cols-2">
+          <Field label="Client ID">
+            <input
+              className="db-input"
+              value={auth.clientId ?? ""}
+              onChange={(event) =>
+                onChange({
+                  ...auth,
+                  clientId: event.currentTarget.value || undefined,
+                })
+              }
+              placeholder="Optional for user-assigned identity"
+            />
+          </Field>
+          <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-4 text-sm text-slate-400">
+            Uses the machine or app host identity. Leave client ID empty for a
+            system-assigned managed identity.
+          </div>
+        </div>
+      );
   }
 }
 
@@ -380,6 +569,44 @@ function makeDraft(
         uri: "bolt://localhost:7687",
         username: "neo4j",
         password: "",
+      };
+    case "azuresql":
+      return {
+        id,
+        name,
+        kind,
+        server: "",
+        port: 1433,
+        database: "",
+        encrypt: true,
+        trustServerCertificate: false,
+        auth: makeAzureSqlAuth("sql"),
+      };
+  }
+}
+
+function makeAzureSqlAuth(mode: AzureSqlAuth["mode"]): AzureSqlAuth {
+  switch (mode) {
+    case "sql":
+      return {
+        mode,
+        username: "",
+        password: "",
+      };
+    case "entraDeveloper":
+      return {
+        mode,
+      };
+    case "entraServicePrincipal":
+      return {
+        mode,
+        tenantId: "",
+        clientId: "",
+        clientSecret: "",
+      };
+    case "entraManagedIdentity":
+      return {
+        mode,
       };
   }
 }

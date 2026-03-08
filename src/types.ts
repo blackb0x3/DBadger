@@ -6,7 +6,12 @@ export type JsonValue =
   | JsonValue[]
   | { [key: string]: JsonValue };
 
-export type DatabaseKind = "postgresql" | "sqlite" | "mongodb" | "neo4j";
+export type DatabaseKind =
+  | "postgresql"
+  | "sqlite"
+  | "mongodb"
+  | "neo4j"
+  | "azuresql";
 
 interface BaseConnection {
   id: string;
@@ -43,11 +48,42 @@ export interface Neo4jConnection extends BaseConnection {
   database?: string;
 }
 
+export interface AzureSqlConnection extends BaseConnection {
+  kind: "azuresql";
+  server: string;
+  port: number;
+  database: string;
+  encrypt: boolean;
+  trustServerCertificate: boolean;
+  auth: AzureSqlAuth;
+}
+
+export type AzureSqlAuth =
+  | {
+      mode: "sql";
+      username: string;
+      password: string;
+    }
+  | {
+      mode: "entraDeveloper";
+    }
+  | {
+      mode: "entraServicePrincipal";
+      tenantId: string;
+      clientId: string;
+      clientSecret: string;
+    }
+  | {
+      mode: "entraManagedIdentity";
+      clientId?: string;
+    };
+
 export type ConnectionConfig =
   | PostgreSqlConnection
   | SqliteConnection
   | MongoDbConnection
-  | Neo4jConnection;
+  | Neo4jConnection
+  | AzureSqlConnection;
 
 export interface StoredConnections {
   version: 1;
@@ -60,6 +96,7 @@ export type SchemaNodeKind =
   | "table"
   | "view"
   | "function"
+  | "procedure"
   | "collection"
   | "label"
   | "relationshipType";
