@@ -2,7 +2,7 @@ import Editor, { type OnMount } from "@monaco-editor/react";
 
 import { configureMonaco } from "../lib/monaco";
 import { databaseLabel, getLanguageForConnection } from "../lib/query";
-import type { ConnectionConfig, QueryTab } from "../types";
+import type { ConnectionConfig, EditorWordWrapMode, QueryTab } from "../types";
 
 interface QueryTabsProps {
   tabs: QueryTab[];
@@ -14,6 +14,7 @@ interface QueryTabsProps {
   onUpdateTab: (tabId: string, patch: Partial<QueryTab>) => void;
   onRun: () => void;
   running: boolean;
+  editorWordWrap: EditorWordWrapMode;
 }
 
 export function QueryTabs({
@@ -26,6 +27,7 @@ export function QueryTabs({
   onUpdateTab,
   onRun,
   running,
+  editorWordWrap,
 }: QueryTabsProps) {
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
   const activeConnection = connections.find(
@@ -149,6 +151,7 @@ export function QueryTabs({
               padding: { top: 18 },
               smoothScrolling: true,
               scrollBeyondLastLine: false,
+              wordWrap: editorWordWrap,
             }}
           />
         ) : null}

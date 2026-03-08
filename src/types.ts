@@ -13,6 +13,9 @@ export type DatabaseKind =
   | "neo4j"
   | "azuresql";
 
+export type TabSwitchingMode = "cycle" | "lastViewed";
+export type EditorWordWrapMode = "off" | "on";
+
 interface BaseConnection {
   id: string;
   name: string;
@@ -88,6 +91,16 @@ export type ConnectionConfig =
 export interface StoredConnections {
   version: 1;
   connections: ConnectionConfig[];
+}
+
+export interface AppSettings {
+  tabSwitchingMode: TabSwitchingMode;
+  editorWordWrap: EditorWordWrapMode;
+}
+
+export interface StoredAppSettings {
+  version: 1;
+  settings: Partial<AppSettings>;
 }
 
 export type SchemaNodeKind =

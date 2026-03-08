@@ -5,10 +5,17 @@ import { ConnectionManager } from "./components/ConnectionManager";
 import { QueryTabs } from "./components/QueryTabs";
 import { ResultsPanel } from "./components/ResultsPanel";
 import { SchemaBrowser } from "./components/SchemaBrowser";
+import { SettingsPanel } from "./components/SettingsPanel";
 import { SplitPane } from "./components/SplitPane";
 import { loadConnections, saveConnections } from "./lib/connections";
 import { makeQueryTab } from "./lib/query";
+import {
+  DEFAULT_APP_SETTINGS,
+  loadAppSettings,
+  saveAppSettings,
+} from "./lib/settings";
 import type {
+  AppSettings,
   ConnectionConfig,
   ConnectionTestResult,
   QueryExecutionResult,
@@ -19,11 +26,17 @@ import type {
 function App() {
   const [connections, setConnections] = useState<ConnectionConfig[]>([]);
   const [loadingConnections, setLoadingConnections] = useState(true);
-  const [storageError, setStorageError] = useState<string>();
+  const [storageErrors, setStorageErrors] = useState<{
+    connections?: string;
+    settings?: string;
+  }>({});
   const [isConnectionManagerOpen, setIsConnectionManagerOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [activeConnectionId, setActiveConnectionId] = useState<string>();
   const [tabs, setTabs] = useState<QueryTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string>();
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
+  const [savingSettings, setSavingSettings] = useState(false);
   const [resultsByTab, setResultsByTab] = useState<
     Record<string, QueryExecutionResult | undefined>
   >({});
@@ -31,20 +44,49 @@ function App() {
   const [runningTabId, setRunningTabId] = useState<string>();
 
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
+  const storageErrorMessages = Object.values(storageErrors).filter(Boolean);
 
   useEffect(() => {
     void (async () => {
-      try {
-        const storedConnections = await loadConnections();
-        setConnections(storedConnections);
-        setActiveConnectionId(storedConnections[0]?.id);
-      } catch (error) {
-        setStorageError(
-          error instanceof Error ? error.message : "Unable to read saved connections.",
-        );
-      } finally {
-        setLoadingConnections(false);
+      const [connectionsResult, settingsResult] = await Promise.allSettled([
+        loadConnections(),
+        loadAppSettings(),
+      ]);
+
+      if (connectionsResult.status === "fulfilled") {
+        setConnections(connectionsResult.value);
+        setActiveConnectionId(connectionsResult.value[0]?.id);
+        setStorageErrors((current) => ({
+          ...current,
+          connections: undefined,
+        }));
+      } else {
+        setStorageErrors((current) => ({
+          ...current,
+          connections:
+            connectionsResult.reason instanceof Error
+              ? connectionsResult.reason.message
+              : "Unable to read saved connections.",
+        }));
       }
+
+      if (settingsResult.status === "fulfilled") {
+        setSettings(settingsResult.value);
+        setStorageErrors((current) => ({
+          ...current,
+          settings: undefined,
+        }));
+      } else {
+        setStorageErrors((current) => ({
+          ...current,
+          settings:
+            settingsResult.reason instanceof Error
+              ? settingsResult.reason.message
+              : "Unable to read saved settings.",
+        }));
+      }
+
+      setLoadingConnections(false);
     })();
   }, []);
 
@@ -79,12 +121,39 @@ function App() {
     try {
       await saveConnections(nextConnections);
       setConnections(nextConnections);
-      setStorageError(undefined);
+      setStorageErrors((current) => ({
+        ...current,
+        connections: undefined,
+      }));
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Unable to save connections.";
-      setStorageError(message);
+      setStorageErrors((current) => ({
+        ...current,
+        connections:
+          error instanceof Error ? error.message : "Unable to save connections.",
+      }));
       throw error;
+    }
+  }
+
+  async function persistSettings(nextSettings: AppSettings) {
+    setSavingSettings(true);
+
+    try {
+      await saveAppSettings(nextSettings);
+      setSettings(nextSettings);
+      setStorageErrors((current) => ({
+        ...current,
+        settings: undefined,
+      }));
+    } catch (error) {
+      setStorageErrors((current) => ({
+        ...current,
+        settings:
+          error instanceof Error ? error.message : "Unable to save settings.",
+      }));
+      throw error;
+    } finally {
+      setSavingSettings(false);
     }
   }
 
@@ -149,6 +218,17 @@ function App() {
     setTabs((current) =>
       current.map((tab) => (tab.id === tabId ? { ...tab, ...patch } : tab)),
     );
+  }
+
+  function handleUpdateSettings(patch: Partial<AppSettings>) {
+    void persistSettings({
+      ...settings,
+      ...patch,
+    });
+  }
+
+  function handleResetSettings() {
+    void persistSettings(DEFAULT_APP_SETTINGS);
   }
 
   async function runQuery() {
@@ -221,14 +301,23 @@ function App() {
                 >
                   Connections
                 </button>
+                <button
+                  type="button"
+                  className="db-button-secondary"
+                  onClick={() => setIsSettingsOpen(true)}
+                >
+                  Settings
+                </button>
                 <button type="button" className="db-button-primary" onClick={addTab}>
                   New tab
                 </button>
               </div>
             </div>
-            {storageError ? (
+            {storageErrorMessages.length > 0 ? (
               <div className="mt-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
-                {storageError}
+                {storageErrorMessages.map((message) => (
+                  <p key={message}>{message}</p>
+                ))}
               </div>
             ) : null}
           </header>
@@ -259,6 +348,7 @@ function App() {
                       onUpdateTab={updateTab}
                       onRun={runQuery}
                       running={runningTabId === activeTab?.id}
+                      editorWordWrap={settings.editorWordWrap}
                     />
                     <ResultsPanel
                       result={activeTab ? resultsByTab[activeTab.id] : undefined}
@@ -280,6 +370,14 @@ function App() {
         onSave={handleSaveConnection}
         onDelete={handleDeleteConnection}
         onTest={handleTestConnection}
+      />
+      <SettingsPanel
+        open={isSettingsOpen}
+        settings={settings}
+        saving={savingSettings}
+        onClose={() => setIsSettingsOpen(false)}
+        onUpdate={handleUpdateSettings}
+        onReset={handleResetSettings}
       />
     </>
   );

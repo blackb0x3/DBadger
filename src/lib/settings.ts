@@ -1,0 +1,88 @@
+import {
+  BaseDirectory,
+  exists,
+  mkdir,
+  readTextFile,
+  writeTextFile,
+} from "@tauri-apps/plugin-fs";
+
+import type {
+  AppSettings,
+  EditorWordWrapMode,
+  StoredAppSettings,
+  TabSwitchingMode,
+} from "../types";
+
+const STORAGE_DIR = "dbadger";
+const SETTINGS_FILE = `${STORAGE_DIR}/settings.json`;
+
+export const DEFAULT_APP_SETTINGS: AppSettings = {
+  tabSwitchingMode: "cycle",
+  editorWordWrap: "off",
+};
+
+const EMPTY_STORE: StoredAppSettings = {
+  version: 1,
+  settings: DEFAULT_APP_SETTINGS,
+};
+
+export async function loadAppSettings(): Promise<AppSettings> {
+  await ensureStorageDir();
+  const hasSettingsFile = await exists(SETTINGS_FILE, {
+    baseDir: BaseDirectory.AppConfig,
+  });
+
+  if (!hasSettingsFile) {
+    await writeTextFile(SETTINGS_FILE, JSON.stringify(EMPTY_STORE, null, 2), {
+      baseDir: BaseDirectory.AppConfig,
+    });
+    return DEFAULT_APP_SETTINGS;
+  }
+
+  const raw = await readTextFile(SETTINGS_FILE, {
+    baseDir: BaseDirectory.AppConfig,
+  });
+  const parsed = JSON.parse(raw) as Partial<StoredAppSettings>;
+
+  return normalizeAppSettings(parsed.settings);
+}
+
+export async function saveAppSettings(settings: AppSettings): Promise<void> {
+  await ensureStorageDir();
+  const payload: StoredAppSettings = {
+    version: 1,
+    settings,
+  };
+
+  await writeTextFile(SETTINGS_FILE, JSON.stringify(payload, null, 2), {
+    baseDir: BaseDirectory.AppConfig,
+  });
+}
+
+async function ensureStorageDir() {
+  await mkdir(STORAGE_DIR, {
+    baseDir: BaseDirectory.AppConfig,
+    recursive: true,
+  });
+}
+
+function normalizeAppSettings(
+  settings?: Partial<AppSettings>,
+): AppSettings {
+  return {
+    tabSwitchingMode: normalizeTabSwitchingMode(settings?.tabSwitchingMode),
+    editorWordWrap: normalizeEditorWordWrap(settings?.editorWordWrap),
+  };
+}
+
+function normalizeTabSwitchingMode(
+  value: string | undefined,
+): TabSwitchingMode {
+  return value === "lastViewed" ? value : DEFAULT_APP_SETTINGS.tabSwitchingMode;
+}
+
+function normalizeEditorWordWrap(
+  value: string | undefined,
+): EditorWordWrapMode {
+  return value === "on" ? value : DEFAULT_APP_SETTINGS.editorWordWrap;
+}
