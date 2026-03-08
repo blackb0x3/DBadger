@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useState } from "react";
 
 import { databaseLabel } from "../lib/query";
 import type {
+  AppToast,
   AzureSqlAuth,
   ConnectionConfig,
   ConnectionTestResult,
@@ -15,6 +16,7 @@ interface ConnectionManagerProps {
   onSave: (connection: ConnectionConfig) => Promise<void>;
   onDelete: (connectionId: string) => Promise<void>;
   onTest: (connection: ConnectionConfig) => Promise<ConnectionTestResult>;
+  onNotify: (toast: Omit<AppToast, "id">) => void;
 }
 
 export function ConnectionManager({
@@ -24,10 +26,10 @@ export function ConnectionManager({
   onSave,
   onDelete,
   onTest,
+  onNotify,
 }: ConnectionManagerProps) {
   const [selectedId, setSelectedId] = useState<string>("new");
   const [draft, setDraft] = useState<ConnectionConfig>(makeDraft("postgresql"));
-  const [status, setStatus] = useState<string>();
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -52,13 +54,20 @@ export function ConnectionManager({
 
   async function handleSave() {
     setSaving(true);
-    setStatus(undefined);
     try {
       await onSave(draft);
-      setStatus("Connection saved.");
       setSelectedId(draft.id);
+      onNotify({
+        tone: "success",
+        title: "Connection saved",
+        message: `${draft.name || "Untitled connection"} is available in the workspace.`,
+      });
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : String(error));
+      onNotify({
+        tone: "error",
+        title: "Could not save connection",
+        message: error instanceof Error ? error.message : String(error),
+      });
     } finally {
       setSaving(false);
     }
@@ -71,14 +80,22 @@ export function ConnectionManager({
     }
 
     setSaving(true);
-    setStatus(undefined);
     try {
+      const deletedName = draft.name || "Untitled connection";
       await onDelete(selectedId);
       setSelectedId("new");
       setDraft(makeDraft("postgresql"));
-      setStatus("Connection deleted.");
+      onNotify({
+        tone: "success",
+        title: "Connection deleted",
+        message: `${deletedName} was removed from local storage.`,
+      });
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : String(error));
+      onNotify({
+        tone: "error",
+        title: "Could not delete connection",
+        message: error instanceof Error ? error.message : String(error),
+      });
     } finally {
       setSaving(false);
     }
@@ -86,12 +103,19 @@ export function ConnectionManager({
 
   async function handleTest() {
     setSaving(true);
-    setStatus(undefined);
     try {
       const result = await onTest(draft);
-      setStatus(result.message);
+      onNotify({
+        tone: result.success ? "success" : "info",
+        title: result.success ? "Connection test passed" : "Connection test finished",
+        message: result.message,
+      });
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : String(error));
+      onNotify({
+        tone: "error",
+        title: "Connection test failed",
+        message: error instanceof Error ? error.message : String(error),
+      });
     } finally {
       setSaving(false);
     }
@@ -129,7 +153,6 @@ export function ConnectionManager({
                 onClick={() => {
                   setSelectedId(connection.id);
                   setDraft(connection);
-                  setStatus(undefined);
                 }}
               >
                 <div className="text-sm font-medium text-slate-100">{connection.name}</div>
@@ -206,10 +229,10 @@ export function ConnectionManager({
               <button type="button" className="db-button-danger w-full" disabled={saving} onClick={handleDelete}>
                 Delete
               </button>
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 text-sm text-slate-400">
-                {status ??
-                  "PostgreSQL, Azure SQL, and SQLite use structured fields. MongoDB expects a URI, and Neo4j uses a Bolt URI plus credentials."}
-              </div>
+              <p className="text-sm leading-6 text-slate-400">
+                Save, test, and delete feedback now appears as toasts so the
+                form stays focused on connection details.
+              </p>
             </aside>
           </div>
         </section>

@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { startTransition, useEffect, useState } from "react";
+import { startTransition, useCallback, useEffect, useState } from "react";
 
 import { ConnectionManager } from "./components/ConnectionManager";
 import { QueryTabs } from "./components/QueryTabs";
@@ -7,6 +7,7 @@ import { ResultsPanel } from "./components/ResultsPanel";
 import { SchemaBrowser } from "./components/SchemaBrowser";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { SplitPane } from "./components/SplitPane";
+import { ToastViewport } from "./components/ToastViewport";
 import { loadConnections, saveConnections } from "./lib/connections";
 import { makeQueryTab } from "./lib/query";
 import {
@@ -16,6 +17,7 @@ import {
 } from "./lib/settings";
 import type {
   AppSettings,
+  AppToast,
   ConnectionConfig,
   ConnectionTestResult,
   QueryExecutionResult,
@@ -26,10 +28,6 @@ import type {
 function App() {
   const [connections, setConnections] = useState<ConnectionConfig[]>([]);
   const [loadingConnections, setLoadingConnections] = useState(true);
-  const [storageErrors, setStorageErrors] = useState<{
-    connections?: string;
-    settings?: string;
-  }>({});
   const [isConnectionManagerOpen, setIsConnectionManagerOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [activeConnectionId, setActiveConnectionId] = useState<string>();
@@ -37,6 +35,7 @@ function App() {
   const [activeTabId, setActiveTabId] = useState<string>();
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
   const [savingSettings, setSavingSettings] = useState(false);
+  const [toasts, setToasts] = useState<AppToast[]>([]);
   const [resultsByTab, setResultsByTab] = useState<
     Record<string, QueryExecutionResult | undefined>
   >({});
@@ -44,7 +43,20 @@ function App() {
   const [runningTabId, setRunningTabId] = useState<string>();
 
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
-  const storageErrorMessages = Object.values(storageErrors).filter(Boolean);
+
+  const pushToast = useCallback((toast: Omit<AppToast, "id">) => {
+    setToasts((current) => [
+      {
+        id: crypto.randomUUID(),
+        ...toast,
+      },
+      ...current,
+    ].slice(0, 5));
+  }, []);
+
+  const dismissToast = useCallback((toastId: string) => {
+    setToasts((current) => current.filter((toast) => toast.id !== toastId));
+  }, []);
 
   useEffect(() => {
     void (async () => {
@@ -56,39 +68,33 @@ function App() {
       if (connectionsResult.status === "fulfilled") {
         setConnections(connectionsResult.value);
         setActiveConnectionId(connectionsResult.value[0]?.id);
-        setStorageErrors((current) => ({
-          ...current,
-          connections: undefined,
-        }));
       } else {
-        setStorageErrors((current) => ({
-          ...current,
-          connections:
+        pushToast({
+          tone: "error",
+          title: "Could not load connections",
+          message:
             connectionsResult.reason instanceof Error
               ? connectionsResult.reason.message
               : "Unable to read saved connections.",
-        }));
+        });
       }
 
       if (settingsResult.status === "fulfilled") {
         setSettings(settingsResult.value);
-        setStorageErrors((current) => ({
-          ...current,
-          settings: undefined,
-        }));
       } else {
-        setStorageErrors((current) => ({
-          ...current,
-          settings:
+        pushToast({
+          tone: "error",
+          title: "Could not load settings",
+          message:
             settingsResult.reason instanceof Error
               ? settingsResult.reason.message
               : "Unable to read saved settings.",
-        }));
+        });
       }
 
       setLoadingConnections(false);
     })();
-  }, []);
+  }, [pushToast]);
 
   useEffect(() => {
     setTabs((currentTabs) => {
@@ -121,16 +127,7 @@ function App() {
     try {
       await saveConnections(nextConnections);
       setConnections(nextConnections);
-      setStorageErrors((current) => ({
-        ...current,
-        connections: undefined,
-      }));
     } catch (error) {
-      setStorageErrors((current) => ({
-        ...current,
-        connections:
-          error instanceof Error ? error.message : "Unable to save connections.",
-      }));
       throw error;
     }
   }
@@ -141,16 +138,13 @@ function App() {
     try {
       await saveAppSettings(nextSettings);
       setSettings(nextSettings);
-      setStorageErrors((current) => ({
-        ...current,
-        settings: undefined,
-      }));
     } catch (error) {
-      setStorageErrors((current) => ({
-        ...current,
-        settings:
+      pushToast({
+        tone: "error",
+        title: "Could not save settings",
+        message:
           error instanceof Error ? error.message : "Unable to save settings.",
-      }));
+      });
       throw error;
     } finally {
       setSavingSettings(false);
@@ -221,14 +215,31 @@ function App() {
   }
 
   function handleUpdateSettings(patch: Partial<AppSettings>) {
-    void persistSettings({
-      ...settings,
-      ...patch,
-    });
+    void (async () => {
+      try {
+        await persistSettings({
+          ...settings,
+          ...patch,
+        });
+      } catch {
+        return;
+      }
+    })();
   }
 
   function handleResetSettings() {
-    void persistSettings(DEFAULT_APP_SETTINGS);
+    void (async () => {
+      try {
+        await persistSettings(DEFAULT_APP_SETTINGS);
+        pushToast({
+          tone: "success",
+          title: "Settings reset",
+          message: "Workspace preferences returned to their default values.",
+        });
+      } catch {
+        return;
+      }
+    })();
   }
 
   async function runQuery() {
@@ -313,13 +324,6 @@ function App() {
                 </button>
               </div>
             </div>
-            {storageErrorMessages.length > 0 ? (
-              <div className="mt-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
-                {storageErrorMessages.map((message) => (
-                  <p key={message}>{message}</p>
-                ))}
-              </div>
-            ) : null}
           </header>
 
           <div className="min-h-0 flex-1 p-4">
@@ -370,6 +374,7 @@ function App() {
         onSave={handleSaveConnection}
         onDelete={handleDeleteConnection}
         onTest={handleTestConnection}
+        onNotify={pushToast}
       />
       <SettingsPanel
         open={isSettingsOpen}
@@ -379,6 +384,7 @@ function App() {
         onUpdate={handleUpdateSettings}
         onReset={handleResetSettings}
       />
+      <ToastViewport toasts={toasts} onDismiss={dismissToast} />
     </>
   );
 }

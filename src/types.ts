@@ -15,6 +15,7 @@ export type DatabaseKind =
 
 export type TabSwitchingMode = "cycle" | "lastViewed";
 export type EditorWordWrapMode = "off" | "on";
+export type ToastTone = "info" | "success" | "error";
 
 interface BaseConnection {
   id: string;
@@ -101,6 +102,14 @@ export interface AppSettings {
 export interface StoredAppSettings {
   version: 1;
   settings: Partial<AppSettings>;
+}
+
+export interface AppToast {
+  id: string;
+  tone: ToastTone;
+  title: string;
+  message?: string;
+  durationMs?: number;
 }
 
 export type SchemaNodeKind =
