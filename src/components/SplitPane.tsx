@@ -18,6 +18,7 @@ export function SplitPane({
 }: SplitPaneProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [ratio, setRatio] = useState(defaultRatio);
+  const dividerSize = direction === "vertical" ? 4 : 6;
 
   const handlePointerMove = useEffectEvent((event: PointerEvent) => {
     const container = containerRef.current;
@@ -55,8 +56,8 @@ export function SplitPane({
   const primaryTemplate = `${Math.round(ratio * 1000) / 10}%`;
   const style: CSSProperties =
     direction === "horizontal"
-      ? { gridTemplateColumns: `${primaryTemplate} 8px minmax(0, 1fr)` }
-      : { gridTemplateRows: `${primaryTemplate} 8px minmax(0, 1fr)` };
+      ? { gridTemplateColumns: `${primaryTemplate} ${dividerSize}px minmax(0, 1fr)` }
+      : { gridTemplateRows: `${primaryTemplate} ${dividerSize}px minmax(0, 1fr)` };
 
   return (
     <div
@@ -68,16 +69,16 @@ export function SplitPane({
       <button
         type="button"
         aria-label="Resize pane"
-        className={`group relative bg-slate-950/50 transition-colors hover:bg-amber-400/20 ${
+        className={`group relative border-0 bg-slate-900/95 transition-colors hover:bg-slate-800 ${
           direction === "horizontal" ? "cursor-col-resize" : "cursor-row-resize"
         }`}
         onPointerDown={(event) => beginDrag(event.pointerId)}
       >
         <span
-          className={`absolute bg-amber-300/70 transition-colors group-hover:bg-amber-200 ${
+          className={`absolute rounded-full bg-slate-700 transition-colors group-hover:bg-amber-300 ${
             direction === "horizontal"
               ? "left-1/2 top-1/2 h-16 w-px -translate-x-1/2 -translate-y-1/2"
-              : "left-1/2 top-1/2 h-px w-16 -translate-x-1/2 -translate-y-1/2"
+              : "left-1/2 top-1/2 h-px w-20 -translate-x-1/2 -translate-y-1/2"
           }`}
         />
       </button>

@@ -36,7 +36,7 @@ export function ResultsPanel({ result, error, running }: ResultsPanelProps) {
 
   if (running) {
     return (
-      <section className="flex h-full items-center justify-center bg-slate-950/60">
+      <section className="flex h-full items-center justify-center bg-[#09111a]">
         <div className="space-y-2 text-center">
           <div className="mx-auto h-10 w-10 animate-spin rounded-full border-2 border-amber-300/30 border-t-amber-300" />
           <p className="text-sm text-slate-400">Executing query…</p>
@@ -47,7 +47,7 @@ export function ResultsPanel({ result, error, running }: ResultsPanelProps) {
 
   if (error) {
     return (
-      <section className="h-full overflow-auto bg-slate-950/60 p-5">
+      <section className="h-full overflow-auto bg-[#09111a] p-5">
         <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-100">
           {error}
         </div>
@@ -57,7 +57,7 @@ export function ResultsPanel({ result, error, running }: ResultsPanelProps) {
 
   if (!result) {
     return (
-      <section className="flex h-full items-center justify-center bg-slate-950/60">
+      <section className="flex h-full items-center justify-center bg-[#09111a]">
         <p className="max-w-sm text-center text-sm text-slate-500">
           Query results will appear here. SQL scripts can now return multiple result
           tabs plus a dedicated logs view, while MongoDB and Neo4j keep their
@@ -78,8 +78,8 @@ export function ResultsPanel({ result, error, running }: ResultsPanelProps) {
   }
 
   return (
-    <section className="flex h-full flex-col bg-slate-950/60">
-      <div className="border-b border-slate-900 bg-slate-950/90 px-4 py-3">
+    <section className="flex h-full flex-col bg-[#09111a]">
+      <div className="border-b border-slate-900 bg-[#0b121d] px-4 py-3">
         <div className="flex items-center justify-between gap-4">
           <div className="flex min-w-0 flex-1 items-center gap-2 overflow-auto">
             {result.resultSets.map((resultSet) => (
@@ -120,7 +120,7 @@ export function ResultsPanel({ result, error, running }: ResultsPanelProps) {
         ) : activeResultSet ? (
           renderResultSet(activeResultSet, result.executionTimeMs, false)
         ) : (
-          <section className="flex h-full items-center justify-center bg-slate-950/60">
+          <section className="flex h-full items-center justify-center bg-[#09111a]">
             <p className="text-sm text-slate-500">No result sets were returned.</p>
           </section>
         )}
@@ -184,16 +184,16 @@ function TableResultView({
   });
 
   return (
-    <section className="flex h-full flex-col bg-slate-950/60">
+    <section className="flex h-full flex-col bg-[#09111a]">
       {showMeta ? (
-        <div className="border-b border-slate-900 bg-slate-950/90 px-5 py-3">
+        <div className="border-b border-slate-900 bg-[#0b121d] px-5 py-3">
           <ResultMeta executionTimeMs={executionTimeMs} summary={{ rows: result.rowCount }} />
           {result.message ? <p className="mt-1 text-xs text-slate-400">{result.message}</p> : null}
         </div>
       ) : null}
       <div className="min-h-0 overflow-auto">
         <table className="min-w-full border-collapse text-left text-sm">
-          <thead className="sticky top-0 z-10 bg-slate-900/95">
+          <thead className="sticky top-0 z-10 bg-[#0f1724]">
             {table.getHeaderGroups().map((headerGroup) => (
               <tr key={headerGroup.id}>
                 {headerGroup.headers.map((header) => (
@@ -236,7 +236,7 @@ function MessageResultView({
   showMeta: boolean;
 }) {
   return (
-    <section className="h-full space-y-4 overflow-auto bg-slate-950/60 p-5">
+    <section className="h-full space-y-4 overflow-auto bg-[#09111a] p-5">
       {showMeta ? <ResultMeta executionTimeMs={executionTimeMs} summary={result.summary} /> : null}
       <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-50">
         {result.message}
@@ -275,9 +275,9 @@ function DocumentResultView({
       : null;
 
   return (
-    <section className="flex h-full flex-col bg-slate-950/60">
+    <section className="flex h-full flex-col bg-[#09111a]">
       {showMeta ? (
-        <div className="border-b border-slate-900 bg-slate-950/90 px-5 py-3">
+        <div className="border-b border-slate-900 bg-[#0b121d] px-5 py-3">
           <ResultMeta
             executionTimeMs={executionTimeMs}
             summary={result.summary ?? { rows: result.rowCount }}
@@ -350,7 +350,7 @@ function LogsView({
   executionTimeMs: number;
 }) {
   return (
-    <section className="h-full overflow-auto bg-slate-950/60 p-5">
+    <section className="h-full overflow-auto bg-[#09111a] p-5">
       <ResultMeta executionTimeMs={executionTimeMs} />
       <div className="mt-4 space-y-3">
         {logs.map((entry) => (
