@@ -1,5 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
+import {
+  makeSchemaNodeKey,
+  reconcileTreeState,
+  resetTreeStateForConnection,
+  shouldLoadRootNode,
+  type SchemaTreeState,
+} from "../lib/schemaTree";
 import { databaseLabel } from "../lib/query";
 import type { ConnectionConfig, SchemaNode } from "../types";
 
@@ -14,14 +21,6 @@ interface SchemaBrowserProps {
   ) => Promise<SchemaNode[]>;
 }
 
-interface TreeState {
-  expanded: boolean;
-  loaded: boolean;
-  loading: boolean;
-  children: SchemaNode[];
-  error?: string;
-}
-
 export function SchemaBrowser({
   connections,
   activeConnectionId,
@@ -29,11 +28,70 @@ export function SchemaBrowser({
   onManageConnections,
   loadChildren,
 }: SchemaBrowserProps) {
-  const [treeState, setTreeState] = useState<Record<string, TreeState>>({});
+  const [treeState, setTreeState] = useState<SchemaTreeState>({});
+  const previousConnectionsRef = useRef(connections);
 
   useEffect(() => {
-    setTreeState({});
+    setTreeState((current) =>
+      reconcileTreeState(current, previousConnectionsRef.current, connections),
+    );
+    previousConnectionsRef.current = connections;
   }, [connections]);
+
+  useEffect(() => {
+    for (const connection of connections) {
+      const rootState = treeState[makeSchemaNodeKey(connection.id)];
+
+      if (!shouldLoadRootNode(rootState)) {
+        continue;
+      }
+
+      loadRootNode(connection);
+    }
+  }, [connections, treeState]);
+
+  const loadRootNode = useEffectEvent((connection: ConnectionConfig) => {
+    void loadNode(connection);
+  });
+
+  async function loadNode(connection: ConnectionConfig, node?: SchemaNode) {
+    const key = makeNodeKey(connection.id, node);
+    setTreeState((current) => ({
+      ...current,
+      [key]: {
+        expanded: true,
+        loaded: false,
+        loading: true,
+        children: current[key]?.children ?? [],
+        error: undefined,
+      },
+    }));
+
+    try {
+      const children = await loadChildren(connection, node);
+      setTreeState((current) => ({
+        ...current,
+        [key]: {
+          expanded: current[key]?.expanded ?? true,
+          loaded: true,
+          loading: false,
+          children,
+          error: undefined,
+        },
+      }));
+    } catch (error) {
+      setTreeState((current) => ({
+        ...current,
+        [key]: {
+          expanded: current[key]?.expanded ?? true,
+          loaded: false,
+          loading: false,
+          children: [],
+          error: error instanceof Error ? error.message : String(error),
+        },
+      }));
+    }
+  }
 
   async function toggleNode(connection: ConnectionConfig, node?: SchemaNode) {
     const key = makeNodeKey(connection.id, node);
@@ -47,7 +105,7 @@ export function SchemaBrowser({
         loaded: state?.loaded ?? false,
         loading: nextExpanded && !(state?.loaded ?? false),
         children: state?.children ?? [],
-        error: undefined,
+        error: nextExpanded ? undefined : state?.error,
       },
     }));
 
@@ -55,29 +113,12 @@ export function SchemaBrowser({
       return;
     }
 
-    try {
-      const children = await loadChildren(connection, node);
-      setTreeState((current) => ({
-        ...current,
-        [key]: {
-          expanded: true,
-          loaded: true,
-          loading: false,
-          children,
-        },
-      }));
-    } catch (error) {
-      setTreeState((current) => ({
-        ...current,
-        [key]: {
-          expanded: true,
-          loaded: false,
-          loading: false,
-          children: [],
-          error: error instanceof Error ? error.message : String(error),
-        },
-      }));
-    }
+    await loadNode(connection, node);
+  }
+
+  function refreshConnection(connection: ConnectionConfig) {
+    onActiveConnectionChange(connection.id);
+    setTreeState((current) => resetTreeStateForConnection(current, connection.id));
   }
 
   return (
@@ -113,26 +154,38 @@ export function SchemaBrowser({
 
               return (
                 <div key={connection.id} className="overflow-hidden rounded-3xl border border-slate-900 bg-slate-950/60">
-                  <button
-                    type="button"
-                    className={`flex w-full items-center gap-3 px-4 py-3 text-left transition ${
-                      active ? "bg-amber-400/10" : "hover:bg-slate-900/70"
-                    }`}
-                    onClick={() => {
-                      onActiveConnectionChange(connection.id);
-                      void toggleNode(connection);
-                    }}
-                  >
-                    <span className="text-xs text-slate-500">{rootState?.expanded ? "▾" : "▸"}</span>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-medium text-slate-100">
-                        {connection.name}
+                  <div className="flex items-center gap-2 px-2 py-2">
+                    <button
+                      type="button"
+                      className={`flex min-w-0 flex-1 items-center gap-3 rounded-[20px] px-3 py-3 text-left transition ${
+                        active ? "bg-amber-400/10" : "hover:bg-slate-900/70"
+                      }`}
+                      onClick={() => {
+                        onActiveConnectionChange(connection.id);
+                        void toggleNode(connection);
+                      }}
+                    >
+                      <span className="text-xs text-slate-500">
+                        {rootState?.expanded ? "▾" : "▸"}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-sm font-medium text-slate-100">
+                          {connection.name}
+                        </div>
+                        <div className="truncate text-[11px] uppercase tracking-[0.18em] text-slate-500">
+                          {databaseLabel(connection.kind)}
+                        </div>
                       </div>
-                      <div className="truncate text-[11px] uppercase tracking-[0.18em] text-slate-500">
-                        {databaseLabel(connection.kind)}
-                      </div>
-                    </div>
-                  </button>
+                    </button>
+                    <button
+                      type="button"
+                      className="rounded-full border border-slate-700 px-3 py-1 text-[11px] uppercase tracking-[0.14em] text-slate-300 transition hover:border-slate-500 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                      onClick={() => refreshConnection(connection)}
+                      disabled={rootState?.loading}
+                    >
+                      {rootState?.loading ? "Loading" : "Refresh"}
+                    </button>
+                  </div>
                   {rootState?.expanded ? (
                     <div className="border-t border-slate-900 px-2 py-2">
                       <TreeChildren
@@ -164,7 +217,7 @@ function TreeChildren({
 }: {
   connectionId: string;
   nodes: SchemaNode[];
-  treeState: Record<string, TreeState>;
+  treeState: SchemaTreeState;
   onToggle: (node: SchemaNode) => void;
   depth?: number;
 }) {
@@ -230,7 +283,4 @@ function TreeMessage({
     </div>
   );
 }
-
-function makeNodeKey(connectionId: string, node?: SchemaNode) {
-  return `${connectionId}:${node ? node.path.join("/") : "__root__"}`;
-}
+const makeNodeKey = makeSchemaNodeKey;
