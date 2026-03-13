@@ -1,11 +1,29 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  databaseLabel,
+  getDefaultQuery,
+  getLanguageForConnection,
   isFileQueryTab,
   isQueryTabDirty,
   makeFileQueryTab,
   makeQueryTab,
 } from "../lib/query";
+import type { ConnectionConfig } from "../types";
+
+function pgConn(name = "Dev"): ConnectionConfig {
+  return {
+    id: "pg-1",
+    name,
+    kind: "postgresql",
+    host: "localhost",
+    port: 5432,
+    database: "test",
+    username: "user",
+    password: "pass",
+    ssl: false,
+  };
+}
 
 describe("makeQueryTab", () => {
   it("creates scratchpad tabs by default", () => {
@@ -13,6 +31,18 @@ describe("makeQueryTab", () => {
 
     expect(tab.source).toEqual({ kind: "scratchpad" });
     expect(tab.savedQuery).toBeUndefined();
+  });
+
+  it("includes connection name in title when a connection is given", () => {
+    const tab = makeQueryTab(2, pgConn("Prod"));
+    expect(tab.title).toBe("Prod 3");
+    expect(tab.connectionId).toBe("pg-1");
+  });
+
+  it("falls back to Scratch title without a connection", () => {
+    const tab = makeQueryTab(0);
+    expect(tab.title).toBe("Scratch 1");
+    expect(tab.connectionId).toBeUndefined();
   });
 });
 
@@ -30,9 +60,33 @@ describe("makeFileQueryTab", () => {
   });
 });
 
+describe("isFileQueryTab", () => {
+  it("returns true for file-backed tabs", () => {
+    const tab = makeFileQueryTab({
+      path: "/tmp/q.sql",
+      title: "q.sql",
+      query: "",
+    });
+    expect(isFileQueryTab(tab)).toBe(true);
+  });
+
+  it("returns false for scratchpad tabs", () => {
+    expect(isFileQueryTab(makeQueryTab(0))).toBe(false);
+  });
+});
+
 describe("isQueryTabDirty", () => {
   it("returns false for scratchpads", () => {
     expect(isQueryTabDirty(makeQueryTab(0))).toBe(false);
+  });
+
+  it("returns false when a file tab matches its saved contents", () => {
+    const tab = makeFileQueryTab({
+      path: "/tmp/query.sql",
+      title: "query.sql",
+      query: "select 1;",
+    });
+    expect(isQueryTabDirty(tab)).toBe(false);
   });
 
   it("returns true when a file tab diverges from its saved contents", () => {
@@ -43,5 +97,110 @@ describe("isQueryTabDirty", () => {
     });
 
     expect(isQueryTabDirty({ ...tab, query: "select 2;" })).toBe(true);
+  });
+});
+
+describe("getLanguageForConnection", () => {
+  it("returns sql for no connection", () => {
+    expect(getLanguageForConnection(undefined)).toBe("sql");
+  });
+
+  it("returns sql for postgresql", () => {
+    expect(getLanguageForConnection(pgConn())).toBe("sql");
+  });
+
+  it("returns json for mongodb", () => {
+    expect(
+      getLanguageForConnection({
+        id: "m",
+        name: "Mongo",
+        kind: "mongodb",
+        connectionString: "",
+      }),
+    ).toBe("json");
+  });
+
+  it("returns cypher for neo4j", () => {
+    expect(
+      getLanguageForConnection({
+        id: "n",
+        name: "Neo",
+        kind: "neo4j",
+        uri: "",
+        username: "",
+        password: "",
+      }),
+    ).toBe("cypher");
+  });
+
+  it("returns sql for azuresql", () => {
+    expect(
+      getLanguageForConnection({
+        id: "az",
+        name: "Azure",
+        kind: "azuresql",
+        server: "",
+        port: 1433,
+        database: "",
+        encrypt: true,
+        trustServerCertificate: false,
+        schemaVisibility: "dboOnly",
+        auth: { mode: "sql", username: "", password: "" },
+      }),
+    ).toBe("sql");
+  });
+
+  it("returns sql for sqlite", () => {
+    expect(
+      getLanguageForConnection({
+        id: "s",
+        name: "Lite",
+        kind: "sqlite",
+        filePath: "/tmp/db.sqlite",
+      }),
+    ).toBe("sql");
+  });
+});
+
+describe("getDefaultQuery", () => {
+  it("returns a SQL query for postgresql", () => {
+    expect(getDefaultQuery(pgConn())).toContain("information_schema");
+  });
+
+  it("returns a JSON document for mongodb", () => {
+    const q = getDefaultQuery({
+      id: "m",
+      name: "Mongo",
+      kind: "mongodb",
+      connectionString: "",
+    });
+    expect(() => JSON.parse(q)).not.toThrow();
+  });
+
+  it("returns a Cypher query for neo4j", () => {
+    expect(
+      getDefaultQuery({
+        id: "n",
+        name: "Neo",
+        kind: "neo4j",
+        uri: "",
+        username: "",
+        password: "",
+      }),
+    ).toContain("MATCH");
+  });
+
+  it("returns a SQL query for undefined connection", () => {
+    expect(getDefaultQuery(undefined)).toContain("SELECT");
+  });
+});
+
+describe("databaseLabel", () => {
+  it("maps all database kinds to readable labels", () => {
+    expect(databaseLabel("postgresql")).toBe("PostgreSQL");
+    expect(databaseLabel("sqlite")).toBe("SQLite");
+    expect(databaseLabel("mongodb")).toBe("MongoDB");
+    expect(databaseLabel("neo4j")).toBe("Neo4j");
+    expect(databaseLabel("azuresql")).toBe("Azure SQL");
   });
 });

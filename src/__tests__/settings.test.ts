@@ -33,6 +33,7 @@ describe("loadAppSettings", () => {
         settings: {
           tabSwitchingMode: "lastViewed",
           editorWordWrap: "on",
+          showColumnTypes: false,
           activeProjectRootPath: "/tmp/project",
         },
       }),
@@ -40,6 +41,7 @@ describe("loadAppSettings", () => {
     const result = await loadAppSettings();
     expect(result.tabSwitchingMode).toBe("lastViewed");
     expect(result.editorWordWrap).toBe("on");
+    expect(result.showColumnTypes).toBe(false);
     expect(result.activeProjectRootPath).toBe("/tmp/project");
   });
 
@@ -65,5 +67,44 @@ describe("loadAppSettings", () => {
     );
     const result = await loadAppSettings();
     expect(result).toEqual(DEFAULT_APP_SETTINGS);
+  });
+
+  it("defaults showColumnTypes to true when missing from stored settings", async () => {
+    mockExists.mockResolvedValue(true);
+    mockReadTextFile.mockResolvedValue(
+      JSON.stringify({
+        version: 1,
+        settings: { tabSwitchingMode: "cycle" },
+      }),
+    );
+    const result = await loadAppSettings();
+    expect(result.showColumnTypes).toBe(true);
+  });
+
+  it("defaults showColumnTypes to true when stored value is not a boolean", async () => {
+    mockExists.mockResolvedValue(true);
+    mockReadTextFile.mockResolvedValue(
+      JSON.stringify({
+        version: 1,
+        settings: { showColumnTypes: "yes" },
+      }),
+    );
+    const result = await loadAppSettings();
+    expect(result.showColumnTypes).toBe(true);
+  });
+
+  it("normalizes partial settings with only some fields present", async () => {
+    mockExists.mockResolvedValue(true);
+    mockReadTextFile.mockResolvedValue(
+      JSON.stringify({
+        version: 1,
+        settings: { editorWordWrap: "on" },
+      }),
+    );
+    const result = await loadAppSettings();
+    expect(result.tabSwitchingMode).toBe("cycle");
+    expect(result.editorWordWrap).toBe("on");
+    expect(result.showColumnTypes).toBe(true);
+    expect(result.activeProjectRootPath).toBeUndefined();
   });
 });

@@ -123,6 +123,21 @@ describe("resolveNextTabId", () => {
     expect(resolveNextTabId(tabs, "a", "lastViewed", ["c", "b", "a"], "forward")).toBe("c");
   });
 
+  it("resolves lastViewed ignoring direction (always picks most recent)", () => {
+    const tabs = [tab("a"), tab("b"), tab("c")];
+    expect(resolveNextTabId(tabs, "a", "lastViewed", ["c", "b", "a"], "backward")).toBe("c");
+  });
+
+  it("lastViewed falls back to first non-active tab when history is empty", () => {
+    const tabs = [tab("a"), tab("b"), tab("c")];
+    expect(resolveNextTabId(tabs, "a", "lastViewed", [], "forward")).toBe("b");
+  });
+
+  it("lastViewed skips tabs no longer in the list", () => {
+    const tabs = [tab("a"), tab("c")];
+    expect(resolveNextTabId(tabs, "a", "lastViewed", ["b", "c"], "forward")).toBe("c");
+  });
+
   it("falls back when activeTabId is not in tabs", () => {
     const tabs = [tab("a"), tab("b")];
     expect(resolveNextTabId(tabs, "missing", "cycle", [], "forward")).toBe("a");

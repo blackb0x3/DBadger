@@ -37,6 +37,22 @@ function node(label: string, path: string[]): SchemaNode {
   };
 }
 
+describe("makeSchemaNodeKey", () => {
+  it("creates a root key when no node is provided", () => {
+    expect(makeSchemaNodeKey("conn-1")).toBe("conn-1:__root__");
+  });
+
+  it("creates a path-based key when a node is provided", () => {
+    expect(makeSchemaNodeKey("conn-1", node("users", ["public", "users"]))).toBe(
+      "conn-1:public/users",
+    );
+  });
+
+  it("handles single-segment paths", () => {
+    expect(makeSchemaNodeKey("c", node("schema", ["schema"]))).toBe("c:schema");
+  });
+});
+
 describe("reconcileTreeState", () => {
   it("preserves unchanged connection tree state", () => {
     const current: SchemaTreeState = {
@@ -169,6 +185,32 @@ describe("shouldLoadRootNode", () => {
         children: [],
       }),
     ).toBe(true);
+  });
+
+  it("returns false for undefined state", () => {
+    expect(shouldLoadRootNode(undefined)).toBe(false);
+  });
+
+  it("returns false when already loaded", () => {
+    expect(
+      shouldLoadRootNode({
+        expanded: true,
+        loaded: true,
+        loading: false,
+        children: [],
+      }),
+    ).toBe(false);
+  });
+
+  it("returns false when collapsed", () => {
+    expect(
+      shouldLoadRootNode({
+        expanded: false,
+        loaded: false,
+        loading: false,
+        children: [],
+      }),
+    ).toBe(false);
   });
 
   it("returns false for loading or failed roots", () => {
