@@ -19,6 +19,7 @@ const SETTINGS_FILE = `${STORAGE_DIR}/settings.json`;
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   tabSwitchingMode: "cycle",
   editorWordWrap: "off",
+  activeProjectRootPath: undefined,
 };
 
 const EMPTY_STORE: StoredAppSettings = {
@@ -81,6 +82,7 @@ function normalizeAppSettings(
   return {
     tabSwitchingMode: normalizeTabSwitchingMode(settings?.tabSwitchingMode),
     editorWordWrap: normalizeEditorWordWrap(settings?.editorWordWrap),
+    activeProjectRootPath: normalizeProjectRootPath(settings?.activeProjectRootPath),
   };
 }
 
@@ -94,4 +96,10 @@ function normalizeEditorWordWrap(
   value: string | undefined,
 ): EditorWordWrapMode {
   return value === "on" ? value : DEFAULT_APP_SETTINGS.editorWordWrap;
+}
+
+function normalizeProjectRootPath(
+  value: string | undefined,
+): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
 }

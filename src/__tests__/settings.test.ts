@@ -30,12 +30,17 @@ describe("loadAppSettings", () => {
     mockReadTextFile.mockResolvedValue(
       JSON.stringify({
         version: 1,
-        settings: { tabSwitchingMode: "lastViewed", editorWordWrap: "on" },
+        settings: {
+          tabSwitchingMode: "lastViewed",
+          editorWordWrap: "on",
+          activeProjectRootPath: "/tmp/project",
+        },
       }),
     );
     const result = await loadAppSettings();
     expect(result.tabSwitchingMode).toBe("lastViewed");
     expect(result.editorWordWrap).toBe("on");
+    expect(result.activeProjectRootPath).toBe("/tmp/project");
   });
 
   it("returns defaults when version is wrong", async () => {

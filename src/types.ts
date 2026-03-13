@@ -99,6 +99,7 @@ export interface StoredConnections {
 export interface AppSettings {
   tabSwitchingMode: TabSwitchingMode;
   editorWordWrap: EditorWordWrapMode;
+  activeProjectRootPath?: string;
 }
 
 export interface StoredAppSettings {
@@ -135,11 +136,35 @@ export interface SchemaNode {
   meta?: Record<string, string>;
 }
 
+export interface WorkspaceProject {
+  rootPath: string;
+  name: string;
+}
+
+export type ProjectEntryKind = "directory" | "file";
+
+export interface ProjectEntry {
+  name: string;
+  path: string;
+  kind: ProjectEntryKind;
+}
+
+export type QueryTabSource =
+  | {
+      kind: "scratchpad";
+    }
+  | {
+      kind: "file";
+      path: string;
+    };
+
 export interface QueryTab {
   id: string;
   title: string;
   connectionId?: string;
   query: string;
+  source: QueryTabSource;
+  savedQuery?: string;
 }
 
 export interface ConnectionTestResult {

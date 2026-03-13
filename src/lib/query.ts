@@ -1,4 +1,9 @@
-import type { ConnectionConfig, DatabaseKind, QueryTab } from "../types";
+import type {
+  ConnectionConfig,
+  DatabaseKind,
+  QueryTab,
+  QueryTabSource,
+} from "../types";
 
 const DEFAULT_SQL_QUERY = `SELECT table_name
 FROM information_schema.tables
@@ -73,7 +78,37 @@ export function makeQueryTab(
     title: connection ? `${connection.name} ${tabCount + 1}` : `Scratch ${tabCount + 1}`,
     connectionId: connection?.id,
     query: getDefaultQuery(connection),
+    source: { kind: "scratchpad" },
   };
+}
+
+export function makeFileQueryTab(args: {
+  path: string;
+  title: string;
+  query: string;
+  connectionId?: string;
+}): QueryTab {
+  return {
+    id: crypto.randomUUID(),
+    title: args.title,
+    connectionId: args.connectionId,
+    query: args.query,
+    source: {
+      kind: "file",
+      path: args.path,
+    },
+    savedQuery: args.query,
+  };
+}
+
+export function isFileQueryTab(tab: QueryTab): tab is QueryTab & {
+  source: Extract<QueryTabSource, { kind: "file" }>;
+} {
+  return tab.source.kind === "file";
+}
+
+export function isQueryTabDirty(tab: QueryTab) {
+  return isFileQueryTab(tab) && tab.query !== (tab.savedQuery ?? "");
 }
 
 export function databaseLabel(kind: DatabaseKind): string {

@@ -1,11 +1,24 @@
 import { invoke } from "@tauri-apps/api/core";
+import { join } from "@tauri-apps/api/path";
+import { message } from "@tauri-apps/plugin-dialog";
 import {
   startTransition,
   useEffect,
   useEffectEvent,
   useState,
 } from "react";
-import { makeQueryTab } from "../lib/query";
+import {
+  isFileQueryTab,
+  isQueryTabDirty,
+  makeFileQueryTab,
+  makeQueryTab,
+} from "../lib/query";
+import {
+  pickQueryFile,
+  promptSaveQueryFile,
+  readQueryFile,
+  writeQueryFile,
+} from "../lib/projectFiles";
 import {
   getLastViewedCycleTabIds,
   modulo,
@@ -29,8 +42,9 @@ interface TabSwitchSession {
 export function useQueryTabs(
   connections: ConnectionConfig[],
   activeConnectionId: string | undefined,
+  projectRootPath: string | undefined,
   settings: AppSettings,
-  _pushToast: (toast: Omit<AppToast, "id">) => void,
+  pushToast: (toast: Omit<AppToast, "id">) => void,
   isModalOpen: () => boolean,
 ) {
   const [tabs, setTabs] = useState<QueryTab[]>([]);
@@ -47,6 +61,9 @@ export function useQueryTabs(
   const [runningTabIds, setRunningTabIds] = useState<Set<string>>(new Set());
 
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
+  const dirtyFileTabs = tabs.filter(
+    (tab) => isFileQueryTab(tab) && isQueryTabDirty(tab),
+  );
 
   // Sync tabs with connections
   useEffect(() => {
@@ -239,7 +256,36 @@ export function useQueryTabs(
     setActiveTabId(nextTab.id);
   }
 
-  function closeTab(tabId: string) {
+  async function closeTab(tabId: string) {
+    const tabToClose = tabs.find((tab) => tab.id === tabId);
+
+    if (tabToClose && isQueryTabDirty(tabToClose)) {
+      const closeDecision = await message(
+        `Save changes to ${tabToClose.title} before closing?`,
+        {
+          title: "Unsaved changes",
+          kind: "warning",
+          buttons: {
+            yes: "Save",
+            no: "Discard",
+            cancel: "Cancel",
+          },
+        },
+      );
+
+      if (closeDecision === "Cancel") {
+        return false;
+      }
+
+      if (closeDecision === "Save") {
+        const saved = await saveTab(tabToClose);
+
+        if (!saved) {
+          return false;
+        }
+      }
+    }
+
     const remainingTabs = tabs.filter((tab) => tab.id !== tabId);
     const remainingHistory = tabHistory.filter(
       (historyTabId) => historyTabId !== tabId,
@@ -273,12 +319,225 @@ export function useQueryTabs(
       delete next[tabId];
       return next;
     });
+
+    return true;
   }
 
   function updateTab(tabId: string, patch: Partial<QueryTab>) {
     setTabs((current) =>
       current.map((tab) => (tab.id === tabId ? { ...tab, ...patch } : tab)),
     );
+  }
+
+  async function openFile(path: string) {
+    const existingTab = tabs.find(
+      (tab) => isFileQueryTab(tab) && tab.source.path === path,
+    );
+
+    if (existingTab) {
+      setActiveTabId(existingTab.id);
+      return;
+    }
+
+    try {
+      const file = await readQueryFile(path);
+      const nextTab = makeFileQueryTab({
+        path: file.path,
+        title: file.name,
+        query: file.query,
+        connectionId: activeConnectionId,
+      });
+      setTabs((current) => [...current, nextTab]);
+      setActiveTabId(nextTab.id);
+    } catch (error) {
+      pushToast({
+        tone: "error",
+        title: "Could not open file",
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  async function openFilePicker() {
+    try {
+      const path = await pickQueryFile(projectRootPath);
+
+      if (!path) {
+        return;
+      }
+
+      await openFile(path);
+    } catch (error) {
+      pushToast({
+        tone: "error",
+        title: "Could not open file",
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  async function saveActiveTab() {
+    if (!activeTab) {
+      return false;
+    }
+
+    return saveTab(activeTab);
+  }
+
+  async function saveActiveTabAs() {
+    if (!activeTab) {
+      return false;
+    }
+
+    return saveTabAs(activeTab);
+  }
+
+  async function saveAllTabs() {
+    const saveCandidates = tabs.filter((tab) =>
+      isFileQueryTab(tab) ? isQueryTabDirty(tab) : true,
+    );
+    let savedCount = 0;
+
+    for (const tab of saveCandidates) {
+      const saved = await saveTab(tab, { notifySuccess: false });
+
+      if (!saved) {
+        pushToast({
+          tone: "info",
+          title: "Save All canceled",
+          message:
+            savedCount > 0
+              ? `${savedCount} tab${savedCount === 1 ? "" : "s"} saved before canceling.`
+              : "No tabs were saved.",
+        });
+        return savedCount;
+      }
+
+      savedCount += 1;
+    }
+
+    pushToast({
+      tone: "success",
+      title: "Save All finished",
+      message:
+        savedCount > 0
+          ? `${savedCount} tab${savedCount === 1 ? "" : "s"} saved.`
+          : "Nothing needed saving.",
+    });
+
+    return savedCount;
+  }
+
+  async function saveDirtyFileTabs() {
+    let savedCount = 0;
+
+    for (const tab of tabs) {
+      if (!isFileQueryTab(tab) || !isQueryTabDirty(tab)) {
+        continue;
+      }
+
+      const saved = await saveTab(tab, { notifySuccess: false });
+
+      if (!saved) {
+        return false;
+      }
+
+      savedCount += 1;
+    }
+
+    if (savedCount > 0) {
+      pushToast({
+        tone: "success",
+        title: "Files saved",
+        message: `${savedCount} file tab${savedCount === 1 ? "" : "s"} saved.`,
+      });
+    }
+
+    return true;
+  }
+
+  async function saveTab(
+    tab: QueryTab,
+    options?: { notifySuccess?: boolean },
+  ) {
+    if (isFileQueryTab(tab)) {
+      return saveTabToPath(tab, tab.source.path, options);
+    }
+
+    return saveTabAs(tab, options);
+  }
+
+  async function saveTabAs(
+    tab: QueryTab,
+    options?: { notifySuccess?: boolean },
+  ) {
+    try {
+      const defaultPath = isFileQueryTab(tab)
+        ? tab.source.path
+        : projectRootPath
+          ? await join(
+              projectRootPath,
+              `${sanitizeFileName(tab.title || "query")}.sql`,
+            )
+          : undefined;
+      const selectedPath = await promptSaveQueryFile(defaultPath);
+
+      if (!selectedPath) {
+        return false;
+      }
+
+      return saveTabToPath(tab, selectedPath, options);
+    } catch (error) {
+      pushToast({
+        tone: "error",
+        title: "Could not save file",
+        message: error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    }
+  }
+
+  async function saveTabToPath(
+    tab: QueryTab,
+    path: string,
+    options?: { notifySuccess?: boolean },
+  ) {
+    try {
+      const savedFile = await writeQueryFile(path, tab.query);
+
+      setTabs((current) =>
+        current.map((entry) =>
+          entry.id === tab.id
+            ? {
+                ...entry,
+                title: savedFile.name,
+                source: {
+                  kind: "file",
+                  path: savedFile.path,
+                },
+                savedQuery: tab.query,
+              }
+            : entry,
+        ),
+      );
+
+      if (options?.notifySuccess ?? true) {
+        pushToast({
+          tone: "success",
+          title: "File saved",
+          message: savedFile.path,
+        });
+      }
+
+      return true;
+    } catch (error) {
+      pushToast({
+        tone: "error",
+        title: "Could not save file",
+        message: error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    }
   }
 
   async function runQuery(query: string) {
@@ -344,6 +603,7 @@ export function useQueryTabs(
     tabs,
     activeTab,
     activeTabId,
+    dirtyFileTabs,
     setActiveTabId,
     resultsByTab,
     errorsByTab,
@@ -351,6 +611,18 @@ export function useQueryTabs(
     addTab,
     closeTab,
     updateTab,
+    openFile,
+    openFilePicker,
+    saveActiveTab,
+    saveActiveTabAs,
+    saveAllTabs,
+    saveDirtyFileTabs,
     runQuery,
   };
+}
+
+function sanitizeFileName(value: string) {
+  const trimmed = value.trim();
+  const sanitized = trimmed.replace(/[<>:"/\\|?*]/g, "-");
+  return sanitized.length > 0 ? sanitized : "query";
 }

@@ -11,7 +11,12 @@ import {
 import type { ConnectionConfig } from "../types";
 
 function tab(id: string): QueryTab {
-  return { id, title: `Tab ${id}`, query: "" };
+  return {
+    id,
+    title: `Tab ${id}`,
+    query: "",
+    source: { kind: "scratchpad" },
+  };
 }
 
 function connection(id: string): ConnectionConfig {

@@ -1,5 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
+import { ProjectBrowser } from "./ProjectBrowser";
+import type { ProjectTreeNodeState } from "../hooks/useProjectWorkspace";
 import {
   makeSchemaNodeKey,
   reconcileTreeState,
@@ -8,12 +10,24 @@ import {
   type SchemaTreeState,
 } from "../lib/schemaTree";
 import { databaseLabel } from "../lib/query";
-import type { ConnectionConfig, SchemaNode } from "../types";
+import type {
+  ConnectionConfig,
+  ProjectEntry,
+  SchemaNode,
+  WorkspaceProject,
+} from "../types";
 
 interface SchemaBrowserProps {
+  project?: WorkspaceProject;
+  projectTreeState: Record<string, ProjectTreeNodeState>;
   connections: ConnectionConfig[];
   activeConnectionId?: string;
   onActiveConnectionChange: (connectionId: string) => void;
+  onOpenProject: () => void;
+  onCloseProject: () => void;
+  onRefreshProject: () => void;
+  onToggleProjectNode: (node?: ProjectEntry) => void;
+  onOpenProjectFile: (path: string) => void;
   onManageConnections: () => void;
   loadChildren: (
     connection: ConnectionConfig,
@@ -22,9 +36,16 @@ interface SchemaBrowserProps {
 }
 
 export function SchemaBrowser({
+  project,
+  projectTreeState,
   connections,
   activeConnectionId,
   onActiveConnectionChange,
+  onOpenProject,
+  onCloseProject,
+  onRefreshProject,
+  onToggleProjectNode,
+  onOpenProjectFile,
   onManageConnections,
   loadChildren,
 }: SchemaBrowserProps) {
@@ -141,68 +162,82 @@ export function SchemaBrowser({
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-auto px-3 py-3">
-        {connections.length === 0 ? (
-          <div className="rounded-3xl border border-dashed border-slate-800 bg-slate-950/70 p-5 text-sm text-slate-500">
-            Add a connection to start browsing schemas.
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {connections.map((connection) => {
-              const rootKey = makeNodeKey(connection.id);
-              const rootState = treeState[rootKey];
-              const active = activeConnectionId === connection.id;
+        <div className="space-y-4">
+          <ProjectBrowser
+            project={project}
+            treeState={projectTreeState}
+            onOpenProject={onOpenProject}
+            onCloseProject={onCloseProject}
+            onRefreshProject={onRefreshProject}
+            onToggleNode={onToggleProjectNode}
+            onOpenFile={onOpenProjectFile}
+          />
 
-              return (
-                <div key={connection.id} className="overflow-hidden rounded-3xl border border-slate-900 bg-slate-950/60">
-                  <div className="flex items-center gap-2 px-2 py-2">
-                    <button
-                      type="button"
-                      className={`flex min-w-0 flex-1 items-center gap-3 rounded-[20px] px-3 py-3 text-left transition ${
-                        active ? "bg-amber-400/10" : "hover:bg-slate-900/70"
-                      }`}
-                      onClick={() => {
-                        onActiveConnectionChange(connection.id);
-                        void toggleNode(connection);
-                      }}
-                    >
-                      <span className="text-xs text-slate-500">
-                        {rootState?.expanded ? "▾" : "▸"}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-medium text-slate-100">
-                          {connection.name}
+          {connections.length === 0 ? (
+            <div className="rounded-3xl border border-dashed border-slate-800 bg-slate-950/70 p-5 text-sm text-slate-500">
+              Add a connection to start browsing schemas.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {connections.map((connection) => {
+                const rootKey = makeNodeKey(connection.id);
+                const rootState = treeState[rootKey];
+                const active = activeConnectionId === connection.id;
+
+                return (
+                  <div key={connection.id} className="overflow-hidden rounded-3xl border border-slate-900 bg-slate-950/60">
+                    <div className="flex items-center gap-2 px-2 py-2">
+                      <button
+                        type="button"
+                        className={`flex min-w-0 flex-1 items-center gap-3 rounded-[20px] px-3 py-3 text-left transition ${
+                          active ? "bg-amber-400/10" : "hover:bg-slate-900/70"
+                        }`}
+                        onClick={() => {
+                          onActiveConnectionChange(connection.id);
+                          void toggleNode(connection);
+                        }}
+                      >
+                        <span className="text-xs text-slate-500">
+                          {rootState?.expanded ? "▾" : "▸"}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-sm font-medium text-slate-100">
+                            {connection.name}
+                          </div>
+                          <div className="truncate text-[11px] uppercase tracking-[0.18em] text-slate-500">
+                            {databaseLabel(connection.kind)}
+                          </div>
                         </div>
-                        <div className="truncate text-[11px] uppercase tracking-[0.18em] text-slate-500">
-                          {databaseLabel(connection.kind)}
-                        </div>
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      className="rounded-full border border-slate-700 px-3 py-1 text-[11px] uppercase tracking-[0.14em] text-slate-300 transition hover:border-slate-500 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
-                      onClick={() => refreshConnection(connection)}
-                      disabled={rootState?.loading}
-                    >
-                      {rootState?.loading ? "Loading" : "Refresh"}
-                    </button>
-                  </div>
-                  {rootState?.expanded ? (
-                    <div className="border-t border-slate-900 px-2 py-2">
-                      <TreeChildren
-                        connectionId={connection.id}
-                        nodes={rootState.children}
-                        treeState={treeState}
-                        onToggle={(node) => void toggleNode(connection, node)}
-                      />
-                      {rootState.loading ? <TreeMessage message="Loading…" /> : null}
-                      {rootState.error ? <TreeMessage message={rootState.error} tone="error" /> : null}
+                      </button>
+                      <button
+                        type="button"
+                        className="rounded-full border border-slate-700 px-3 py-1 text-[11px] uppercase tracking-[0.14em] text-slate-300 transition hover:border-slate-500 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                        onClick={() => refreshConnection(connection)}
+                        disabled={rootState?.loading}
+                      >
+                        {rootState?.loading ? "Loading" : "Refresh"}
+                      </button>
                     </div>
-                  ) : null}
-                </div>
-              );
-            })}
-          </div>
-        )}
+                    {rootState?.expanded ? (
+                      <div className="border-t border-slate-900 px-2 py-2">
+                        <TreeChildren
+                          connectionId={connection.id}
+                          nodes={rootState.children}
+                          treeState={treeState}
+                          onToggle={(node) => void toggleNode(connection, node)}
+                        />
+                        {rootState.loading ? <TreeMessage message="Loading…" /> : null}
+                        {rootState.error ? (
+                          <TreeMessage message={rootState.error} tone="error" />
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </aside>
   );

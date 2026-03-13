@@ -49,7 +49,10 @@ export function useAppSettings(pushToast: (toast: Omit<AppToast, "id">) => void)
   function handleResetSettings() {
     void (async () => {
       try {
-        await persistSettings(DEFAULT_APP_SETTINGS);
+        await persistSettings({
+          ...DEFAULT_APP_SETTINGS,
+          activeProjectRootPath: settings.activeProjectRootPath,
+        });
         pushToast({
           tone: "success",
           title: "Settings reset",
