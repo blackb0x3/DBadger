@@ -4,7 +4,8 @@ import {
   useReactTable,
   type ColumnDef,
 } from "@tanstack/react-table";
-import { useEffect, useMemo, useState } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type {
   JsonValue,
@@ -171,6 +172,8 @@ function renderResultSet(
   }
 }
 
+const ROW_HEIGHT = 40;
+
 function TableResultView({
   result,
   executionTimeMs,
@@ -198,6 +201,16 @@ function TableResultView({
     getCoreRowModel: getCoreRowModel(),
   });
 
+  const tableRows = table.getRowModel().rows;
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  const virtualizer = useVirtualizer({
+    count: tableRows.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => ROW_HEIGHT,
+    overscan: 20,
+  });
+
   return (
     <section className="flex h-full flex-col bg-[#09111a]">
       {showMeta ? (
@@ -211,7 +224,7 @@ function TableResultView({
           </div>
         </div>
       ) : null}
-      <div className="min-h-0 overflow-auto">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
         <table className="min-w-full border-collapse text-left text-sm font-mono">
           <thead className="sticky top-0 z-10 bg-[#0f1724]">
             {table.getHeaderGroups().map((headerGroup) => (
@@ -230,15 +243,32 @@ function TableResultView({
             ))}
           </thead>
           <tbody>
-            {table.getRowModel().rows.map((row) => (
-              <tr key={row.id} className="border-b border-slate-900/80 hover:bg-slate-900/40">
-                {row.getVisibleCells().map((cell) => (
-                  <td key={cell.id} className="align-top px-4 py-3 text-slate-100">
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </td>
-                ))}
+            {virtualizer.getVirtualItems().length > 0 && (
+              <tr aria-hidden="true">
+                <td style={{ height: `${virtualizer.getVirtualItems()[0]!.start}px`, padding: 0, border: 0 }} />
               </tr>
-            ))}
+            )}
+            {virtualizer.getVirtualItems().map((virtualRow) => {
+              const row = tableRows[virtualRow.index];
+              if (!row) return null;
+              return (
+                <tr
+                  key={row.id}
+                  className="border-b border-slate-900/80 hover:bg-slate-900/40"
+                >
+                  {row.getVisibleCells().map((cell) => (
+                    <td key={cell.id} className="align-top px-4 py-3 text-slate-100">
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
+            {virtualizer.getVirtualItems().length > 0 && (
+              <tr aria-hidden="true">
+                <td style={{ height: `${virtualizer.getTotalSize() - (virtualizer.getVirtualItems()[virtualizer.getVirtualItems().length - 1]?.end ?? 0)}px`, padding: 0, border: 0 }} />
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
