@@ -105,6 +105,32 @@ export function SettingsPanel({
                 onChange={(editorWordWrap) => onUpdate({ editorWordWrap })}
               />
             </SettingsSection>
+
+            <SettingsSection
+              eyebrow="Results"
+              title="Column headers"
+              description="Choose whether to show data-type annotations below column names in SQL result tables."
+            >
+              <OptionGrid<"show" | "hide">
+                value={settings.showColumnTypes ? "show" : "hide"}
+                disabled={saving}
+                options={[
+                  {
+                    value: "show",
+                    title: "Show data types",
+                    description:
+                      "Display the column type and nullability under each header.",
+                  },
+                  {
+                    value: "hide",
+                    title: "Hide data types",
+                    description:
+                      "Keep headers compact with just the column name.",
+                  },
+                ]}
+                onChange={(v) => onUpdate({ showColumnTypes: v === "show" })}
+              />
+            </SettingsSection>
           </div>
 
           <aside className="space-y-4 rounded-[24px] border border-slate-800 bg-slate-950/70 p-5">

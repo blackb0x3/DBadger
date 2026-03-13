@@ -99,6 +99,7 @@ export interface StoredConnections {
 export interface AppSettings {
   tabSwitchingMode: TabSwitchingMode;
   editorWordWrap: EditorWordWrapMode;
+  showColumnTypes: boolean;
   activeProjectRootPath?: string;
 }
 

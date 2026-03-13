@@ -20,9 +20,10 @@ interface ResultsPanelProps {
   result?: QueryExecutionResult;
   error?: string;
   running: boolean;
+  showColumnTypes: boolean;
 }
 
-export function ResultsPanel({ result, error, running }: ResultsPanelProps) {
+export function ResultsPanel({ result, error, running, showColumnTypes }: ResultsPanelProps) {
   const [activeViewId, setActiveViewId] = useState<string>();
 
   useEffect(() => {
@@ -74,7 +75,7 @@ export function ResultsPanel({ result, error, running }: ResultsPanelProps) {
   const activeView = activeViewId === "logs" && hasLogs ? "logs" : "result";
 
   if (!shouldShowTabs && activeResultSet) {
-    return renderResultSet(activeResultSet, result.executionTimeMs);
+    return renderResultSet(activeResultSet, result.executionTimeMs, true, showColumnTypes);
   }
 
   return (
@@ -110,7 +111,12 @@ export function ResultsPanel({ result, error, running }: ResultsPanelProps) {
               </button>
             ) : null}
           </div>
-          <ResultMeta executionTimeMs={result.executionTimeMs} />
+          <div className="flex shrink-0 items-center gap-3">
+            {activeView === "result" && activeResultSet?.result.kind === "table" ? (
+              <CopyButtons columns={activeResultSet.result.columns} rows={activeResultSet.result.rows} />
+            ) : null}
+            <ResultMeta executionTimeMs={result.executionTimeMs} />
+          </div>
         </div>
       </div>
 
@@ -118,7 +124,7 @@ export function ResultsPanel({ result, error, running }: ResultsPanelProps) {
         {activeView === "logs" ? (
           <LogsView logs={result.logs} executionTimeMs={result.executionTimeMs} />
         ) : activeResultSet ? (
-          renderResultSet(activeResultSet, result.executionTimeMs, false)
+          renderResultSet(activeResultSet, result.executionTimeMs, false, showColumnTypes)
         ) : (
           <section className="flex h-full items-center justify-center bg-[#09111a]">
             <p className="text-sm text-slate-500">No result sets were returned.</p>
@@ -133,6 +139,7 @@ function renderResultSet(
   resultSet: QueryResultSet,
   executionTimeMs: number,
   showMeta = true,
+  showColumnTypes = true,
 ) {
   switch (resultSet.result.kind) {
     case "table":
@@ -141,6 +148,7 @@ function renderResultSet(
           result={resultSet.result}
           executionTimeMs={executionTimeMs}
           showMeta={showMeta}
+          showColumnTypes={showColumnTypes}
         />
       );
     case "message":
@@ -166,19 +174,21 @@ function TableResultView({
   result,
   executionTimeMs,
   showMeta,
+  showColumnTypes,
 }: {
   result: Extract<QueryResultSetData, { kind: "table" }>;
   executionTimeMs: number;
   showMeta: boolean;
+  showColumnTypes: boolean;
 }) {
   const columns = useMemo<ColumnDef<Record<string, JsonValue>>[]>(
     () =>
       result.columns.map((column) => ({
         accessorKey: column.key,
-        header: () => <TableColumnHeader column={column} />,
+        header: () => <TableColumnHeader column={column} showType={showColumnTypes} />,
         cell: ({ getValue }) => <CellValue value={getValue<JsonValue>()} />,
       })),
-    [result.columns],
+    [result.columns, showColumnTypes],
   );
 
   const table = useReactTable({
@@ -191,12 +201,17 @@ function TableResultView({
     <section className="flex h-full flex-col bg-[#09111a]">
       {showMeta ? (
         <div className="border-b border-slate-900 bg-[#0b121d] px-5 py-3">
-          <ResultMeta executionTimeMs={executionTimeMs} summary={{ rows: result.rowCount }} />
-          {result.message ? <p className="mt-1 text-xs text-slate-400">{result.message}</p> : null}
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <ResultMeta executionTimeMs={executionTimeMs} summary={{ rows: result.rowCount }} />
+              {result.message ? <p className="mt-1 text-xs text-slate-400">{result.message}</p> : null}
+            </div>
+            <CopyButtons columns={result.columns} rows={result.rows} />
+          </div>
         </div>
       ) : null}
       <div className="min-h-0 overflow-auto">
-        <table className="min-w-full border-collapse text-left text-sm">
+        <table className="min-w-full border-collapse text-left text-sm font-mono">
           <thead className="sticky top-0 z-10 bg-[#0f1724]">
             {table.getHeaderGroups().map((headerGroup) => (
               <tr key={headerGroup.id}>
@@ -424,19 +439,87 @@ function CellValue({ value }: { value: JsonValue }) {
   return <span>{String(value)}</span>;
 }
 
-function TableColumnHeader({ column }: { column: SqlResultColumn }) {
+function TableColumnHeader({ column, showType }: { column: SqlResultColumn; showType: boolean }) {
   const nullableLabel =
     column.nullable === true ? "nullable" : column.nullable === false ? "not null" : undefined;
 
   return (
     <div>
       <div className="font-medium text-slate-200">{column.name}</div>
-      <div className="mt-1 text-[10px] uppercase tracking-[0.16em] text-slate-500">
-        {column.dataType}
-        {nullableLabel ? ` • ${nullableLabel}` : ""}
-      </div>
+      {showType ? (
+        <div className="mt-1 text-[10px] uppercase tracking-[0.16em] text-slate-500">
+          {column.dataType}
+          {nullableLabel ? ` • ${nullableLabel}` : ""}
+        </div>
+      ) : null}
     </div>
   );
+}
+
+function CopyButtons({
+  columns,
+  rows,
+}: {
+  columns: SqlResultColumn[];
+  rows: Record<string, JsonValue>[];
+}) {
+  const [copied, setCopied] = useState<"csv" | "json" | null>(null);
+
+  async function copyAs(format: "csv" | "json") {
+    const text =
+      format === "csv"
+        ? toCsv(columns, rows)
+        : JSON.stringify(
+            rows.map((row) =>
+              Object.fromEntries(columns.map((col) => [col.name, row[col.key]])),
+            ),
+            null,
+            2,
+          );
+    await navigator.clipboard.writeText(text);
+    setCopied(format);
+    setTimeout(() => setCopied(null), 1500);
+  }
+
+  return (
+    <div className="flex shrink-0 items-center gap-2">
+      <button
+        type="button"
+        className="rounded-full border border-slate-700 px-3 py-1 text-[11px] uppercase tracking-[0.14em] text-slate-300 transition hover:border-slate-500 hover:text-white"
+        onClick={() => void copyAs("csv")}
+      >
+        {copied === "csv" ? "Copied" : "Copy CSV"}
+      </button>
+      <button
+        type="button"
+        className="rounded-full border border-slate-700 px-3 py-1 text-[11px] uppercase tracking-[0.14em] text-slate-300 transition hover:border-slate-500 hover:text-white"
+        onClick={() => void copyAs("json")}
+      >
+        {copied === "json" ? "Copied" : "Copy JSON"}
+      </button>
+    </div>
+  );
+}
+
+function toCsv(columns: SqlResultColumn[], rows: Record<string, JsonValue>[]): string {
+  const header = columns.map((col) => escapeCsvField(col.name)).join(",");
+  const body = rows.map((row) =>
+    columns.map((col) => escapeCsvField(formatCsvValue(row[col.key]))).join(","),
+  );
+  return [header, ...body].join("\n");
+}
+
+function escapeCsvField(value: string): string {
+  if (value.includes(",") || value.includes('"') || value.includes("\n")) {
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+  return value;
+}
+
+function formatCsvValue(value: JsonValue): string {
+  if (value === null) return "";
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
 }
 
 function isRecord(value: JsonValue): value is Record<string, JsonValue> {

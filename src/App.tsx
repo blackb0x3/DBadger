@@ -321,6 +321,7 @@ function App() {
                           result={activeTab ? resultsByTab[activeTab.id] : undefined}
                           error={activeTab ? errorsByTab[activeTab.id] : undefined}
                           running={activeTab ? runningTabIds.has(activeTab.id) : false}
+                          showColumnTypes={settings.showColumnTypes}
                         />
                       </ErrorBoundary>
                     </SplitPane>

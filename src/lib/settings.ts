@@ -19,6 +19,7 @@ const SETTINGS_FILE = `${STORAGE_DIR}/settings.json`;
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   tabSwitchingMode: "cycle",
   editorWordWrap: "off",
+  showColumnTypes: true,
   activeProjectRootPath: undefined,
 };
 
@@ -82,6 +83,7 @@ function normalizeAppSettings(
   return {
     tabSwitchingMode: normalizeTabSwitchingMode(settings?.tabSwitchingMode),
     editorWordWrap: normalizeEditorWordWrap(settings?.editorWordWrap),
+    showColumnTypes: normalizeShowColumnTypes(settings?.showColumnTypes),
     activeProjectRootPath: normalizeProjectRootPath(settings?.activeProjectRootPath),
   };
 }
@@ -96,6 +98,10 @@ function normalizeEditorWordWrap(
   value: string | undefined,
 ): EditorWordWrapMode {
   return value === "on" ? value : DEFAULT_APP_SETTINGS.editorWordWrap;
+}
+
+function normalizeShowColumnTypes(value: unknown): boolean {
+  return typeof value === "boolean" ? value : DEFAULT_APP_SETTINGS.showColumnTypes;
 }
 
 function normalizeProjectRootPath(
