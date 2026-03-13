@@ -14,6 +14,7 @@ import type {
   QueryResultSetData,
   SqlResultColumn,
 } from "../types";
+import { toCsv, toJsonExport } from "../lib/resultExport";
 import { JsonTree } from "./JsonTree";
 
 interface ResultsPanelProps {
@@ -469,13 +470,7 @@ function CopyButtons({
     const text =
       format === "csv"
         ? toCsv(columns, rows)
-        : JSON.stringify(
-            rows.map((row) =>
-              Object.fromEntries(columns.map((col) => [col.name, row[col.key]])),
-            ),
-            null,
-            2,
-          );
+        : toJsonExport(columns, rows);
     await navigator.clipboard.writeText(text);
     setCopied(format);
     setTimeout(() => setCopied(null), 1500);
@@ -499,27 +494,6 @@ function CopyButtons({
       </button>
     </div>
   );
-}
-
-function toCsv(columns: SqlResultColumn[], rows: Record<string, JsonValue>[]): string {
-  const header = columns.map((col) => escapeCsvField(col.name)).join(",");
-  const body = rows.map((row) =>
-    columns.map((col) => escapeCsvField(formatCsvValue(row[col.key]))).join(","),
-  );
-  return [header, ...body].join("\n");
-}
-
-function escapeCsvField(value: string): string {
-  if (value.includes(",") || value.includes('"') || value.includes("\n")) {
-    return `"${value.replace(/"/g, '""')}"`;
-  }
-  return value;
-}
-
-function formatCsvValue(value: JsonValue): string {
-  if (value === null) return "";
-  if (typeof value === "object") return JSON.stringify(value);
-  return String(value);
 }
 
 function isRecord(value: JsonValue): value is Record<string, JsonValue> {
