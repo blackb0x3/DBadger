@@ -202,7 +202,7 @@ export function ConnectionManager({
                     className="db-input"
                     value={draft.kind}
                     onChange={(event) => {
-                      const nextKind = event.currentTarget.value as DatabaseKind;
+                      const nextKind = parseDatabaseKind(event.currentTarget.value);
                       setDraft(makeDraft(nextKind, draft.id, draft.name));
                       setSelectedId("new");
                     }}
@@ -400,7 +400,7 @@ function ConnectionFields({
                   onChange({
                     ...draft,
                     auth: makeAzureSqlAuth(
-                      event.currentTarget.value as AzureSqlAuth["mode"],
+                      parseAzureSqlAuthMode(event.currentTarget.value),
                     ),
                   })
                 }
@@ -434,7 +434,7 @@ function ConnectionFields({
                   onChange({
                     ...draft,
                     schemaVisibility:
-                      event.currentTarget.value as AzureSqlSchemaVisibility,
+                      parseAzureSqlSchemaVisibility(event.currentTarget.value),
                   })
                 }
               >
@@ -655,4 +655,18 @@ function makeAzureSqlAuth(mode: AzureSqlAuth["mode"]): AzureSqlAuth {
         mode,
       };
   }
+}
+
+function parseDatabaseKind(value: string): DatabaseKind {
+  const valid: DatabaseKind[] = ["postgresql", "sqlite", "mongodb", "neo4j", "azuresql"];
+  return valid.includes(value as DatabaseKind) ? (value as DatabaseKind) : "postgresql";
+}
+
+function parseAzureSqlAuthMode(value: string): AzureSqlAuth["mode"] {
+  const valid: AzureSqlAuth["mode"][] = ["sql", "entraDeveloper", "entraServicePrincipal", "entraManagedIdentity"];
+  return valid.includes(value as AzureSqlAuth["mode"]) ? (value as AzureSqlAuth["mode"]) : "sql";
+}
+
+function parseAzureSqlSchemaVisibility(value: string): AzureSqlSchemaVisibility {
+  return value === "all" ? "all" : "dboOnly";
 }

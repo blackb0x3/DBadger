@@ -1,0 +1,356 @@
+import { invoke } from "@tauri-apps/api/core";
+import {
+  startTransition,
+  useEffect,
+  useEffectEvent,
+  useState,
+} from "react";
+import { makeQueryTab } from "../lib/query";
+import {
+  getLastViewedCycleTabIds,
+  modulo,
+  recordTabVisit,
+  resolveNextTabId,
+} from "../lib/tabs";
+import type {
+  AppSettings,
+  AppToast,
+  ConnectionConfig,
+  QueryExecutionResult,
+  QueryTab,
+} from "../types";
+
+interface TabSwitchSession {
+  modifierKey: "Control" | "Meta";
+  candidateTabIds: string[];
+  selectedIndex: number;
+}
+
+export function useQueryTabs(
+  connections: ConnectionConfig[],
+  activeConnectionId: string | undefined,
+  settings: AppSettings,
+  _pushToast: (toast: Omit<AppToast, "id">) => void,
+  isModalOpen: () => boolean,
+) {
+  const [tabs, setTabs] = useState<QueryTab[]>([]);
+  const [activeTabId, setActiveTabId] = useState<string>();
+  const [tabHistory, setTabHistory] = useState<string[]>([]);
+  const [tabSwitchSession, setTabSwitchSession] =
+    useState<TabSwitchSession | null>(null);
+  const [resultsByTab, setResultsByTab] = useState<
+    Record<string, QueryExecutionResult | undefined>
+  >({});
+  const [errorsByTab, setErrorsByTab] = useState<
+    Record<string, string | undefined>
+  >({});
+  const [runningTabIds, setRunningTabIds] = useState<Set<string>>(new Set());
+
+  const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
+
+  // Sync tabs with connections
+  useEffect(() => {
+    setTabs((currentTabs) => {
+      if (currentTabs.length > 0) {
+        return currentTabs.map((tab) =>
+          tab.connectionId &&
+          !connections.some(
+            (connection) => connection.id === tab.connectionId,
+          )
+            ? { ...tab, connectionId: undefined }
+            : tab,
+        );
+      }
+
+      const connection = connections.find(
+        (entry) => entry.id === activeConnectionId,
+      );
+      const nextTab = makeQueryTab(0, connection);
+      setActiveTabId(nextTab.id);
+      setTabHistory([nextTab.id]);
+      return [nextTab];
+    });
+  }, [activeConnectionId, connections]);
+
+  // Ensure active tab exists
+  useEffect(() => {
+    if (!activeTabId && tabs[0]) {
+      setActiveTabId(tabs[0].id);
+    }
+  }, [activeTabId, tabs]);
+
+  // Clean up history when tabs change
+  useEffect(() => {
+    const availableTabIds = new Set(tabs.map((tab) => tab.id));
+    setTabHistory((current) =>
+      current.filter((tabId) => availableTabIds.has(tabId)),
+    );
+  }, [tabs]);
+
+  // Record tab visits
+  useEffect(() => {
+    if (!activeTabId || !tabs.some((tab) => tab.id === activeTabId)) {
+      return;
+    }
+
+    if (tabSwitchSession) {
+      return;
+    }
+
+    setTabHistory((current) => recordTabVisit(current, activeTabId));
+  }, [activeTabId, tabSwitchSession, tabs]);
+
+  // Sync switch session with available tabs
+  useEffect(() => {
+    if (!tabSwitchSession) {
+      return;
+    }
+
+    const availableTabIds = new Set(tabs.map((tab) => tab.id));
+    const candidateTabIds = tabSwitchSession.candidateTabIds.filter((tabId) =>
+      availableTabIds.has(tabId),
+    );
+
+    if (candidateTabIds.length === 0) {
+      setTabSwitchSession(null);
+      return;
+    }
+
+    const selectedIndex = Math.min(
+      tabSwitchSession.selectedIndex,
+      candidateTabIds.length - 1,
+    );
+
+    if (
+      candidateTabIds.length !== tabSwitchSession.candidateTabIds.length ||
+      selectedIndex !== tabSwitchSession.selectedIndex
+    ) {
+      setTabSwitchSession({
+        ...tabSwitchSession,
+        candidateTabIds,
+        selectedIndex,
+      });
+    }
+  }, [tabSwitchSession, tabs]);
+
+  const handleTabShortcut = useEffectEvent(
+    (
+      direction: "forward" | "backward" = "forward",
+      modifierKey?: "Control" | "Meta",
+    ) => {
+      if (isModalOpen()) {
+        return;
+      }
+
+      if (settings.tabSwitchingMode === "lastViewed" && modifierKey) {
+        const candidateTabIds =
+          tabSwitchSession?.modifierKey === modifierKey
+            ? tabSwitchSession.candidateTabIds
+            : getLastViewedCycleTabIds(tabs, activeTabId, tabHistory);
+
+        if (candidateTabIds.length === 0) {
+          return;
+        }
+
+        const step = direction === "backward" ? -1 : 1;
+        const startingIndex = direction === "backward" ? 0 : -1;
+        const previousIndex =
+          tabSwitchSession?.modifierKey === modifierKey
+            ? tabSwitchSession.selectedIndex
+            : startingIndex;
+        const selectedIndex = modulo(
+          previousIndex + step,
+          candidateTabIds.length,
+        );
+        const nextTabId = candidateTabIds[selectedIndex];
+
+        setTabSwitchSession({
+          modifierKey,
+          candidateTabIds,
+          selectedIndex,
+        });
+        setActiveTabId(nextTabId);
+        return;
+      }
+
+      const nextTabId = resolveNextTabId(
+        tabs,
+        activeTabId,
+        settings.tabSwitchingMode,
+        tabHistory,
+        direction,
+      );
+
+      if (nextTabId && nextTabId !== activeTabId) {
+        setActiveTabId(nextTabId);
+      }
+    },
+  );
+
+  // Keyboard shortcut handler
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (
+        event.key !== "Tab" ||
+        !(event.ctrlKey || event.metaKey) ||
+        event.altKey
+      ) {
+        return;
+      }
+
+      if (isModalOpen() || tabs.length < 2) {
+        return;
+      }
+
+      event.preventDefault();
+      handleTabShortcut(
+        event.shiftKey ? "backward" : "forward",
+        event.metaKey ? "Meta" : "Control",
+      );
+    }
+
+    function handleKeyUp(event: KeyboardEvent) {
+      if (event.key === tabSwitchSession?.modifierKey) {
+        setTabSwitchSession(null);
+      }
+    }
+
+    function handleWindowBlur() {
+      setTabSwitchSession(null);
+    }
+
+    window.addEventListener("keydown", handleKeyDown, true);
+    window.addEventListener("keyup", handleKeyUp, true);
+    window.addEventListener("blur", handleWindowBlur);
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown, true);
+      window.removeEventListener("keyup", handleKeyUp, true);
+      window.removeEventListener("blur", handleWindowBlur);
+    };
+  }, [isModalOpen, tabSwitchSession?.modifierKey, tabs.length]);
+
+  function addTab() {
+    const connection = connections.find(
+      (entry) => entry.id === activeConnectionId,
+    );
+    const nextTab = makeQueryTab(tabs.length, connection);
+    setTabs((current) => [...current, nextTab]);
+    setActiveTabId(nextTab.id);
+  }
+
+  function closeTab(tabId: string) {
+    const remainingTabs = tabs.filter((tab) => tab.id !== tabId);
+    const remainingHistory = tabHistory.filter(
+      (historyTabId) => historyTabId !== tabId,
+    );
+
+    if (remainingTabs.length === 0) {
+      const replacementTab = makeQueryTab(0);
+      setTabs([replacementTab]);
+      setActiveTabId(replacementTab.id);
+      setTabHistory([replacementTab.id]);
+    } else {
+      setTabs(remainingTabs);
+      setTabHistory(remainingHistory);
+
+      if (activeTabId === tabId) {
+        setActiveTabId(
+          remainingHistory.find((historyTabId) =>
+            remainingTabs.some((tab) => tab.id === historyTabId),
+          ) ?? remainingTabs[remainingTabs.length - 1]?.id,
+        );
+      }
+    }
+
+    setResultsByTab((current) => {
+      const next = { ...current };
+      delete next[tabId];
+      return next;
+    });
+    setErrorsByTab((current) => {
+      const next = { ...current };
+      delete next[tabId];
+      return next;
+    });
+  }
+
+  function updateTab(tabId: string, patch: Partial<QueryTab>) {
+    setTabs((current) =>
+      current.map((tab) => (tab.id === tabId ? { ...tab, ...patch } : tab)),
+    );
+  }
+
+  async function runQuery(query: string) {
+    if (!activeTab) {
+      return;
+    }
+
+    const connection = connections.find(
+      (entry) => entry.id === (activeTab.connectionId ?? activeConnectionId),
+    );
+
+    if (!connection) {
+      setErrorsByTab((current) => ({
+        ...current,
+        [activeTab.id]: "Select a connection before running a query.",
+      }));
+      return;
+    }
+
+    if (query.trim().length === 0) {
+      setErrorsByTab((current) => ({
+        ...current,
+        [activeTab.id]:
+          "Enter a query or select non-empty text before running.",
+      }));
+      return;
+    }
+
+    setRunningTabIds((current) => new Set(current).add(activeTab.id));
+    setErrorsByTab((current) => ({
+      ...current,
+      [activeTab.id]: undefined,
+    }));
+
+    try {
+      const result = await invoke<QueryExecutionResult>("execute_query", {
+        connection,
+        query,
+      });
+
+      startTransition(() => {
+        setResultsByTab((current) => ({
+          ...current,
+          [activeTab.id]: result,
+        }));
+      });
+    } catch (error) {
+      setErrorsByTab((current) => ({
+        ...current,
+        [activeTab.id]:
+          error instanceof Error ? error.message : String(error),
+      }));
+    } finally {
+      setRunningTabIds((current) => {
+        const next = new Set(current);
+        next.delete(activeTab.id);
+        return next;
+      });
+    }
+  }
+
+  return {
+    tabs,
+    activeTab,
+    activeTabId,
+    setActiveTabId,
+    resultsByTab,
+    errorsByTab,
+    runningTabIds,
+    addTab,
+    closeTab,
+    updateTab,
+    runQuery,
+  };
+}

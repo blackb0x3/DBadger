@@ -34,11 +34,12 @@ export async function loadConnections(): Promise<ConnectionConfig[]> {
   const raw = await readTextFile(CONNECTIONS_FILE, {
     baseDir: BaseDirectory.AppConfig,
   });
-  const parsed = JSON.parse(raw) as StoredConnections;
+  const parsed: unknown = JSON.parse(raw);
+  if (!isValidStoredConnections(parsed)) {
+    return [];
+  }
 
-  return Array.isArray(parsed.connections)
-    ? parsed.connections.map(normalizeConnection)
-    : [];
+  return parsed.connections.map(normalizeConnection);
 }
 
 export async function saveConnections(
@@ -60,6 +61,21 @@ async function ensureStorageDir() {
     baseDir: BaseDirectory.AppConfig,
     recursive: true,
   });
+}
+
+function isValidStoredConnections(data: unknown): data is StoredConnections {
+  if (typeof data !== "object" || data === null) return false;
+  const obj = data as Record<string, unknown>;
+  if (obj.version !== 1) return false;
+  if (!Array.isArray(obj.connections)) return false;
+  return obj.connections.every(
+    (entry: unknown) =>
+      typeof entry === "object" &&
+      entry !== null &&
+      typeof (entry as Record<string, unknown>).id === "string" &&
+      typeof (entry as Record<string, unknown>).name === "string" &&
+      typeof (entry as Record<string, unknown>).kind === "string",
+  );
 }
 
 function normalizeConnection(connection: ConnectionConfig): ConnectionConfig {

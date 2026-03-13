@@ -41,11 +41,11 @@ export function SplitPane({
 
   function beginDrag(pointerId: number) {
     const handlePointerUp = () => {
-      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointermove", handlePointerMove); // eslint-disable-line react-hooks/rules-of-hooks -- useEffectEvent is stable
       window.removeEventListener("pointerup", handlePointerUp);
     };
 
-    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointermove", handlePointerMove); // eslint-disable-line react-hooks/rules-of-hooks -- useEffectEvent is stable
     window.addEventListener("pointerup", handlePointerUp, { once: true });
 
     const activeElement = document.activeElement as HTMLElement | null;

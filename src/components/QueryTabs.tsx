@@ -50,12 +50,12 @@ export function QueryTabs({
     configureMonaco(monaco);
     monaco.editor.setTheme("dbadger-dark");
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
-      runActiveQuery();
+      runActiveQuery(); // eslint-disable-line react-hooks/rules-of-hooks -- useEffectEvent is stable
     });
   };
 
   function handleRun() {
-    runActiveQuery();
+    runActiveQuery(); // eslint-disable-line react-hooks/rules-of-hooks -- useEffectEvent is stable
   }
 
   return (

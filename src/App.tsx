@@ -1,89 +1,76 @@
-import { invoke } from "@tauri-apps/api/core";
-import {
-  startTransition,
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useState,
-} from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { ConnectionManager } from "./components/ConnectionManager";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { QueryTabs } from "./components/QueryTabs";
 import { ResultsPanel } from "./components/ResultsPanel";
 import { SchemaBrowser } from "./components/SchemaBrowser";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { SplitPane } from "./components/SplitPane";
 import { ToastViewport } from "./components/ToastViewport";
-import { loadConnections, saveConnections } from "./lib/connections";
+import { useAppSettings } from "./hooks/useAppSettings";
+import { useConnections } from "./hooks/useConnections";
+import { useQueryTabs } from "./hooks/useQueryTabs";
+import { useToasts } from "./hooks/useToasts";
 import { databaseLabel } from "./lib/query";
-import { makeQueryTab } from "./lib/query";
-import {
-  DEFAULT_APP_SETTINGS,
-  loadAppSettings,
-  saveAppSettings,
-} from "./lib/settings";
-import type {
-  AppSettings,
-  AppToast,
-  ConnectionConfig,
-  ConnectionTestResult,
-  QueryExecutionResult,
-  QueryTab,
-  SchemaNode,
-} from "./types";
-
-interface TabSwitchSession {
-  modifierKey: "Control" | "Meta";
-  candidateTabIds: string[];
-  selectedIndex: number;
-}
 
 function App() {
-  const [connections, setConnections] = useState<ConnectionConfig[]>([]);
-  const [loadingConnections, setLoadingConnections] = useState(true);
   const [isConnectionManagerOpen, setIsConnectionManagerOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [activeConnectionId, setActiveConnectionId] = useState<string>();
-  const [tabs, setTabs] = useState<QueryTab[]>([]);
-  const [activeTabId, setActiveTabId] = useState<string>();
-  const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
-  const [savingSettings, setSavingSettings] = useState(false);
-  const [toasts, setToasts] = useState<AppToast[]>([]);
-  const [tabHistory, setTabHistory] = useState<string[]>([]);
-  const [tabSwitchSession, setTabSwitchSession] = useState<TabSwitchSession | null>(null);
-  const [resultsByTab, setResultsByTab] = useState<
-    Record<string, QueryExecutionResult | undefined>
-  >({});
-  const [errorsByTab, setErrorsByTab] = useState<Record<string, string | undefined>>({});
-  const [runningTabId, setRunningTabId] = useState<string>();
 
-  const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
-  const activeConnection = connections.find((entry) => entry.id === activeConnectionId);
+  const { toasts, pushToast, dismissToast } = useToasts();
+  const {
+    settings,
+    savingSettings,
+    loadSettings,
+    applySettings,
+    handleUpdateSettings,
+    handleResetSettings,
+  } = useAppSettings(pushToast);
+  const {
+    connections,
+    loadingConnections,
+    activeConnectionId,
+    activeConnection,
+    setActiveConnectionId,
+    initConnections,
+    applyConnections,
+    finishLoading,
+    handleSaveConnection,
+    handleDeleteConnection,
+    handleTestConnection,
+    handleLoadSchema,
+  } = useConnections(pushToast);
 
-  const pushToast = useCallback((toast: Omit<AppToast, "id">) => {
-    setToasts((current) => [
-      {
-        id: crypto.randomUUID(),
-        ...toast,
-      },
-      ...current,
-    ].slice(0, 5));
-  }, []);
+  const isModalOpen = useCallback(
+    () => isConnectionManagerOpen || isSettingsOpen,
+    [isConnectionManagerOpen, isSettingsOpen],
+  );
 
-  const dismissToast = useCallback((toastId: string) => {
-    setToasts((current) => current.filter((toast) => toast.id !== toastId));
-  }, []);
+  const {
+    tabs,
+    activeTab,
+    activeTabId,
+    setActiveTabId,
+    resultsByTab,
+    errorsByTab,
+    runningTabIds,
+    addTab,
+    closeTab,
+    updateTab,
+    runQuery,
+  } = useQueryTabs(connections, activeConnectionId, settings, pushToast, isModalOpen);
 
+  // Initialization effect
   useEffect(() => {
     void (async () => {
       const [connectionsResult, settingsResult] = await Promise.allSettled([
-        loadConnections(),
-        loadAppSettings(),
+        initConnections(),
+        loadSettings(),
       ]);
 
       if (connectionsResult.status === "fulfilled") {
-        setConnections(connectionsResult.value);
-        setActiveConnectionId(connectionsResult.value[0]?.id);
+        applyConnections(connectionsResult.value);
       } else {
         pushToast({
           tone: "error",
@@ -93,10 +80,11 @@ function App() {
               ? connectionsResult.reason.message
               : "Unable to read saved connections.",
         });
+        finishLoading();
       }
 
       if (settingsResult.status === "fulfilled") {
-        setSettings(settingsResult.value);
+        applySettings(settingsResult.value);
       } else {
         pushToast({
           tone: "error",
@@ -107,367 +95,15 @@ function App() {
               : "Unable to read saved settings.",
         });
       }
-
-      setLoadingConnections(false);
     })();
-  }, [pushToast]);
+  }, []);
 
+  // Connection-activeConnectionId sync
   useEffect(() => {
-    setTabs((currentTabs) => {
-      if (currentTabs.length > 0) {
-        return currentTabs.map((tab) =>
-          tab.connectionId && !connections.some((connection) => connection.id === tab.connectionId)
-            ? { ...tab, connectionId: undefined }
-            : tab,
-        );
-      }
-
-      const connection = connections.find((entry) => entry.id === activeConnectionId);
-      const nextTab = makeQueryTab(0, connection);
-      setActiveTabId(nextTab.id);
-      setTabHistory([nextTab.id]);
-      return [nextTab];
-    });
-
-    if (activeConnectionId && !connections.some((connection) => connection.id === activeConnectionId)) {
+    if (activeConnectionId && !connections.some((c) => c.id === activeConnectionId)) {
       setActiveConnectionId(connections[0]?.id);
     }
-  }, [activeConnectionId, connections]);
-
-  useEffect(() => {
-    if (!activeTabId && tabs[0]) {
-      setActiveTabId(tabs[0].id);
-    }
-  }, [activeTabId, tabs]);
-
-  useEffect(() => {
-    const availableTabIds = new Set(tabs.map((tab) => tab.id));
-    setTabHistory((current) => current.filter((tabId) => availableTabIds.has(tabId)));
-  }, [tabs]);
-
-  useEffect(() => {
-    if (!activeTabId || !tabs.some((tab) => tab.id === activeTabId)) {
-      return;
-    }
-
-    if (tabSwitchSession) {
-      return;
-    }
-
-    setTabHistory((current) => recordTabVisit(current, activeTabId));
-  }, [activeTabId, tabSwitchSession, tabs]);
-
-  useEffect(() => {
-    if (!tabSwitchSession) {
-      return;
-    }
-
-    const availableTabIds = new Set(tabs.map((tab) => tab.id));
-    const candidateTabIds = tabSwitchSession.candidateTabIds.filter((tabId) =>
-      availableTabIds.has(tabId),
-    );
-
-    if (candidateTabIds.length === 0) {
-      setTabSwitchSession(null);
-      return;
-    }
-
-    const selectedIndex = Math.min(
-      tabSwitchSession.selectedIndex,
-      candidateTabIds.length - 1,
-    );
-
-    if (
-      candidateTabIds.length !== tabSwitchSession.candidateTabIds.length ||
-      selectedIndex !== tabSwitchSession.selectedIndex
-    ) {
-      setTabSwitchSession({
-        ...tabSwitchSession,
-        candidateTabIds,
-        selectedIndex,
-      });
-    }
-  }, [tabSwitchSession, tabs]);
-
-  const handleTabShortcut = useEffectEvent(
-    (
-      direction: "forward" | "backward" = "forward",
-      modifierKey?: "Control" | "Meta",
-    ) => {
-      if (isConnectionManagerOpen || isSettingsOpen) {
-        return;
-      }
-
-      if (settings.tabSwitchingMode === "lastViewed" && modifierKey) {
-        const candidateTabIds =
-          tabSwitchSession?.modifierKey === modifierKey
-            ? tabSwitchSession.candidateTabIds
-            : getLastViewedCycleTabIds(tabs, activeTabId, tabHistory);
-
-        if (candidateTabIds.length === 0) {
-          return;
-        }
-
-        const step = direction === "backward" ? -1 : 1;
-        const startingIndex = direction === "backward" ? 0 : -1;
-        const previousIndex =
-          tabSwitchSession?.modifierKey === modifierKey
-            ? tabSwitchSession.selectedIndex
-            : startingIndex;
-        const selectedIndex = modulo(previousIndex + step, candidateTabIds.length);
-        const nextTabId = candidateTabIds[selectedIndex];
-
-        setTabSwitchSession({
-          modifierKey,
-          candidateTabIds,
-          selectedIndex,
-        });
-        setActiveTabId(nextTabId);
-        return;
-      }
-
-      const nextTabId = resolveNextTabId(
-        tabs,
-        activeTabId,
-        settings.tabSwitchingMode,
-        tabHistory,
-        direction,
-      );
-
-      if (nextTabId && nextTabId !== activeTabId) {
-        setActiveTabId(nextTabId);
-      }
-    },
-  );
-
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key !== "Tab" || !(event.ctrlKey || event.metaKey) || event.altKey) {
-        return;
-      }
-
-      if (isConnectionManagerOpen || isSettingsOpen || tabs.length < 2) {
-        return;
-      }
-
-      event.preventDefault();
-      handleTabShortcut(
-        event.shiftKey ? "backward" : "forward",
-        event.metaKey ? "Meta" : "Control",
-      );
-    }
-
-    function handleKeyUp(event: KeyboardEvent) {
-      if (event.key === tabSwitchSession?.modifierKey) {
-        setTabSwitchSession(null);
-      }
-    }
-
-    function handleWindowBlur() {
-      setTabSwitchSession(null);
-    }
-
-    window.addEventListener("keydown", handleKeyDown, true);
-    window.addEventListener("keyup", handleKeyUp, true);
-    window.addEventListener("blur", handleWindowBlur);
-
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown, true);
-      window.removeEventListener("keyup", handleKeyUp, true);
-      window.removeEventListener("blur", handleWindowBlur);
-    };
-  }, [
-    handleTabShortcut,
-    isConnectionManagerOpen,
-    isSettingsOpen,
-    tabSwitchSession?.modifierKey,
-    tabs.length,
-  ]);
-
-  async function persistConnections(nextConnections: ConnectionConfig[]) {
-    try {
-      await saveConnections(nextConnections);
-      setConnections(nextConnections);
-    } catch (error) {
-      throw error;
-    }
-  }
-
-  async function persistSettings(nextSettings: AppSettings) {
-    setSavingSettings(true);
-
-    try {
-      await saveAppSettings(nextSettings);
-      setSettings(nextSettings);
-    } catch (error) {
-      pushToast({
-        tone: "error",
-        title: "Could not save settings",
-        message:
-          error instanceof Error ? error.message : "Unable to save settings.",
-      });
-      throw error;
-    } finally {
-      setSavingSettings(false);
-    }
-  }
-
-  async function handleSaveConnection(connection: ConnectionConfig) {
-    const nextConnections = upsertConnection(connections, connection);
-    await persistConnections(nextConnections);
-    if (!activeConnectionId) {
-      setActiveConnectionId(connection.id);
-    }
-  }
-
-  async function handleDeleteConnection(connectionId: string) {
-    const nextConnections = connections.filter((connection) => connection.id !== connectionId);
-    await persistConnections(nextConnections);
-    if (activeConnectionId === connectionId) {
-      setActiveConnectionId(nextConnections[0]?.id);
-    }
-  }
-
-  async function handleTestConnection(
-    connection: ConnectionConfig,
-  ): Promise<ConnectionTestResult> {
-    return invoke<ConnectionTestResult>("test_connection", { connection });
-  }
-
-  async function handleLoadSchema(
-    connection: ConnectionConfig,
-    node?: SchemaNode,
-  ): Promise<SchemaNode[]> {
-    return invoke<SchemaNode[]>("fetch_schema", { connection, node });
-  }
-
-  function addTab() {
-    const connection = connections.find((entry) => entry.id === activeConnectionId);
-    const nextTab = makeQueryTab(tabs.length, connection);
-    setTabs((current) => [...current, nextTab]);
-    setActiveTabId(nextTab.id);
-  }
-
-  function closeTab(tabId: string) {
-    const remainingTabs = tabs.filter((tab) => tab.id !== tabId);
-    const remainingHistory = tabHistory.filter((historyTabId) => historyTabId !== tabId);
-
-    if (remainingTabs.length === 0) {
-      const replacementTab = makeQueryTab(0);
-      setTabs([replacementTab]);
-      setActiveTabId(replacementTab.id);
-      setTabHistory([replacementTab.id]);
-    } else {
-      setTabs(remainingTabs);
-      setTabHistory(remainingHistory);
-
-      if (activeTabId === tabId) {
-        setActiveTabId(
-          remainingHistory.find((historyTabId) =>
-            remainingTabs.some((tab) => tab.id === historyTabId),
-          ) ?? remainingTabs[remainingTabs.length - 1]?.id,
-        );
-      }
-    }
-
-    setResultsByTab((current) => {
-      const next = { ...current };
-      delete next[tabId];
-      return next;
-    });
-    setErrorsByTab((current) => {
-      const next = { ...current };
-      delete next[tabId];
-      return next;
-    });
-  }
-
-  function updateTab(tabId: string, patch: Partial<QueryTab>) {
-    setTabs((current) =>
-      current.map((tab) => (tab.id === tabId ? { ...tab, ...patch } : tab)),
-    );
-  }
-
-  function handleUpdateSettings(patch: Partial<AppSettings>) {
-    void (async () => {
-      try {
-        await persistSettings({
-          ...settings,
-          ...patch,
-        });
-      } catch {
-        return;
-      }
-    })();
-  }
-
-  function handleResetSettings() {
-    void (async () => {
-      try {
-        await persistSettings(DEFAULT_APP_SETTINGS);
-        pushToast({
-          tone: "success",
-          title: "Settings reset",
-          message: "Workspace preferences returned to their default values.",
-        });
-      } catch {
-        return;
-      }
-    })();
-  }
-
-  async function runQuery(query: string) {
-    if (!activeTab) {
-      return;
-    }
-
-    const connection = connections.find(
-      (entry) => entry.id === (activeTab.connectionId ?? activeConnectionId),
-    );
-
-    if (!connection) {
-      setErrorsByTab((current) => ({
-        ...current,
-        [activeTab.id]: "Select a connection before running a query.",
-      }));
-      return;
-    }
-
-    if (query.trim().length === 0) {
-      setErrorsByTab((current) => ({
-        ...current,
-        [activeTab.id]: "Enter a query or select non-empty text before running.",
-      }));
-      return;
-    }
-
-    setRunningTabId(activeTab.id);
-    setErrorsByTab((current) => ({
-      ...current,
-      [activeTab.id]: undefined,
-    }));
-
-    try {
-      const result = await invoke<QueryExecutionResult>("execute_query", {
-        connection,
-        query,
-      });
-
-      startTransition(() => {
-        setResultsByTab((current) => ({
-          ...current,
-          [activeTab.id]: result,
-        }));
-      });
-    } catch (error) {
-      setErrorsByTab((current) => ({
-        ...current,
-        [activeTab.id]: error instanceof Error ? error.message : String(error),
-      }));
-    } finally {
-      setRunningTabId(undefined);
-    }
-  }
+  }, [activeConnectionId, connections, setActiveConnectionId]);
 
   return (
     <>
@@ -524,34 +160,38 @@ function App() {
               </div>
             ) : (
               <div className="h-full overflow-hidden rounded-[32px] border border-slate-900 bg-[#09111a] shadow-[0_24px_80px_rgba(0,0,0,0.45)]">
-                <SplitPane direction="horizontal" defaultRatio={0.28} minPrimary={260} minSecondary={520}>
-                  <SchemaBrowser
-                    connections={connections}
-                    activeConnectionId={activeConnectionId}
-                    onActiveConnectionChange={setActiveConnectionId}
-                    onManageConnections={() => setIsConnectionManagerOpen(true)}
-                    loadChildren={handleLoadSchema}
-                  />
-                  <SplitPane direction="vertical" defaultRatio={0.56} minPrimary={300} minSecondary={220}>
-                    <QueryTabs
-                      tabs={tabs}
-                      activeTabId={activeTabId}
+                <ErrorBoundary>
+                  <SplitPane direction="horizontal" defaultRatio={0.28} minPrimary={260} minSecondary={520}>
+                    <SchemaBrowser
                       connections={connections}
-                      onSelectTab={setActiveTabId}
-                      onAddTab={addTab}
-                      onCloseTab={closeTab}
-                      onUpdateTab={updateTab}
-                      onRun={runQuery}
-                      running={runningTabId === activeTab?.id}
-                      editorWordWrap={settings.editorWordWrap}
+                      activeConnectionId={activeConnectionId}
+                      onActiveConnectionChange={setActiveConnectionId}
+                      onManageConnections={() => setIsConnectionManagerOpen(true)}
+                      loadChildren={handleLoadSchema}
                     />
-                    <ResultsPanel
-                      result={activeTab ? resultsByTab[activeTab.id] : undefined}
-                      error={activeTab ? errorsByTab[activeTab.id] : undefined}
-                      running={runningTabId === activeTab?.id}
-                    />
+                    <SplitPane direction="vertical" defaultRatio={0.56} minPrimary={300} minSecondary={220}>
+                      <QueryTabs
+                        tabs={tabs}
+                        activeTabId={activeTabId}
+                        connections={connections}
+                        onSelectTab={setActiveTabId}
+                        onAddTab={addTab}
+                        onCloseTab={closeTab}
+                        onUpdateTab={updateTab}
+                        onRun={runQuery}
+                        running={activeTab ? runningTabIds.has(activeTab.id) : false}
+                        editorWordWrap={settings.editorWordWrap}
+                      />
+                      <ErrorBoundary>
+                        <ResultsPanel
+                          result={activeTab ? resultsByTab[activeTab.id] : undefined}
+                          error={activeTab ? errorsByTab[activeTab.id] : undefined}
+                          running={activeTab ? runningTabIds.has(activeTab.id) : false}
+                        />
+                      </ErrorBoundary>
+                    </SplitPane>
                   </SplitPane>
-                </SplitPane>
+                </ErrorBoundary>
               </div>
             )}
           </div>
@@ -578,82 +218,6 @@ function App() {
       <ToastViewport toasts={toasts} onDismiss={dismissToast} />
     </>
   );
-}
-
-function upsertConnection(
-  connections: ConnectionConfig[],
-  connection: ConnectionConfig,
-) {
-  const existingIndex = connections.findIndex((entry) => entry.id === connection.id);
-
-  if (existingIndex === -1) {
-    return [...connections, connection];
-  }
-
-  return connections.map((entry) => (entry.id === connection.id ? connection : entry));
-}
-
-function recordTabVisit(history: string[], tabId: string) {
-  return [tabId, ...history.filter((entry) => entry !== tabId)];
-}
-
-function getLastViewedCycleTabIds(
-  tabs: QueryTab[],
-  activeTabId: string | undefined,
-  tabHistory: string[],
-) {
-  const currentTabId = activeTabId ?? tabs[0]?.id;
-
-  if (!currentTabId) {
-    return [];
-  }
-
-  const availableTabIds = new Set(tabs.map((tab) => tab.id));
-  const previousTabIds = tabHistory.filter(
-    (tabId) => tabId !== currentTabId && availableTabIds.has(tabId),
-  );
-
-  return [...previousTabIds, currentTabId];
-}
-
-function resolveNextTabId(
-  tabs: QueryTab[],
-  activeTabId: string | undefined,
-  switchingMode: AppSettings["tabSwitchingMode"],
-  tabHistory: string[],
-  direction: "forward" | "backward",
-) {
-  if (tabs.length < 2) {
-    return undefined;
-  }
-
-  const currentTabId = activeTabId ?? tabs[0]?.id;
-
-  if (!currentTabId) {
-    return tabs[0]?.id;
-  }
-
-  if (switchingMode === "lastViewed") {
-    return (
-      tabHistory.find((tabId) => tabId !== currentTabId && tabs.some((tab) => tab.id === tabId)) ??
-      tabs.find((tab) => tab.id !== currentTabId)?.id
-    );
-  }
-
-  const currentIndex = tabs.findIndex((tab) => tab.id === currentTabId);
-
-  if (currentIndex === -1) {
-    return tabs[0]?.id;
-  }
-
-  const nextIndex =
-    (currentIndex + (direction === "backward" ? -1 : 1) + tabs.length) % tabs.length;
-
-  return tabs[nextIndex]?.id;
-}
-
-function modulo(value: number, length: number) {
-  return ((value % length) + length) % length;
 }
 
 function AppLogoMark() {

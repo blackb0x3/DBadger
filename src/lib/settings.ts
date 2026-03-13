@@ -42,9 +42,11 @@ export async function loadAppSettings(): Promise<AppSettings> {
   const raw = await readTextFile(SETTINGS_FILE, {
     baseDir: BaseDirectory.AppConfig,
   });
-  const parsed = JSON.parse(raw) as Partial<StoredAppSettings>;
-
-  return normalizeAppSettings(parsed.settings);
+  const parsed: unknown = JSON.parse(raw);
+  if (!isValidStoredSettings(parsed)) {
+    return DEFAULT_APP_SETTINGS;
+  }
+  return normalizeAppSettings((parsed as StoredAppSettings).settings);
 }
 
 export async function saveAppSettings(settings: AppSettings): Promise<void> {
@@ -64,6 +66,13 @@ async function ensureStorageDir() {
     baseDir: BaseDirectory.AppConfig,
     recursive: true,
   });
+}
+
+function isValidStoredSettings(data: unknown): data is StoredAppSettings {
+  if (typeof data !== "object" || data === null) return false;
+  const obj = data as Record<string, unknown>;
+  if (obj.version !== 1) return false;
+  return typeof obj.settings === "object" && obj.settings !== null;
 }
 
 function normalizeAppSettings(

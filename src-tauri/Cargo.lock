@@ -926,6 +926,7 @@ dependencies = [
  "futures",
  "mongodb",
  "neo4rs",
+ "percent-encoding",
  "serde",
  "serde_json",
  "sqlx",

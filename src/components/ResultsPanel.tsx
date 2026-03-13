@@ -4,7 +4,7 @@ import {
   useReactTable,
   type ColumnDef,
 } from "@tanstack/react-table";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import type {
   JsonValue,
@@ -171,11 +171,15 @@ function TableResultView({
   executionTimeMs: number;
   showMeta: boolean;
 }) {
-  const columns: ColumnDef<Record<string, JsonValue>>[] = result.columns.map((column) => ({
-    accessorKey: column.key,
-    header: () => <TableColumnHeader column={column} />,
-    cell: ({ getValue }) => <CellValue value={getValue<JsonValue>()} />,
-  }));
+  const columns = useMemo<ColumnDef<Record<string, JsonValue>>[]>(
+    () =>
+      result.columns.map((column) => ({
+        accessorKey: column.key,
+        header: () => <TableColumnHeader column={column} />,
+        cell: ({ getValue }) => <CellValue value={getValue<JsonValue>()} />,
+      })),
+    [result.columns],
+  );
 
   const table = useReactTable({
     data: result.rows,
@@ -256,23 +260,28 @@ function DocumentResultView({
   showMeta: boolean;
 }) {
   const objectDocuments = result.documents.filter(isRecord);
-  const columns = Array.from(
+  const columnKeys = Array.from(
     new Set(objectDocuments.flatMap((document) => Object.keys(document))),
   );
   const rows = objectDocuments as Record<string, JsonValue>[];
 
-  const table =
-    columns.length > 0
-      ? useReactTable({
-          data: rows,
-          columns: columns.map<ColumnDef<Record<string, JsonValue>>>((column) => ({
-            accessorKey: column,
-            header: column,
-            cell: ({ getValue }) => <CellValue value={getValue<JsonValue>()} />,
-          })),
-          getCoreRowModel: getCoreRowModel(),
-        })
-      : null;
+  const columnDefs = useMemo<ColumnDef<Record<string, JsonValue>>[]>(
+    () =>
+      columnKeys.map((column) => ({
+        accessorKey: column,
+        header: column,
+        cell: ({ getValue }) => <CellValue value={getValue<JsonValue>()} />,
+      })),
+    [columnKeys],
+  );
+
+  const table = useReactTable({
+    data: rows,
+    columns: columnDefs,
+    getCoreRowModel: getCoreRowModel(),
+  });
+
+  const hasTable = columnKeys.length > 0;
 
   return (
     <section className="flex h-full flex-col bg-[#09111a]">
@@ -289,7 +298,7 @@ function DocumentResultView({
           <h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">
             Structured Preview
           </h3>
-          {table ? (
+          {hasTable ? (
             <table className="min-w-full border-collapse text-left text-sm">
               <thead className="sticky top-0 bg-slate-950">
                 {table.getHeaderGroups().map((headerGroup) => (
