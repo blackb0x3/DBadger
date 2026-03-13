@@ -18,7 +18,7 @@ import {
   readQueryFile,
   writeQueryFile,
 } from "../lib/projectFiles";
-import { invokeExecuteQuery } from "../lib/ipc";
+import { invokeCancelQuery, invokeExecuteQuery } from "../lib/ipc";
 import {
   getLastViewedCycleTabIds,
   modulo,
@@ -578,6 +578,7 @@ export function useQueryTabs(
         connection,
         query,
         settings.queryRowLimit,
+        activeTab.id,
       );
 
       startTransition(() => {
@@ -601,6 +602,14 @@ export function useQueryTabs(
     }
   }
 
+  async function cancelQuery(tabId: string) {
+    try {
+      await invokeCancelQuery(tabId);
+    } catch {
+      // Best-effort: query may have already finished
+    }
+  }
+
   return {
     tabs,
     activeTab,
@@ -620,6 +629,7 @@ export function useQueryTabs(
     saveAllTabs,
     saveDirtyFileTabs,
     runQuery,
+    cancelQuery,
   };
 }
 

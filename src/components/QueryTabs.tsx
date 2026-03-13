@@ -24,6 +24,7 @@ interface QueryTabsProps {
   onSaveAs: () => Promise<boolean>;
   onSaveAll: () => Promise<number>;
   onRun: (query: string) => void;
+  onCancel: () => void;
   running: boolean;
   editorWordWrap: EditorWordWrapMode;
   shortcutsEnabled: boolean;
@@ -42,6 +43,7 @@ export function QueryTabs({
   onSaveAs,
   onSaveAll,
   onRun,
+  onCancel,
   running,
   editorWordWrap,
   shortcutsEnabled,
@@ -265,14 +267,24 @@ export function QueryTabs({
               placeholder="Tab title"
             />
           )}
-          <button
-            type="button"
-            className="db-button-primary"
-            disabled={!activeTab || running}
-            onClick={handleRun}
-          >
-            {running ? "Running…" : "Run query"}
-          </button>
+          {running ? (
+            <button
+              type="button"
+              className="db-button-danger"
+              onClick={onCancel}
+            >
+              Cancel
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="db-button-primary"
+              disabled={!activeTab}
+              onClick={handleRun}
+            >
+              Run query
+            </button>
+          )}
         </div>
         <div className="flex items-center justify-between border-t border-slate-900 px-4 py-2 text-xs uppercase tracking-[0.18em] text-slate-500">
           <span>{activeConnection ? databaseLabel(activeConnection.kind) : "Scratch tab"}</span>

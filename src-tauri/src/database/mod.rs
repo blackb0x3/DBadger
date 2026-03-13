@@ -121,6 +121,13 @@ impl CommandError {
             message: format!("{error:#}"),
         }
     }
+
+    pub fn cancelled() -> Self {
+        Self {
+            code: "cancelled".to_string(),
+            message: "Query cancelled.".to_string(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]

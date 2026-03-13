@@ -81,6 +81,7 @@ function App() {
     saveAllTabs,
     saveDirtyFileTabs,
     runQuery,
+    cancelQuery,
   } = useQueryTabs(
     connections,
     activeConnectionId,
@@ -312,6 +313,7 @@ function App() {
                         onSaveAs={saveActiveTabAs}
                         onSaveAll={saveAllTabs}
                         onRun={runQuery}
+                        onCancel={() => activeTab && void cancelQuery(activeTab.id)}
                         running={activeTab ? runningTabIds.has(activeTab.id) : false}
                         editorWordWrap={settings.editorWordWrap}
                         shortcutsEnabled={!isConnectionManagerOpen && !isSettingsOpen}
@@ -322,6 +324,7 @@ function App() {
                           error={activeTab ? errorsByTab[activeTab.id] : undefined}
                           running={activeTab ? runningTabIds.has(activeTab.id) : false}
                           showColumnTypes={settings.showColumnTypes}
+                          onCancel={activeTab ? () => void cancelQuery(activeTab.id) : undefined}
                         />
                       </ErrorBoundary>
                     </SplitPane>

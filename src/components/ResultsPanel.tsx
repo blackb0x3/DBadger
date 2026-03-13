@@ -23,9 +23,10 @@ interface ResultsPanelProps {
   error?: string;
   running: boolean;
   showColumnTypes: boolean;
+  onCancel?: () => void;
 }
 
-export function ResultsPanel({ result, error, running, showColumnTypes }: ResultsPanelProps) {
+export function ResultsPanel({ result, error, running, showColumnTypes, onCancel }: ResultsPanelProps) {
   const [activeViewId, setActiveViewId] = useState<string>();
 
   useEffect(() => {
@@ -40,9 +41,18 @@ export function ResultsPanel({ result, error, running, showColumnTypes }: Result
   if (running) {
     return (
       <section className="flex h-full items-center justify-center bg-[#09111a]">
-        <div className="space-y-2 text-center">
+        <div className="space-y-3 text-center">
           <div className="mx-auto h-10 w-10 animate-spin rounded-full border-2 border-amber-300/30 border-t-amber-300" />
           <p className="text-sm text-slate-400">Executing query…</p>
+          {onCancel ? (
+            <button
+              type="button"
+              className="rounded-full border border-slate-700 px-4 py-1.5 text-xs uppercase tracking-[0.14em] text-slate-300 transition hover:border-rose-500/50 hover:text-rose-200"
+              onClick={onCancel}
+            >
+              Cancel
+            </button>
+          ) : null}
         </div>
       </section>
     );

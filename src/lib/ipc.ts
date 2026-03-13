@@ -47,15 +47,21 @@ export async function invokeExecuteQuery(
   connection: ConnectionConfig,
   query: string,
   rowLimit?: number,
+  tabId?: string,
 ): Promise<QueryExecutionResult> {
   const result = await invoke<QueryExecutionResult>("execute_query", {
     connection,
     query,
     rowLimit,
+    tabId,
   });
   assertObject(result, "execute_query");
   if (!Array.isArray(result.resultSets) || typeof result.executionTimeMs !== "number") {
     throw new Error("IPC response for execute_query has unexpected shape.");
   }
   return result;
+}
+
+export async function invokeCancelQuery(tabId: string): Promise<void> {
+  await invoke("cancel_query", { tabId });
 }
