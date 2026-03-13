@@ -32,7 +32,6 @@ percent-encoding = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sqlx = { version = "0.8.6", features = ["runtime-tokio-rustls", "postgres", "sqlite", "json"] }
-sqlx-core = "0.8.6"
 tiberius = { version = "0.12.3", default-features = false, features = ["rustls", "tds73", "tokio"] }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread"] }
 tokio-util = { version = "0.7", features = ["compat"] }

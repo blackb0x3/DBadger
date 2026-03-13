@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { loadConnections, saveConnections } from "../lib/connections";
+import { invokeFetchSchema, invokeTestConnection } from "../lib/ipc";
 import { upsertConnection } from "../lib/tabs";
 import type { AppToast, ConnectionConfig, ConnectionTestResult, SchemaNode } from "../types";
 
@@ -33,6 +34,7 @@ export function useConnections(_pushToast: (toast: Omit<AppToast, "id">) => void
   async function handleSaveConnection(connection: ConnectionConfig) {
     const nextConnections = upsertConnection(connections, connection);
     await persistConnections(nextConnections);
+    void invoke("clear_connection_pool", { connectionId: connection.id });
     if (!activeConnectionId) {
       setActiveConnectionId(connection.id);
     }
@@ -41,17 +43,18 @@ export function useConnections(_pushToast: (toast: Omit<AppToast, "id">) => void
   async function handleDeleteConnection(connectionId: string) {
     const nextConnections = connections.filter((c) => c.id !== connectionId);
     await persistConnections(nextConnections);
+    void invoke("clear_connection_pool", { connectionId });
     if (activeConnectionId === connectionId) {
       setActiveConnectionId(nextConnections[0]?.id);
     }
   }
 
   async function handleTestConnection(connection: ConnectionConfig): Promise<ConnectionTestResult> {
-    return invoke<ConnectionTestResult>("test_connection", { connection });
+    return invokeTestConnection(connection);
   }
 
   async function handleLoadSchema(connection: ConnectionConfig, node?: SchemaNode): Promise<SchemaNode[]> {
-    return invoke<SchemaNode[]>("fetch_schema", { connection, node });
+    return invokeFetchSchema(connection, node);
   }
 
   return {

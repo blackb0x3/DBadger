@@ -26,6 +26,8 @@ type AzureSqlClient = TiberiusClient<Compat<TcpStream>>;
 const AZURE_SQL_SCOPE: &str = "https://database.windows.net/.default";
 
 pub(crate) struct AzureSqlAdapter {
+    #[allow(dead_code)]
+    pub(crate) id: String,
     pub(crate) server: String,
     pub(crate) port: u16,
     pub(crate) database: String,
@@ -143,7 +145,7 @@ impl DatabaseAdapter for AzureSqlAdapter {
         }
     }
 
-    async fn execute_query(&self, query: &str) -> Result<QueryExecutionResult> {
+    async fn execute_query(&self, query: &str, row_limit: Option<usize>) -> Result<QueryExecutionResult> {
         let started_at = Instant::now();
         let mut client = self.connect().await?;
         let statements = split_sql_statements(query);
@@ -160,6 +162,7 @@ impl DatabaseAdapter for AzureSqlAdapter {
                             statement,
                             statement_index + 1,
                             result_index,
+                            row_limit,
                         )
                         .await?;
                     result_sets.append(&mut statement_sets);
@@ -189,6 +192,7 @@ impl DatabaseAdapter for AzureSqlAdapter {
                             statement,
                             statement_index + 1,
                             result_index,
+                            row_limit,
                         )
                         .await?;
                     result_sets.append(&mut statement_sets);
@@ -451,7 +455,9 @@ async fn azure_query_result_sets(
     query: &str,
     statement_index: usize,
     result_index_start: usize,
+    row_limit: Option<usize>,
 ) -> Result<(Vec<QueryResultSet>, Vec<QueryLogEntry>, usize)> {
+    let limit = row_limit.unwrap_or(usize::MAX);
     let mut stream = client.query(query, &[]).await?;
     let mut result_sets = Vec::new();
     let mut logs = Vec::new();
@@ -495,8 +501,10 @@ async fn azure_query_result_sets(
                     current_columns = Some(azure_stream_columns(row.columns()));
                 }
 
-                if let Some(columns) = current_columns.as_ref() {
-                    current_rows.push(azure_row_to_json(&row, columns));
+                if current_rows.len() < limit {
+                    if let Some(columns) = current_columns.as_ref() {
+                        current_rows.push(azure_row_to_json(&row, columns));
+                    }
                 }
             }
         }

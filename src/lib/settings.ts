@@ -20,6 +20,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   tabSwitchingMode: "cycle",
   editorWordWrap: "off",
   showColumnTypes: true,
+  queryRowLimit: 1000,
   activeProjectRootPath: undefined,
 };
 
@@ -84,6 +85,7 @@ function normalizeAppSettings(
     tabSwitchingMode: normalizeTabSwitchingMode(settings?.tabSwitchingMode),
     editorWordWrap: normalizeEditorWordWrap(settings?.editorWordWrap),
     showColumnTypes: normalizeShowColumnTypes(settings?.showColumnTypes),
+    queryRowLimit: normalizeQueryRowLimit(settings?.queryRowLimit),
     activeProjectRootPath: normalizeProjectRootPath(settings?.activeProjectRootPath),
   };
 }
@@ -102,6 +104,13 @@ function normalizeEditorWordWrap(
 
 function normalizeShowColumnTypes(value: unknown): boolean {
   return typeof value === "boolean" ? value : DEFAULT_APP_SETTINGS.showColumnTypes;
+}
+
+function normalizeQueryRowLimit(value: unknown): number {
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+    return Math.round(value);
+  }
+  return DEFAULT_APP_SETTINGS.queryRowLimit;
 }
 
 function normalizeProjectRootPath(

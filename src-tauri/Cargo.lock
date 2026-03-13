@@ -939,7 +939,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
- "sqlx-core",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

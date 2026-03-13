@@ -1,4 +1,4 @@
-use std::time::Instant;
+use std::{collections::HashMap, sync::Mutex, time::Instant};
 
 use anyhow::{anyhow, Context, Result};
 use async_trait::async_trait;
@@ -10,12 +10,16 @@ use mongodb::{
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
+static MONGO_CLIENT_CACHE: std::sync::LazyLock<Mutex<HashMap<String, MongoClient>>> =
+    std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
+
 use super::{
     schema_node, single_execution_result, DatabaseAdapter, QueryExecutionResult,
     QueryResultSetData, ResultSummary, SchemaNode,
 };
 
 pub(crate) struct MongoAdapter {
+    pub(crate) id: String,
     pub(crate) connection_string: String,
     pub(crate) default_database: Option<String>,
 }
@@ -79,7 +83,7 @@ impl DatabaseAdapter for MongoAdapter {
         }
     }
 
-    async fn execute_query(&self, query: &str) -> Result<QueryExecutionResult> {
+    async fn execute_query(&self, query: &str, row_limit: Option<usize>) -> Result<QueryExecutionResult> {
         let started_at = Instant::now();
         let client = self.client().await?;
         let command: MongoCommand =
@@ -100,9 +104,15 @@ impl DatabaseAdapter for MongoAdapter {
                 let collection = database.collection::<Document>(&collection_name);
                 let filter =
                     value_to_document(command.filter.unwrap_or_else(|| Value::Object(Map::new())))?;
+                let effective_limit = match (command.limit, row_limit) {
+                    (Some(cmd), Some(setting)) => cmd.min(setting as i64),
+                    (Some(cmd), None) => cmd,
+                    (None, Some(setting)) => setting as i64,
+                    (None, None) => 1000,
+                };
                 let cursor = collection
                     .find(filter)
-                    .limit(command.limit.unwrap_or(100))
+                    .limit(effective_limit)
                     .await?;
                 let documents = cursor
                     .try_collect::<Vec<Document>>()
@@ -277,6 +287,103 @@ impl DatabaseAdapter for MongoAdapter {
                     started_at,
                 ))
             }
+            "findone" => {
+                let collection_name = command
+                    .collection
+                    .context("MongoDB `findOne` requires a `collection` field.")?;
+                let collection = database.collection::<Document>(&collection_name);
+                let filter =
+                    value_to_document(command.filter.unwrap_or_else(|| Value::Object(Map::new())))?;
+                let result = collection.find_one(filter).await?;
+                match result {
+                    Some(doc) => Ok(single_execution_result(
+                        QueryResultSetData::Documents {
+                            documents: vec![document_to_json(doc)?],
+                            row_count: 1,
+                            summary: Some(ResultSummary {
+                                rows: Some(1),
+                                details: Some(Value::String(collection_name)),
+                            }),
+                        },
+                        started_at,
+                    )),
+                    None => Ok(single_execution_result(
+                        QueryResultSetData::Message {
+                            message: "No matching document found.".to_string(),
+                            summary: Some(ResultSummary {
+                                rows: Some(0),
+                                details: Some(Value::String(collection_name)),
+                            }),
+                        },
+                        started_at,
+                    )),
+                }
+            }
+            "deleteone" => {
+                let collection_name = command
+                    .collection
+                    .context("MongoDB `deleteOne` requires a `collection` field.")?;
+                let collection = database.collection::<Document>(&collection_name);
+                let filter =
+                    value_to_document(command.filter.unwrap_or_else(|| Value::Object(Map::new())))?;
+                let result = collection.delete_one(filter).await?;
+                Ok(single_execution_result(
+                    QueryResultSetData::Message {
+                        message: format!(
+                            "{} document deleted.",
+                            result.deleted_count
+                        ),
+                        summary: Some(ResultSummary {
+                            rows: Some(result.deleted_count as usize),
+                            details: Some(serde_json::to_value(result)?),
+                        }),
+                    },
+                    started_at,
+                ))
+            }
+            "updatemany" => {
+                let collection_name = command
+                    .collection
+                    .context("MongoDB `updateMany` requires a `collection` field.")?;
+                let collection = database.collection::<Document>(&collection_name);
+                let filter =
+                    value_to_document(command.filter.unwrap_or_else(|| Value::Object(Map::new())))?;
+                let update =
+                    value_to_document(command.update.context("Missing `update` payload.")?)?;
+                let result = collection.update_many(filter, update).await?;
+                Ok(single_execution_result(
+                    QueryResultSetData::Message {
+                        message: format!(
+                            "{} document(s) updated.",
+                            result.modified_count
+                        ),
+                        summary: Some(ResultSummary {
+                            rows: Some(result.modified_count as usize),
+                            details: Some(serde_json::to_value(result)?),
+                        }),
+                    },
+                    started_at,
+                ))
+            }
+            "countdocuments" => {
+                let collection_name = command
+                    .collection
+                    .context("MongoDB `countDocuments` requires a `collection` field.")?;
+                let collection = database.collection::<Document>(&collection_name);
+                let filter =
+                    value_to_document(command.filter.unwrap_or_else(|| Value::Object(Map::new())))?;
+                let count = collection.count_documents(filter).await?;
+                Ok(single_execution_result(
+                    QueryResultSetData::Message {
+                        message: format!("{count} document(s) matched."),
+                        summary: Some(ResultSummary {
+                            rows: Some(count as usize),
+                            details: Some(Value::String(collection_name)),
+                        }),
+                    },
+                    started_at,
+                ))
+            }
             other => Err(anyhow!("Unsupported MongoDB operation `{other}`.")),
         }
     }
@@ -284,10 +391,24 @@ impl DatabaseAdapter for MongoAdapter {
 
 impl MongoAdapter {
     async fn client(&self) -> Result<MongoClient> {
-        MongoClient::with_uri_str(&self.connection_string)
+        if let Some(client) = MONGO_CLIENT_CACHE.lock().unwrap().get(&self.id).cloned() {
+            return Ok(client);
+        }
+
+        let client = MongoClient::with_uri_str(&self.connection_string)
             .await
-            .context("Failed to connect to MongoDB.")
+            .context("Failed to connect to MongoDB.")?;
+
+        MONGO_CLIENT_CACHE
+            .lock()
+            .unwrap()
+            .insert(self.id.clone(), client.clone());
+        Ok(client)
     }
+}
+
+pub(crate) fn invalidate_mongo_pool(connection_id: &str) {
+    MONGO_CLIENT_CACHE.lock().unwrap().remove(connection_id);
 }
 
 fn value_to_document(value: Value) -> Result<Document> {

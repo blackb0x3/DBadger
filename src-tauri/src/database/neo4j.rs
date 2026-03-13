@@ -1,9 +1,12 @@
-use std::time::Instant;
+use std::{collections::HashMap, sync::Mutex, time::Instant};
 
 use anyhow::{Context, Result};
 use async_trait::async_trait;
 use neo4rs::{query as neo_query, ConfigBuilder, Graph};
 use serde_json::{Map, Value};
+
+static NEO4J_GRAPH_CACHE: std::sync::LazyLock<Mutex<HashMap<String, Graph>>> =
+    std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 
 use super::{
     schema_node, single_execution_result, DatabaseAdapter, QueryExecutionResult,
@@ -11,6 +14,7 @@ use super::{
 };
 
 pub(crate) struct Neo4jAdapter {
+    pub(crate) id: String,
     pub(crate) uri: String,
     pub(crate) username: String,
     pub(crate) password: String,
@@ -62,9 +66,10 @@ impl DatabaseAdapter for Neo4jAdapter {
         Ok(nodes)
     }
 
-    async fn execute_query(&self, query: &str) -> Result<QueryExecutionResult> {
+    async fn execute_query(&self, query: &str, row_limit: Option<usize>) -> Result<QueryExecutionResult> {
         let started_at = Instant::now();
         let graph = self.graph()?;
+        let limit = row_limit.unwrap_or(usize::MAX);
         let normalized = query.trim().to_ascii_lowercase();
         let should_stream_rows = normalized.contains(" return ")
             || normalized.starts_with("return")
@@ -78,6 +83,9 @@ impl DatabaseAdapter for Neo4jAdapter {
             let mut documents = Vec::new();
 
             while let Some(row) = stream.next().await? {
+                if documents.len() >= limit {
+                    break;
+                }
                 documents.push(row.to::<Value>().unwrap_or_else(|_| neo_row_to_json(&row)));
             }
             let row_count = documents.len();
@@ -108,6 +116,10 @@ impl DatabaseAdapter for Neo4jAdapter {
 
 impl Neo4jAdapter {
     fn graph(&self) -> Result<Graph> {
+        if let Some(graph) = NEO4J_GRAPH_CACHE.lock().unwrap().get(&self.id).cloned() {
+            return Ok(graph);
+        }
+
         let mut builder = ConfigBuilder::default()
             .uri(&self.uri)
             .user(&self.username)
@@ -116,8 +128,17 @@ impl Neo4jAdapter {
             builder = builder.db(database_name.as_str());
         }
 
-        Graph::connect(builder.build()?).context("Failed to connect to Neo4j.")
+        let graph = Graph::connect(builder.build()?).context("Failed to connect to Neo4j.")?;
+        NEO4J_GRAPH_CACHE
+            .lock()
+            .unwrap()
+            .insert(self.id.clone(), graph.clone());
+        Ok(graph)
     }
+}
+
+pub(crate) fn invalidate_neo4j_pool(connection_id: &str) {
+    NEO4J_GRAPH_CACHE.lock().unwrap().remove(connection_id);
 }
 
 fn neo_row_to_json(row: &neo4rs::Row) -> Value {

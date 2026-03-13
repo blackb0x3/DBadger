@@ -100,6 +100,7 @@ export interface AppSettings {
   tabSwitchingMode: TabSwitchingMode;
   editorWordWrap: EditorWordWrapMode;
   showColumnTypes: boolean;
+  queryRowLimit: number;
   activeProjectRootPath?: string;
 }
 
@@ -231,4 +232,25 @@ export interface QueryExecutionResult {
   resultSets: QueryResultSet[];
   logs: QueryLogEntry[];
   executionTimeMs: number;
+}
+
+export interface CommandError {
+  code: string;
+  message: string;
+}
+
+/** Extract a human-readable message from a Tauri invoke error. */
+export function extractErrorMessage(error: unknown): string {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "message" in error &&
+    typeof (error as CommandError).message === "string"
+  ) {
+    return (error as CommandError).message;
+  }
+  if (error instanceof Error) {
+    return error.message;
+  }
+  return String(error);
 }

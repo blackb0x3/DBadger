@@ -1,4 +1,3 @@
-import { invoke } from "@tauri-apps/api/core";
 import { join } from "@tauri-apps/api/path";
 import { message } from "@tauri-apps/plugin-dialog";
 import {
@@ -19,18 +18,20 @@ import {
   readQueryFile,
   writeQueryFile,
 } from "../lib/projectFiles";
+import { invokeExecuteQuery } from "../lib/ipc";
 import {
   getLastViewedCycleTabIds,
   modulo,
   recordTabVisit,
   resolveNextTabId,
 } from "../lib/tabs";
-import type {
-  AppSettings,
-  AppToast,
-  ConnectionConfig,
-  QueryExecutionResult,
-  QueryTab,
+import {
+  extractErrorMessage,
+  type AppSettings,
+  type AppToast,
+  type ConnectionConfig,
+  type QueryExecutionResult,
+  type QueryTab,
 } from "../types";
 
 interface TabSwitchSession {
@@ -353,7 +354,7 @@ export function useQueryTabs(
       pushToast({
         tone: "error",
         title: "Could not open file",
-        message: error instanceof Error ? error.message : String(error),
+        message: extractErrorMessage(error),
       });
     }
   }
@@ -371,7 +372,7 @@ export function useQueryTabs(
       pushToast({
         tone: "error",
         title: "Could not open file",
-        message: error instanceof Error ? error.message : String(error),
+        message: extractErrorMessage(error),
       });
     }
   }
@@ -491,7 +492,7 @@ export function useQueryTabs(
       pushToast({
         tone: "error",
         title: "Could not save file",
-        message: error instanceof Error ? error.message : String(error),
+        message: extractErrorMessage(error),
       });
       return false;
     }
@@ -534,7 +535,7 @@ export function useQueryTabs(
       pushToast({
         tone: "error",
         title: "Could not save file",
-        message: error instanceof Error ? error.message : String(error),
+        message: extractErrorMessage(error),
       });
       return false;
     }
@@ -573,10 +574,11 @@ export function useQueryTabs(
     }));
 
     try {
-      const result = await invoke<QueryExecutionResult>("execute_query", {
+      const result = await invokeExecuteQuery(
         connection,
         query,
-      });
+        settings.queryRowLimit,
+      );
 
       startTransition(() => {
         setResultsByTab((current) => ({
@@ -588,7 +590,7 @@ export function useQueryTabs(
       setErrorsByTab((current) => ({
         ...current,
         [activeTab.id]:
-          error instanceof Error ? error.message : String(error),
+          extractErrorMessage(error),
       }));
     } finally {
       setRunningTabIds((current) => {

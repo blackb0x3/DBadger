@@ -1,4 +1,4 @@
-use std::{path::Path, time::Instant};
+use std::{collections::HashMap, path::Path, sync::Mutex, time::Instant};
 
 use anyhow::{Context, Result};
 use async_trait::async_trait;
@@ -8,7 +8,9 @@ use sqlx::{
     any::AnyPoolOptions,
     AnyPool, Column, Executor, Row, TypeInfo,
 };
-use sqlx_core::any::AnyValueKind;
+
+static SQL_POOL_CACHE: std::sync::LazyLock<Mutex<HashMap<String, AnyPool>>> =
+    std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 
 use super::{
     build_columns, bundle_execution_result, init_sql_drivers, query_log_entry,
@@ -36,8 +38,7 @@ pub(crate) enum SqlConnectionData {
 }
 
 pub(crate) struct SqlAdapter {
-    #[allow(dead_code)]
-    pub(crate) name: String,
+    pub(crate) id: String,
     pub(crate) data: SqlConnectionData,
     pub(crate) dialect: SqlDialect,
 }
@@ -57,7 +58,7 @@ impl DatabaseAdapter for SqlAdapter {
         }
     }
 
-    async fn execute_query(&self, query: &str) -> Result<QueryExecutionResult> {
+    async fn execute_query(&self, query: &str, row_limit: Option<usize>) -> Result<QueryExecutionResult> {
         let started_at = Instant::now();
         let pool = self.connect_sql(None).await?;
         let mut conn = pool.acquire().await?;
@@ -65,6 +66,7 @@ impl DatabaseAdapter for SqlAdapter {
         let mut result_sets = Vec::new();
         let mut logs = Vec::new();
         let mut result_index = 0usize;
+        let limit = row_limit.unwrap_or(usize::MAX);
 
         for (statement_index, statement) in statements.iter().enumerate() {
             let describe = (&mut *conn).describe(statement).await?;
@@ -73,8 +75,10 @@ impl DatabaseAdapter for SqlAdapter {
             if !columns.is_empty() {
                 let rows: Vec<sqlx::any::AnyRow> =
                     sqlx::query(statement).fetch_all(&mut *conn).await?;
+                let total_rows = rows.len();
                 let payload = rows
                     .iter()
+                    .take(limit)
                     .map(|row| any_row_to_json(row, &columns))
                     .collect::<Vec<_>>();
                 let row_count = payload.len();
@@ -86,6 +90,8 @@ impl DatabaseAdapter for SqlAdapter {
                     payload,
                     if row_count == 0 {
                         Some("Query returned 0 rows.".to_string())
+                    } else if total_rows > row_count {
+                        Some(format!("Showing {} of {} rows (row limit applied).", row_count, total_rows))
                     } else {
                         None
                     },
@@ -94,9 +100,10 @@ impl DatabaseAdapter for SqlAdapter {
                     format!("log-statement-{}", statement_index + 1),
                     "info",
                     format!(
-                        "Statement {} returned {} rows",
+                        "Statement {} returned {} rows{}",
                         statement_index + 1,
-                        row_count
+                        total_rows,
+                        if total_rows > row_count { format!(" (truncated to {})", row_count) } else { String::new() }
                     ),
                     Some(statement.to_string()),
                     Some(statement_index + 1),
@@ -133,6 +140,15 @@ impl SqlAdapter {
     async fn connect_sql(&self, database_override: Option<&str>) -> Result<AnyPool> {
         init_sql_drivers();
 
+        let cache_key = match database_override {
+            Some(db) => format!("{}:{}", self.id, db),
+            None => self.id.clone(),
+        };
+
+        if let Some(pool) = SQL_POOL_CACHE.lock().unwrap().get(&cache_key).cloned() {
+            return Ok(pool);
+        }
+
         let url = match &self.data {
             SqlConnectionData::PostgreSql {
                 host,
@@ -153,13 +169,16 @@ impl SqlAdapter {
             SqlConnectionData::Sqlite { file_path } => sqlite_url(file_path),
         };
 
-        AnyPoolOptions::new()
+        let pool = AnyPoolOptions::new()
             .max_connections(5)
             .connect(&url)
             .await
             .with_context(|| {
                 format!("Failed to connect to {}", self.label())
-            })
+            })?;
+
+        SQL_POOL_CACHE.lock().unwrap().insert(cache_key, pool.clone());
+        Ok(pool)
     }
 
     async fn fetch_postgres_schema(&self, node: Option<SchemaNode>) -> Result<Vec<SchemaNode>> {
@@ -349,18 +368,7 @@ fn any_row_to_json(row: &sqlx::any::AnyRow, columns: &[SqlResultColumn]) -> Map<
     let mut map = Map::new();
 
     for (index, column) in row.columns().iter().enumerate() {
-        let value = match &row.values[index].kind {
-            AnyValueKind::Null(_) => Value::Null,
-            AnyValueKind::Bool(value) => Value::Bool(*value),
-            AnyValueKind::SmallInt(value) => Value::from(*value),
-            AnyValueKind::Integer(value) => Value::from(*value),
-            AnyValueKind::BigInt(value) => Value::from(*value),
-            AnyValueKind::Real(value) => Value::from(*value as f64),
-            AnyValueKind::Double(value) => Value::from(*value),
-            AnyValueKind::Text(value) => Value::String(value.to_string()),
-            AnyValueKind::Blob(value) => Value::String(format!("binary({} bytes)", value.len())),
-            _ => Value::Null,
-        };
+        let value = decode_any_value(row, index);
         let key = columns
             .get(index)
             .map(|entry| entry.key.clone())
@@ -369,6 +377,50 @@ fn any_row_to_json(row: &sqlx::any::AnyRow, columns: &[SqlResultColumn]) -> Map<
     }
 
     map
+}
+
+/// Decode a single column value from an `AnyRow` using only the public sqlx API.
+///
+/// Attempts each supported type in order. For NULL values the first attempt
+/// returns `Ok(None)` and we map that to `Value::Null`. For non-NULL values
+/// only the matching type succeeds (`Ok(Some(v))`); mismatches return `Err`
+/// and we fall through to the next candidate.
+fn decode_any_value(row: &sqlx::any::AnyRow, index: usize) -> Value {
+    if let Ok(v) = row.try_get::<Option<bool>, _>(index) {
+        return v.map(Value::Bool).unwrap_or(Value::Null);
+    }
+    if let Ok(v) = row.try_get::<Option<i16>, _>(index) {
+        return v.map(|n| Value::from(n)).unwrap_or(Value::Null);
+    }
+    if let Ok(v) = row.try_get::<Option<i32>, _>(index) {
+        return v.map(|n| Value::from(n)).unwrap_or(Value::Null);
+    }
+    if let Ok(v) = row.try_get::<Option<i64>, _>(index) {
+        return v.map(|n| Value::from(n)).unwrap_or(Value::Null);
+    }
+    if let Ok(v) = row.try_get::<Option<f32>, _>(index) {
+        return v.map(|n| Value::from(n as f64)).unwrap_or(Value::Null);
+    }
+    if let Ok(v) = row.try_get::<Option<f64>, _>(index) {
+        return v.map(Value::from).unwrap_or(Value::Null);
+    }
+    if let Ok(v) = row.try_get::<Option<Vec<u8>>, _>(index) {
+        return v
+            .map(|b| Value::String(format!("binary({} bytes)", b.len())))
+            .unwrap_or(Value::Null);
+    }
+    row.try_get::<Option<String>, _>(index)
+        .ok()
+        .flatten()
+        .map(Value::String)
+        .unwrap_or(Value::Null)
+}
+
+pub(crate) fn invalidate_sql_pool(connection_id: &str) {
+    SQL_POOL_CACHE
+        .lock()
+        .unwrap()
+        .retain(|key, _| !key.starts_with(connection_id));
 }
 
 fn sqlite_url(file_path: &str) -> String {

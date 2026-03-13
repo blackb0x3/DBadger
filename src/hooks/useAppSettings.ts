@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { DEFAULT_APP_SETTINGS, loadAppSettings, saveAppSettings } from "../lib/settings";
-import type { AppSettings, AppToast } from "../types";
+import { extractErrorMessage, type AppSettings, type AppToast } from "../types";
 
 export function useAppSettings(pushToast: (toast: Omit<AppToast, "id">) => void) {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
@@ -24,8 +24,7 @@ export function useAppSettings(pushToast: (toast: Omit<AppToast, "id">) => void)
       pushToast({
         tone: "error",
         title: "Could not save settings",
-        message:
-          error instanceof Error ? error.message : "Unable to save settings.",
+        message: extractErrorMessage(error),
       });
       throw error;
     } finally {

@@ -13,10 +13,10 @@ use serde_json::{Map, Value};
 use sqlx::any::install_default_drivers;
 
 use self::azure_sql::AzureSqlAdapter;
-use self::mongo::MongoAdapter;
-use self::neo4j::Neo4jAdapter;
+use self::mongo::{invalidate_mongo_pool, MongoAdapter};
+use self::neo4j::{invalidate_neo4j_pool, Neo4jAdapter};
 pub(crate) use self::parsing::split_sql_statements;
-use self::sql::{SqlAdapter, SqlDialect};
+use self::sql::{invalidate_sql_pool, SqlAdapter, SqlDialect};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind")]
@@ -109,6 +109,22 @@ pub struct SchemaNode {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct CommandError {
+    pub code: String,
+    pub message: String,
+}
+
+impl CommandError {
+    pub fn new(code: &str, error: anyhow::Error) -> Self {
+        Self {
+            code: code.to_string(),
+            message: format!("{error:#}"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ConnectionTestResult {
     pub success: bool,
     pub message: String,
@@ -180,38 +196,45 @@ pub enum QueryResultSetData {
 pub trait DatabaseAdapter: Send + Sync {
     async fn test_connection(&self) -> Result<String>;
     async fn fetch_schema(&self, node: Option<SchemaNode>) -> Result<Vec<SchemaNode>>;
-    async fn execute_query(&self, query: &str) -> Result<QueryExecutionResult>;
+    async fn execute_query(&self, query: &str, row_limit: Option<usize>) -> Result<QueryExecutionResult>;
 }
 
 pub fn adapter_for(connection: ConnectionConfig) -> Box<dyn DatabaseAdapter> {
     match connection {
-        ConnectionConfig::PostgreSql { name, host, port, database, username, password, ssl, .. } => {
+        ConnectionConfig::PostgreSql { id, host, port, database, username, password, ssl, .. } => {
             Box::new(SqlAdapter {
-                name,
+                id,
                 data: sql::SqlConnectionData::PostgreSql { host, port, database, username, password, ssl },
                 dialect: SqlDialect::PostgreSql,
             })
         }
-        ConnectionConfig::Sqlite { name, file_path, .. } => {
+        ConnectionConfig::Sqlite { id, file_path, .. } => {
             Box::new(SqlAdapter {
-                name,
+                id,
                 data: sql::SqlConnectionData::Sqlite { file_path },
                 dialect: SqlDialect::Sqlite,
             })
         }
-        ConnectionConfig::MongoDb { connection_string, database, .. } => {
+        ConnectionConfig::MongoDb { id, connection_string, database, .. } => {
             Box::new(MongoAdapter {
+                id,
                 connection_string,
                 default_database: database,
             })
         }
-        ConnectionConfig::Neo4j { uri, username, password, database, .. } => {
-            Box::new(Neo4jAdapter { uri, username, password, database })
+        ConnectionConfig::Neo4j { id, uri, username, password, database, .. } => {
+            Box::new(Neo4jAdapter { id, uri, username, password, database })
         }
-        ConnectionConfig::AzureSql { server, port, database, encrypt, trust_server_certificate, schema_visibility, auth, .. } => {
-            Box::new(AzureSqlAdapter { server, port, database, encrypt, trust_server_certificate, schema_visibility, auth })
+        ConnectionConfig::AzureSql { id, server, port, database, encrypt, trust_server_certificate, schema_visibility, auth, .. } => {
+            Box::new(AzureSqlAdapter { id, server, port, database, encrypt, trust_server_certificate, schema_visibility, auth })
         }
     }
+}
+
+pub fn invalidate_connection_pool(connection_id: &str) {
+    invalidate_sql_pool(connection_id);
+    invalidate_mongo_pool(connection_id);
+    invalidate_neo4j_pool(connection_id);
 }
 
 pub fn init_sql_drivers() {

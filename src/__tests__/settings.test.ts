@@ -107,4 +107,40 @@ describe("loadAppSettings", () => {
     expect(result.showColumnTypes).toBe(true);
     expect(result.activeProjectRootPath).toBeUndefined();
   });
+
+  it("defaults queryRowLimit to 1000 when missing", async () => {
+    mockExists.mockResolvedValue(true);
+    mockReadTextFile.mockResolvedValue(
+      JSON.stringify({
+        version: 1,
+        settings: { tabSwitchingMode: "cycle" },
+      }),
+    );
+    const result = await loadAppSettings();
+    expect(result.queryRowLimit).toBe(1000);
+  });
+
+  it("preserves a valid queryRowLimit", async () => {
+    mockExists.mockResolvedValue(true);
+    mockReadTextFile.mockResolvedValue(
+      JSON.stringify({
+        version: 1,
+        settings: { queryRowLimit: 5000 },
+      }),
+    );
+    const result = await loadAppSettings();
+    expect(result.queryRowLimit).toBe(5000);
+  });
+
+  it("defaults queryRowLimit when stored value is invalid", async () => {
+    mockExists.mockResolvedValue(true);
+    mockReadTextFile.mockResolvedValue(
+      JSON.stringify({
+        version: 1,
+        settings: { queryRowLimit: -1 },
+      }),
+    );
+    const result = await loadAppSettings();
+    expect(result.queryRowLimit).toBe(1000);
+  });
 });

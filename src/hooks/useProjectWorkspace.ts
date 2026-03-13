@@ -2,7 +2,7 @@ import { basename } from "@tauri-apps/api/path";
 import { useEffect, useEffectEvent, useState } from "react";
 
 import { pickProjectDirectory, readProjectEntries } from "../lib/projectFiles";
-import type { AppToast, ProjectEntry, WorkspaceProject } from "../types";
+import { extractErrorMessage, type AppToast, type ProjectEntry, type WorkspaceProject } from "../types";
 
 export interface ProjectTreeNodeState {
   expanded: boolean;
@@ -68,7 +68,7 @@ export function useProjectWorkspace(
           loaded: false,
           loading: false,
           children: [],
-          error: error instanceof Error ? error.message : String(error),
+          error: extractErrorMessage(error),
         },
       }));
     }
@@ -96,7 +96,7 @@ export function useProjectWorkspace(
       pushToast({
         tone: "error",
         title: "Could not open project",
-        message: error instanceof Error ? error.message : String(error),
+        message: extractErrorMessage(error),
       });
     }
   }
@@ -167,7 +167,7 @@ export function useProjectWorkspace(
       pushToast({
         tone: "error",
         title: "Could not restore project",
-        message: error instanceof Error ? error.message : String(error),
+        message: extractErrorMessage(error),
       });
       onProjectPathChange(undefined);
     }

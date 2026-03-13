@@ -10,11 +10,12 @@ import {
   type SchemaTreeState,
 } from "../lib/schemaTree";
 import { databaseLabel } from "../lib/query";
-import type {
-  ConnectionConfig,
-  ProjectEntry,
-  SchemaNode,
-  WorkspaceProject,
+import {
+  extractErrorMessage,
+  type ConnectionConfig,
+  type ProjectEntry,
+  type SchemaNode,
+  type WorkspaceProject,
 } from "../types";
 
 interface SchemaBrowserProps {
@@ -108,7 +109,7 @@ export function SchemaBrowser({
           loaded: false,
           loading: false,
           children: [],
-          error: error instanceof Error ? error.message : String(error),
+          error: extractErrorMessage(error),
         },
       }));
     }

@@ -131,6 +131,40 @@ export function SettingsPanel({
                 onChange={(v) => onUpdate({ showColumnTypes: v === "show" })}
               />
             </SettingsSection>
+
+            <SettingsSection
+              eyebrow="Results"
+              title="Row limit"
+              description="Cap the number of rows returned from each query to keep the UI responsive."
+            >
+              <OptionGrid<string>
+                value={String(settings.queryRowLimit)}
+                disabled={saving}
+                options={[
+                  {
+                    value: "500",
+                    title: "500 rows",
+                    description: "Lightweight preview for large tables.",
+                  },
+                  {
+                    value: "1000",
+                    title: "1,000 rows",
+                    description: "Default balance of data and performance.",
+                  },
+                  {
+                    value: "5000",
+                    title: "5,000 rows",
+                    description: "Larger result sets for analysis queries.",
+                  },
+                  {
+                    value: "10000",
+                    title: "10,000 rows",
+                    description: "Maximum row count before virtualisation.",
+                  },
+                ]}
+                onChange={(v) => onUpdate({ queryRowLimit: Number(v) })}
+              />
+            </SettingsSection>
           </div>
 
           <aside className="space-y-4 rounded-[24px] border border-slate-800 bg-slate-950/70 p-5">
