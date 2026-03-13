@@ -52,6 +52,31 @@ export function QueryTabs({
   );
   const activeTabIsFile = activeTab ? isFileQueryTab(activeTab) : false;
   const editorInstanceRef = useRef<editor.IStandaloneCodeEditor | null>(null);
+  const viewStateCache = useRef<Map<string, editor.ICodeEditorViewState>>(new Map());
+  const previousTabIdRef = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    const editorInstance = editorInstanceRef.current;
+    const prevId = previousTabIdRef.current;
+    const nextId = activeTab?.id;
+
+    if (editorInstance && prevId && prevId !== nextId) {
+      const viewState = editorInstance.saveViewState();
+      if (viewState) {
+        viewStateCache.current.set(prevId, viewState);
+      }
+    }
+
+    if (editorInstance && nextId) {
+      const savedState = viewStateCache.current.get(nextId);
+      if (savedState) {
+        editorInstance.restoreViewState(savedState);
+      }
+      editorInstance.focus();
+    }
+
+    previousTabIdRef.current = nextId;
+  }, [activeTab?.id]);
 
   const runActiveQuery = useEffectEvent(() => {
     if (!activeTab) {
@@ -168,7 +193,9 @@ export function QueryTabs({
                       className="text-slate-500 transition group-hover:text-slate-300"
                       onClick={(event) => {
                         event.stopPropagation();
-                        void onCloseTab(tab.id);
+                        void onCloseTab(tab.id).then((closed) => {
+                          if (closed) viewStateCache.current.delete(tab.id);
+                        });
                       }}
                     >
                       ×
