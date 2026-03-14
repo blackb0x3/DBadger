@@ -19,15 +19,10 @@ interface QueryTabsProps {
   onAddTab: () => void;
   onCloseTab: (tabId: string) => Promise<boolean>;
   onUpdateTab: (tabId: string, patch: Partial<QueryTab>) => void;
-  onOpenFile: () => void;
-  onSave: () => Promise<boolean>;
-  onSaveAs: () => Promise<boolean>;
-  onSaveAll: () => Promise<number>;
   onRun: (query: string) => void;
   onCancel: () => void;
   running: boolean;
   editorWordWrap: EditorWordWrapMode;
-  shortcutsEnabled: boolean;
 }
 
 export function QueryTabs({
@@ -38,15 +33,10 @@ export function QueryTabs({
   onAddTab,
   onCloseTab,
   onUpdateTab,
-  onOpenFile,
-  onSave,
-  onSaveAs,
-  onSaveAll,
   onRun,
   onCancel,
   running,
   editorWordWrap,
-  shortcutsEnabled,
 }: QueryTabsProps) {
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
   const activeConnection = connections.find(
@@ -101,55 +91,6 @@ export function QueryTabs({
     runActiveQuery(); // eslint-disable-line react-hooks/rules-of-hooks -- useEffectEvent is stable
   }
 
-  const handleSaveShortcut = useEffectEvent((mode: "save" | "saveAs" | "saveAll") => {
-    if (!activeTab) {
-      return;
-    }
-
-    if (mode === "saveAll") {
-      void onSaveAll();
-      return;
-    }
-
-    if (mode === "saveAs") {
-      void onSaveAs();
-      return;
-    }
-
-    void onSave();
-  });
-
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (!shortcutsEnabled) {
-        return;
-      }
-
-      if (event.key.toLowerCase() !== "s" || !(event.ctrlKey || event.metaKey)) {
-        return;
-      }
-
-      event.preventDefault();
-
-      if (event.altKey) {
-        handleSaveShortcut("saveAll");
-        return;
-      }
-
-      if (event.shiftKey) {
-        handleSaveShortcut("saveAs");
-        return;
-      }
-
-      handleSaveShortcut("save");
-    }
-
-    window.addEventListener("keydown", handleKeyDown, true);
-
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown, true);
-    };
-  }, [shortcutsEnabled]);
 
   return (
     <section className="flex h-full flex-col bg-[#101726]">
@@ -207,31 +148,18 @@ export function QueryTabs({
               );
             })}
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              className="db-button-secondary"
-              onClick={onOpenFile}
-            >
-              Open file
-            </button>
-            <button type="button" className="db-button-secondary" onClick={onSave}>
-              Save
-            </button>
-            <button type="button" className="db-button-secondary" onClick={onSaveAs}>
-              Save As
-            </button>
-            <button type="button" className="db-button-secondary" onClick={() => void onSaveAll()}>
-              Save All
-            </button>
-            <button type="button" className="db-button-secondary" onClick={onAddTab}>
-              New tab
-            </button>
-          </div>
+          <button
+            type="button"
+            className="shrink-0 rounded-full border border-slate-800 bg-slate-950/80 px-2.5 py-1.5 text-sm text-slate-400 transition hover:border-slate-700 hover:text-slate-200"
+            onClick={onAddTab}
+            title="New tab"
+          >
+            +
+          </button>
         </div>
-        <div className="grid gap-3 border-t border-slate-900 px-4 py-3 xl:grid-cols-[220px_1fr_auto]">
+        <div className="flex items-center gap-3 border-t border-slate-900 px-4 py-2">
           <select
-            className="db-input"
+            className="db-input w-[200px] shrink-0"
             value={activeTab?.connectionId ?? ""}
             onChange={(event) =>
               activeTab
@@ -250,14 +178,14 @@ export function QueryTabs({
           </select>
           {activeTab && isFileQueryTab(activeTab) ? (
             <div
-              className="db-input flex items-center text-sm text-slate-400"
+              className="db-input flex min-w-0 flex-1 items-center text-sm text-slate-400"
               title={activeTab.source.path}
             >
-              {activeTab.source.path}
+              <span className="truncate">{activeTab.source.path}</span>
             </div>
           ) : (
             <input
-              className="db-input"
+              className="db-input min-w-0 flex-1"
               value={activeTab?.title ?? ""}
               onChange={(event) =>
                 activeTab
@@ -267,10 +195,13 @@ export function QueryTabs({
               placeholder="Tab title"
             />
           )}
+          <span className="shrink-0 text-[10px] uppercase tracking-[0.16em] text-slate-500">
+            {getLanguageForConnection(activeConnection)} · {activeTabIsFile ? "File" : "Scratchpad"}
+          </span>
           {running ? (
             <button
               type="button"
-              className="db-button-danger"
+              className="db-button-danger shrink-0"
               onClick={onCancel}
             >
               Cancel
@@ -278,20 +209,13 @@ export function QueryTabs({
           ) : (
             <button
               type="button"
-              className="db-button-primary"
+              className="db-button-primary shrink-0"
               disabled={!activeTab || !activeTab.connectionId}
               onClick={handleRun}
             >
               Run query
             </button>
           )}
-        </div>
-        <div className="flex items-center justify-between border-t border-slate-900 px-4 py-2 text-xs uppercase tracking-[0.18em] text-slate-500">
-          <span>{activeConnection ? databaseLabel(activeConnection.kind) : "Scratch tab"}</span>
-          <span>
-            {activeTabIsFile ? "Project/File tab" : "Scratchpad"} •{" "}
-            {getLanguageForConnection(activeConnection)}
-          </span>
         </div>
       </div>
       <div className="min-h-0 flex-1">

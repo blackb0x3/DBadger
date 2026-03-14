@@ -1,6 +1,7 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useEffectEvent, useState } from "react";
 
+import { AppMenu } from "./components/AppMenu";
 import { ConnectionManager } from "./components/ConnectionManager";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { QueryTabs } from "./components/QueryTabs";
@@ -216,64 +217,86 @@ function App() {
     };
   }, []);
 
+  const handleSaveShortcut = useEffectEvent((mode: "save" | "saveAs" | "saveAll") => {
+    if (!activeTab) return;
+    if (mode === "saveAll") { void saveAllTabs(); return; }
+    if (mode === "saveAs") { void saveActiveTabAs(); return; }
+    void saveActiveTab();
+  });
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (isConnectionManagerOpen || isSettingsOpen) return;
+
+      if (event.key.toLowerCase() !== "s" || !(event.ctrlKey || event.metaKey)) return;
+
+      event.preventDefault();
+      if (event.altKey) { handleSaveShortcut("saveAll"); return; }
+      if (event.shiftKey) { handleSaveShortcut("saveAs"); return; }
+      handleSaveShortcut("save");
+    }
+
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
+  }, [isConnectionManagerOpen, isSettingsOpen]);
+
   return (
     <>
       <div className="relative h-full overflow-hidden bg-[radial-gradient(circle_at_top_left,rgba(242,179,111,0.09),transparent_22%),radial-gradient(circle_at_bottom_right,rgba(97,192,255,0.14),transparent_20%),#07101a]">
         <div className="flex h-full flex-col">
-          <header className="border-b border-slate-900/90 bg-[#08111c]/95 px-6 py-4 backdrop-blur-xl">
-            <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-              <div className="flex items-start gap-4">
-                <AppLogoMark />
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <p className="text-xs font-semibold uppercase tracking-[0.28em] text-amber-300/75">
-                      DBadger
-                    </p>
-                    <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-200">
-                      Local-only workspace
-                    </span>
-                  </div>
-                  <h1 className="mt-2 font-display text-3xl text-slate-50">
-                    Query workbench
-                  </h1>
-                  <p className="mt-2 max-w-2xl text-sm text-slate-400">
-                    Local-first SQL, graph, and document tooling with a lazy navigator,
-                    Monaco tabs, and Tauri-backed execution.
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-3 xl:justify-end">
-                <HeaderPill
-                  label="Connections"
-                  value={String(connections.length)}
-                  detail="Manage them from Navigator"
-                />
-                <HeaderPill
-                  label="Focus"
-                  value={activeConnection?.name || "Scratch tab"}
-                  detail={activeConnection ? databaseLabel(activeConnection.kind) : "No connection"}
-                />
-                <HeaderPill
-                  label="Unsaved files"
-                  value={String(dirtyFileTabs.length)}
-                  detail={dirtyFileTabs.length > 0 ? "Close prompts will protect them" : "All file tabs are saved"}
-                />
-                <button
-                  type="button"
-                  className="db-button-danger"
-                  onClick={handleControlledClose}
-                >
-                  Close DBadger
-                </button>
-                <button
-                  type="button"
-                  className="db-button-secondary"
-                  onClick={() => setIsSettingsOpen(true)}
-                >
-                  Settings
-                </button>
-              </div>
+          <header className="flex h-10 shrink-0 items-center gap-3 border-b border-slate-900/90 bg-[#08111c]/95 px-3 backdrop-blur-xl">
+            <AppMenu
+              onOpenFile={openFilePicker}
+              onSave={saveActiveTab}
+              onSaveAs={saveActiveTabAs}
+              onSaveAll={saveAllTabs}
+              onNewTab={addTab}
+              onSettings={() => setIsSettingsOpen(true)}
+              onClose={handleControlledClose}
+              onRunQuery={() => {
+                if (activeTab) {
+                  runQuery(activeTab.query);
+                }
+              }}
+              onCancelQuery={() => {
+                if (activeTab) {
+                  void cancelQuery(activeTab.id);
+                }
+              }}
+              running={activeTab ? runningTabIds.has(activeTab.id) : false}
+            />
+            <span className="text-xs font-semibold uppercase tracking-[0.28em] text-amber-300/75">
+              DBadger
+            </span>
+            <div className="flex min-w-0 flex-1 items-center justify-center gap-3">
+              {activeConnection && (
+                <span className="truncate text-xs text-slate-400">
+                  {activeConnection.name}
+                  <span className="ml-1.5 text-slate-600">
+                    {databaseLabel(activeConnection.kind)}
+                  </span>
+                </span>
+              )}
+              {dirtyFileTabs.length > 0 && (
+                <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+                  {dirtyFileTabs.length} unsaved
+                </span>
+              )}
             </div>
+            <button
+              type="button"
+              className="rounded-lg px-2 py-1 text-xs text-slate-400 transition hover:bg-slate-800 hover:text-slate-200"
+              onClick={() => setIsSettingsOpen(true)}
+            >
+              Settings
+            </button>
+            <button
+              type="button"
+              className="rounded-lg px-2 py-1 text-xs text-slate-400 transition hover:bg-slate-800 hover:text-red-300"
+              onClick={handleControlledClose}
+            >
+              Close
+            </button>
           </header>
 
           <div className="min-h-0 flex-1 p-4">
@@ -308,15 +331,10 @@ function App() {
                         onAddTab={addTab}
                         onCloseTab={closeTab}
                         onUpdateTab={updateTab}
-                        onOpenFile={openFilePicker}
-                        onSave={saveActiveTab}
-                        onSaveAs={saveActiveTabAs}
-                        onSaveAll={saveAllTabs}
                         onRun={runQuery}
                         onCancel={() => activeTab && void cancelQuery(activeTab.id)}
                         running={activeTab ? runningTabIds.has(activeTab.id) : false}
                         editorWordWrap={settings.editorWordWrap}
-                        shortcutsEnabled={!isConnectionManagerOpen && !isSettingsOpen}
                       />
                       <ErrorBoundary>
                         <ResultsPanel
@@ -363,41 +381,6 @@ function App() {
       />
       <ToastViewport toasts={toasts} onDismiss={dismissToast} />
     </>
-  );
-}
-
-function AppLogoMark() {
-  return (
-    <div className="relative mt-1 flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-amber-300/20 bg-[linear-gradient(145deg,rgba(242,179,111,0.2),rgba(94,184,255,0.12))] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(255,255,255,0.18),transparent_45%)]" />
-      <div className="absolute -right-3 -top-3 h-8 w-8 rounded-full bg-sky-300/20 blur-xl" />
-      <div className="absolute -bottom-4 -left-3 h-9 w-9 rounded-full bg-amber-300/25 blur-xl" />
-      <div className="relative flex items-end gap-1">
-        <span className="h-5 w-2 rounded-full bg-sky-200/80" />
-        <span className="h-8 w-2 rounded-full bg-amber-200/90" />
-        <span className="h-11 w-2 rounded-full bg-slate-50" />
-      </div>
-    </div>
-  );
-}
-
-function HeaderPill({
-  label,
-  value,
-  detail,
-}: {
-  label: string;
-  value: string;
-  detail: string;
-}) {
-  return (
-    <div className="min-w-[150px] rounded-2xl border border-slate-800 bg-slate-950/70 px-4 py-3">
-      <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500">
-        {label}
-      </div>
-      <div className="mt-1 truncate text-sm font-medium text-slate-100">{value}</div>
-      <div className="mt-1 truncate text-xs text-slate-400">{detail}</div>
-    </div>
   );
 }
 
