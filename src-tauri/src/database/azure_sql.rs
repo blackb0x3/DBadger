@@ -17,7 +17,7 @@ use tokio::net::TcpStream;
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
 
 use super::{
-    build_columns, bundle_execution_result, query_log_entry, schema_node, split_sql_statements,
+    build_columns, bundle_execution_result, query_log_entry, schema_node,
     table_result_set, AzureSqlAuth, AzureSqlSchemaVisibility, DatabaseAdapter,
     QueryExecutionResult, QueryLogEntry, QueryResultSet, SchemaNode, SqlResultColumn,
 };
@@ -148,75 +148,11 @@ impl DatabaseAdapter for AzureSqlAdapter {
     async fn execute_query(&self, query: &str, row_limit: Option<usize>) -> Result<QueryExecutionResult> {
         let started_at = Instant::now();
         let mut client = self.connect().await?;
-        let statements = split_sql_statements(query);
-        let mut result_sets = Vec::new();
-        let mut logs = Vec::new();
-        let mut result_index = 0usize;
 
-        for (statement_index, statement) in statements.iter().enumerate() {
-            match self.describe_query(&mut client, statement).await {
-                Ok(_columns) if !_columns.is_empty() => {
-                    let (mut statement_sets, mut statement_logs, next_index) =
-                        azure_query_result_sets(
-                            &mut client,
-                            statement,
-                            statement_index + 1,
-                            result_index,
-                            row_limit,
-                        )
-                        .await?;
-                    result_sets.append(&mut statement_sets);
-                    logs.append(&mut statement_logs);
-                    result_index = next_index;
-                }
-                Ok(_) => {
-                    let result = client.execute(statement, &[]).await?;
-                    let row_counts = result.rows_affected().to_vec();
-                    let rows_affected: u64 = row_counts.iter().sum();
-                    logs.push(query_log_entry(
-                        format!("log-statement-{}", statement_index + 1),
-                        "success",
-                        format!(
-                            "Statement {} completed with {} rows affected",
-                            statement_index + 1,
-                            rows_affected
-                        ),
-                        Some(statement.to_string()),
-                        Some(statement_index + 1),
-                    ));
-                }
-                Err(_) if azure_query_should_fetch_rows(statement) => {
-                    let (mut statement_sets, mut statement_logs, next_index) =
-                        azure_query_result_sets(
-                            &mut client,
-                            statement,
-                            statement_index + 1,
-                            result_index,
-                            row_limit,
-                        )
-                        .await?;
-                    result_sets.append(&mut statement_sets);
-                    logs.append(&mut statement_logs);
-                    result_index = next_index;
-                }
-                Err(_) => {
-                    let result = client.execute(statement, &[]).await?;
-                    let row_counts = result.rows_affected().to_vec();
-                    let rows_affected: u64 = row_counts.iter().sum();
-                    logs.push(query_log_entry(
-                        format!("log-statement-{}", statement_index + 1),
-                        "success",
-                        format!(
-                            "Statement {} completed with {} rows affected",
-                            statement_index + 1,
-                            rows_affected
-                        ),
-                        Some(statement.to_string()),
-                        Some(statement_index + 1),
-                    ));
-                }
-            }
-        }
+        // Send the entire query as a single batch so that variable declarations,
+        // temp tables, and other session state persist across statements.
+        let (result_sets, logs, _) =
+            azure_query_result_sets(&mut client, query, 1, 0, row_limit).await?;
 
         Ok(bundle_execution_result(result_sets, logs, started_at))
     }
@@ -325,29 +261,6 @@ impl AzureSqlAdapter {
         }
     }
 
-    async fn describe_query(
-        &self,
-        client: &mut AzureSqlClient,
-        query: &str,
-    ) -> Result<Vec<SqlResultColumn>> {
-        let rows = client
-            .query("EXEC sp_describe_first_result_set @P1, NULL, 0", &[&query])
-            .await?
-            .into_first_result()
-            .await?;
-        Ok(build_columns(rows.into_iter().enumerate().map(|(index, row)| {
-            let base_name = row
-                .get::<&str, _>("name")
-                .filter(|name| !name.is_empty())
-                .map(ToOwned::to_owned)
-                .unwrap_or_else(|| format!("column_{}", index + 1));
-            let data_type = row
-                .get::<&str, _>("system_type_name")
-                .map(ToOwned::to_owned)
-                .unwrap_or_else(|| "sql_variant".to_string());
-            (base_name, data_type, row.get::<bool, _>("is_nullable"))
-        })))
-    }
 }
 
 async fn azure_sql_connect(
@@ -485,16 +398,6 @@ fn tiberius_increments_to_time(increments: u64, scale: u8) -> chrono::NaiveTime 
 /// Convert tiberius Time to ISO string.
 fn tiberius_time_to_iso(increments: u64, scale: u8) -> String {
     tiberius_increments_to_time(increments, scale).format("%H:%M:%S").to_string()
-}
-
-fn azure_query_should_fetch_rows(query: &str) -> bool {
-    let normalized = query.trim().to_ascii_lowercase();
-
-    normalized.starts_with("select")
-        || normalized.starts_with("with")
-        || normalized.starts_with("exec")
-        || normalized.starts_with("execute")
-        || normalized.contains(" output ")
 }
 
 async fn azure_query_result_sets(
