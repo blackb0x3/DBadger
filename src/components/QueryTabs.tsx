@@ -1,5 +1,5 @@
 import Editor, { type OnMount } from "@monaco-editor/react";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { editor } from "monaco-editor";
 
 import { configureMonaco } from "../lib/monaco";
@@ -44,8 +44,11 @@ export function QueryTabs({
   );
   const activeTabIsFile = activeTab ? isFileQueryTab(activeTab) : false;
   const editorInstanceRef = useRef<editor.IStandaloneCodeEditor | null>(null);
+  const renameInputRef = useRef<HTMLInputElement | null>(null);
   const viewStateCache = useRef<Map<string, editor.ICodeEditorViewState>>(new Map());
   const previousTabIdRef = useRef<string | undefined>(undefined);
+  const [editingTabId, setEditingTabId] = useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = useState("");
 
   useEffect(() => {
     const editorInstance = editorInstanceRef.current;
@@ -70,6 +73,22 @@ export function QueryTabs({
     previousTabIdRef.current = nextId;
   }, [activeTab?.id]);
 
+  useEffect(() => {
+    if (!editingTabId) {
+      return;
+    }
+
+    const editingTab = tabs.find((tab) => tab.id === editingTabId);
+    if (!editingTab || isFileQueryTab(editingTab)) {
+      setEditingTabId(null);
+      setEditingTitle("");
+      return;
+    }
+
+    renameInputRef.current?.focus();
+    renameInputRef.current?.select();
+  }, [editingTabId, tabs]);
+
   const runActiveQuery = useEffectEvent(() => {
     if (!activeTab) {
       return;
@@ -91,75 +110,40 @@ export function QueryTabs({
     runActiveQuery(); // eslint-disable-line react-hooks/rules-of-hooks -- useEffectEvent is stable
   }
 
+  function startRenamingTab(tab: QueryTab) {
+    if (isFileQueryTab(tab)) {
+      return;
+    }
+
+    setEditingTabId(tab.id);
+    setEditingTitle(tab.title);
+    onSelectTab(tab.id);
+  }
+
+  function cancelRenamingTab() {
+    setEditingTabId(null);
+    setEditingTitle("");
+  }
+
+  function commitRenamingTab(tab: QueryTab) {
+    if (editingTabId !== tab.id) {
+      return;
+    }
+
+    const nextTitle = editingTitle.trim();
+    if (nextTitle && nextTitle !== tab.title) {
+      onUpdateTab(tab.id, { title: nextTitle });
+    }
+
+    cancelRenamingTab();
+  }
 
   return (
     <section className="flex h-full flex-col bg-[#101726]">
       <div className="border-b border-slate-900">
-        <div className="flex items-center justify-between gap-3 px-4 py-3">
-          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-auto">
-            {tabs.map((tab) => {
-              const tabConnection = connections.find(
-                (connection) => connection.id === tab.connectionId,
-              );
-
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  className={`group flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition ${
-                    tab.id === activeTab?.id
-                      ? "border-amber-300/40 bg-amber-400/10 text-amber-100"
-                      : "border-slate-800 bg-slate-950/80 text-slate-400 hover:border-slate-700 hover:text-slate-200"
-                  }`}
-                  onClick={() => onSelectTab(tab.id)}
-                >
-                  <span className="truncate">
-                    {tab.title}
-                    {isQueryTabDirty(tab) ? " *" : ""}
-                  </span>
-                  {tabConnection ? (
-                    <span className="hidden rounded-full bg-slate-900 px-2 py-0.5 text-[10px] uppercase tracking-[0.16em] text-slate-500 md:inline-flex">
-                      {databaseLabel(tabConnection.kind)}
-                    </span>
-                  ) : null}
-                  {isFileQueryTab(tab) ? (
-                    <span className="hidden rounded-full bg-slate-900 px-2 py-0.5 text-[10px] uppercase tracking-[0.16em] text-slate-500 lg:inline-flex">
-                      File
-                    </span>
-                  ) : (
-                    <span className="hidden rounded-full bg-slate-900 px-2 py-0.5 text-[10px] uppercase tracking-[0.16em] text-slate-500 lg:inline-flex">
-                      Scratchpad
-                    </span>
-                  )}
-                  {tabs.length > 1 ? (
-                    <span
-                      className="text-slate-500 transition group-hover:text-slate-300"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        void onCloseTab(tab.id).then((closed) => {
-                          if (closed) viewStateCache.current.delete(tab.id);
-                        });
-                      }}
-                    >
-                      ×
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
-          <button
-            type="button"
-            className="shrink-0 rounded-full border border-slate-800 bg-slate-950/80 px-2.5 py-1.5 text-sm text-slate-400 transition hover:border-slate-700 hover:text-slate-200"
-            onClick={onAddTab}
-            title="New tab"
-          >
-            +
-          </button>
-        </div>
-        <div className="flex items-center gap-3 border-t border-slate-900 px-4 py-2">
+        <div className="flex items-center gap-3 px-4 py-3">
           <select
-            className="db-input w-[200px] shrink-0"
+            className="db-input !w-56 shrink-0"
             value={activeTab?.connectionId ?? ""}
             onChange={(event) =>
               activeTab
@@ -176,26 +160,101 @@ export function QueryTabs({
               </option>
             ))}
           </select>
-          {activeTab && isFileQueryTab(activeTab) ? (
-            <div
-              className="db-input flex min-w-0 flex-1 items-center text-sm text-slate-400"
-              title={activeTab.source.path}
-            >
-              <span className="truncate">{activeTab.source.path}</span>
-            </div>
-          ) : (
-            <input
-              className="db-input min-w-0 flex-1"
-              value={activeTab?.title ?? ""}
-              onChange={(event) =>
-                activeTab
-                  ? onUpdateTab(activeTab.id, { title: event.currentTarget.value })
-                  : undefined
-              }
-              placeholder="Tab title"
-            />
-          )}
-          <span className="shrink-0 text-[10px] uppercase tracking-[0.16em] text-slate-500">
+          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
+            {tabs.map((tab) => {
+              const tabConnection = connections.find(
+                (connection) => connection.id === tab.connectionId,
+              );
+              const tabIsFile = isFileQueryTab(tab);
+              const tabIsEditing = tab.id === editingTabId;
+
+              return (
+                <div
+                  key={tab.id}
+                  className={`group flex max-w-80 min-w-0 items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition ${
+                    tab.id === activeTab?.id
+                      ? "border-amber-300/40 bg-amber-400/10 text-amber-100"
+                      : "border-slate-800 bg-slate-950/80 text-slate-400 hover:border-slate-700 hover:text-slate-200"
+                  } ${tabIsEditing ? "" : "cursor-pointer"}`}
+                  onClick={() => {
+                    if (!tabIsEditing) {
+                      onSelectTab(tab.id);
+                    }
+                  }}
+                  onDoubleClick={() => startRenamingTab(tab)}
+                  title={tabIsFile ? tab.source.path : tab.title}
+                >
+                  {tabIsEditing ? (
+                    <input
+                      ref={renameInputRef}
+                      aria-label="Rename tab"
+                      className="min-w-0 flex-1 bg-transparent text-sm text-inherit outline-none"
+                      value={editingTitle}
+                      onBlur={() => commitRenamingTab(tab)}
+                      onChange={(event) => setEditingTitle(event.currentTarget.value)}
+                      onClick={(event) => event.stopPropagation()}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") {
+                          event.preventDefault();
+                          commitRenamingTab(tab);
+                        }
+
+                        if (event.key === "Escape") {
+                          event.preventDefault();
+                          cancelRenamingTab();
+                        }
+                      }}
+                    />
+                  ) : (
+                    <span className="truncate">
+                      {tab.title}
+                      {isQueryTabDirty(tab) ? " *" : ""}
+                    </span>
+                  )}
+                  {tabConnection ? (
+                    <span className="hidden rounded-full bg-slate-900 px-2 py-0.5 text-[10px] uppercase tracking-[0.16em] text-slate-500 md:inline-flex">
+                      {databaseLabel(tabConnection.kind)}
+                    </span>
+                  ) : null}
+                  {tabIsFile ? (
+                    <span className="hidden rounded-full bg-slate-900 px-2 py-0.5 text-[10px] uppercase tracking-[0.16em] text-slate-500 lg:inline-flex">
+                      File
+                    </span>
+                  ) : (
+                    <span className="hidden rounded-full bg-slate-900 px-2 py-0.5 text-[10px] uppercase tracking-[0.16em] text-slate-500 lg:inline-flex">
+                      Scratchpad
+                    </span>
+                  )}
+                  {tabs.length > 1 && !tabIsEditing ? (
+                    <button
+                      type="button"
+                      className="shrink-0 text-slate-500 transition group-hover:text-slate-300"
+                      aria-label={`Close ${tab.title}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void onCloseTab(tab.id).then((closed) => {
+                          if (closed) {
+                            viewStateCache.current.delete(tab.id);
+                          }
+                        });
+                      }}
+                    >
+                      ×
+                    </button>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            className="shrink-0 rounded-full border border-slate-800 bg-slate-950/80 px-2.5 py-1.5 text-sm text-slate-400 transition hover:border-slate-700 hover:text-slate-200"
+            onClick={onAddTab}
+            title="New tab"
+          >
+            +
+          </button>
+          <span className="hidden shrink-0 text-[10px] uppercase tracking-[0.16em] text-slate-500 xl:inline">
             {getLanguageForConnection(activeConnection)} · {activeTabIsFile ? "File" : "Scratchpad"}
           </span>
           {running ? (
