@@ -1,5 +1,12 @@
 import { useState } from "react";
-import { DEFAULT_APP_SETTINGS, loadAppSettings, saveAppSettings } from "../lib/settings";
+import {
+  applyAppSettingsPatch,
+  DEFAULT_APP_SETTINGS,
+  loadAppSettings,
+  makeResetAppSettings,
+  saveAppSettings,
+  type AppSettingsPatch,
+} from "../lib/settings";
 import { extractErrorMessage, type AppSettings, type AppToast } from "../types";
 
 export function useAppSettings(pushToast: (toast: Omit<AppToast, "id">) => void) {
@@ -32,13 +39,19 @@ export function useAppSettings(pushToast: (toast: Omit<AppToast, "id">) => void)
     }
   }
 
-  function handleUpdateSettings(patch: Partial<AppSettings>) {
+  async function saveSettings(nextSettings: AppSettings) {
+    try {
+      await persistSettings(nextSettings);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function handleUpdateSettings(patch: AppSettingsPatch) {
     void (async () => {
       try {
-        await persistSettings({
-          ...settings,
-          ...patch,
-        });
+        await persistSettings(applyAppSettingsPatch(settings, patch));
       } catch {
         return;
       }
@@ -48,10 +61,7 @@ export function useAppSettings(pushToast: (toast: Omit<AppToast, "id">) => void)
   function handleResetSettings() {
     void (async () => {
       try {
-        await persistSettings({
-          ...DEFAULT_APP_SETTINGS,
-          activeProjectRootPath: settings.activeProjectRootPath,
-        });
+        await persistSettings(makeResetAppSettings(settings.activeProjectRootPath));
         pushToast({
           tone: "success",
           title: "Settings reset",
@@ -68,6 +78,7 @@ export function useAppSettings(pushToast: (toast: Omit<AppToast, "id">) => void)
     savingSettings,
     loadSettings,
     applySettings,
+    saveSettings,
     handleUpdateSettings,
     handleResetSettings,
   };

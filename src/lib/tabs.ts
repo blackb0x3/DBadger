@@ -39,7 +39,7 @@ export function getLastViewedCycleTabIds(
 export function resolveNextTabId(
   tabs: QueryTab[],
   activeTabId: string | undefined,
-  switchingMode: AppSettings["tabSwitchingMode"],
+  switchingMode: AppSettings["workspace"]["tabSwitchingMode"],
   tabHistory: string[],
   direction: "forward" | "backward",
 ) {

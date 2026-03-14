@@ -160,7 +160,7 @@ export function useQueryTabs(
         return;
       }
 
-      if (settings.tabSwitchingMode === "lastViewed" && modifierKey) {
+      if (settings.workspace.tabSwitchingMode === "lastViewed" && modifierKey) {
         const candidateTabIds =
           tabSwitchSession?.modifierKey === modifierKey
             ? tabSwitchSession.candidateTabIds
@@ -194,7 +194,7 @@ export function useQueryTabs(
       const nextTabId = resolveNextTabId(
         tabs,
         activeTabId,
-        settings.tabSwitchingMode,
+        settings.workspace.tabSwitchingMode,
         tabHistory,
         direction,
       );
@@ -577,7 +577,7 @@ export function useQueryTabs(
       const result = await invokeExecuteQuery(
         connection,
         query,
-        settings.queryRowLimit,
+        settings.results.rowLimit,
         activeTab.id,
       );
 

@@ -97,16 +97,31 @@ export interface StoredConnections {
 }
 
 export interface AppSettings {
-  tabSwitchingMode: TabSwitchingMode;
-  editorWordWrap: EditorWordWrapMode;
-  showColumnTypes: boolean;
-  queryRowLimit: number;
-  navigatorPaneRatio: number;
+  workspace: {
+    tabSwitchingMode: TabSwitchingMode;
+  };
+  editor: {
+    wordWrap: EditorWordWrapMode;
+  };
+  results: {
+    showColumnTypes: boolean;
+    rowLimit: number;
+  };
+  layout: {
+    navigatorPaneRatio: number;
+  };
   activeProjectRootPath?: string;
 }
 
+export type AppSettingsPath =
+  | "workspace.tabSwitchingMode"
+  | "editor.wordWrap"
+  | "results.showColumnTypes"
+  | "results.rowLimit"
+  | "layout.navigatorPaneRatio";
+
 export interface StoredAppSettings {
-  version: 1;
+  version: 2;
   settings: Partial<AppSettings>;
 }
 

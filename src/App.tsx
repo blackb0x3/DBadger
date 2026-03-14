@@ -29,8 +29,8 @@ function App() {
     savingSettings,
     loadSettings,
     applySettings,
+    saveSettings,
     handleUpdateSettings,
-    handleResetSettings,
   } = useAppSettings(pushToast);
   const {
     connections,
@@ -309,15 +309,21 @@ function App() {
                 <ErrorBoundary>
                   <SplitPane
                     direction="horizontal"
-                    defaultRatio={settings.navigatorPaneRatio}
+                    defaultRatio={settings.layout.navigatorPaneRatio}
                     minPrimary={220}
                     minSecondary={520}
                     onRatioCommit={(navigatorPaneRatio) => {
-                      if (Math.abs(settings.navigatorPaneRatio - navigatorPaneRatio) < 0.005) {
+                      if (
+                        Math.abs(
+                          settings.layout.navigatorPaneRatio - navigatorPaneRatio,
+                        ) < 0.005
+                      ) {
                         return;
                       }
 
-                      handleUpdateSettings({ navigatorPaneRatio });
+                      handleUpdateSettings({
+                        layout: { navigatorPaneRatio },
+                      });
                     }}
                   >
                     <SchemaBrowser
@@ -346,14 +352,14 @@ function App() {
                         onRun={runQuery}
                         onCancel={() => activeTab && void cancelQuery(activeTab.id)}
                         running={activeTab ? runningTabIds.has(activeTab.id) : false}
-                        editorWordWrap={settings.editorWordWrap}
+                        editorWordWrap={settings.editor.wordWrap}
                       />
                       <ErrorBoundary>
                         <ResultsPanel
                           result={activeTab ? resultsByTab[activeTab.id] : undefined}
                           error={activeTab ? errorsByTab[activeTab.id] : undefined}
                           running={activeTab ? runningTabIds.has(activeTab.id) : false}
-                          showColumnTypes={settings.showColumnTypes}
+                          showColumnTypes={settings.results.showColumnTypes}
                           onCancel={activeTab ? () => void cancelQuery(activeTab.id) : undefined}
                         />
                       </ErrorBoundary>
@@ -380,8 +386,7 @@ function App() {
         settings={settings}
         saving={savingSettings}
         onClose={() => setIsSettingsOpen(false)}
-        onUpdate={handleUpdateSettings}
-        onReset={handleResetSettings}
+        onSave={saveSettings}
       />
       <WindowCloseConfirmDialog
         open={isWindowCloseConfirmOpen}
