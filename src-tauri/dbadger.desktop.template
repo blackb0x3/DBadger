@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name={{{name}}}
+Comment=Query workbench for SQL, graph, and document databases
+Exec={{{exec}}}
+Icon={{{icon}}}
+Categories={{{categories}}}
+StartupWMClass=com.blackb0x3.dbadger
