@@ -299,13 +299,13 @@ function App() {
             </button>
           </header>
 
-          <div className="min-h-0 flex-1 p-4">
+          <div className="min-h-0 flex-1">
             {loadingConnections ? (
-              <div className="flex h-full items-center justify-center rounded-[32px] border border-slate-900 bg-[#09111a]">
+              <div className="flex h-full items-center justify-center border border-slate-900 bg-[#09111a]">
                 <p className="text-sm text-slate-500">Loading connections…</p>
               </div>
             ) : (
-              <div className="h-full overflow-hidden rounded-[32px] border border-slate-900 bg-[#09111a] shadow-[0_24px_80px_rgba(0,0,0,0.45)]">
+              <div className="h-full overflow-hidden border border-slate-900 bg-[#09111a] shadow-[0_24px_80px_rgba(0,0,0,0.45)]">
                 <ErrorBoundary>
                   <SplitPane
                     direction="horizontal"
