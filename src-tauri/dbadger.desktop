@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=DBadger
+Comment=Query workbench for SQL, graph, and document databases
+Icon=com.blackb0x3.dbadger
+Exec=/home/blackb0x3/workspace/blackbox/DBadger/src-tauri/target/debug/dbadger
+Categories=Development;Database;
+StartupWMClass=com.blackb0x3.dbadger
