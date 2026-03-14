@@ -279,7 +279,7 @@ export function QueryTabs({
             <button
               type="button"
               className="db-button-primary"
-              disabled={!activeTab}
+              disabled={!activeTab || !activeTab.connectionId}
               onClick={handleRun}
             >
               Run query
