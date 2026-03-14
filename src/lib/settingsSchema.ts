@@ -6,7 +6,7 @@ export interface SettingsChoiceOption {
   description: string;
 }
 
-export interface SettingsFieldDefinition {
+export interface SettingsChoiceFieldDefinition {
   kind: "choice";
   id: string;
   label: string;
@@ -14,6 +14,21 @@ export interface SettingsFieldDefinition {
   path: AppSettingsPath;
   options: SettingsChoiceOption[];
 }
+
+export interface SettingsNumberFieldDefinition {
+  kind: "number";
+  id: string;
+  label: string;
+  description?: string;
+  path: AppSettingsPath;
+  min: number;
+  max: number;
+  step: number;
+}
+
+export type SettingsFieldDefinition =
+  | SettingsChoiceFieldDefinition
+  | SettingsNumberFieldDefinition;
 
 export interface SettingsSectionDefinition {
   id: string;
@@ -225,32 +240,13 @@ export const SETTINGS_TREE: SettingsTreeNode[] = [
                 description: "Select how many rows DBadger should request for each result set.",
                 fields: [
                   {
-                    kind: "choice",
+                    kind: "number",
                     id: "results.execution.row-limit.value.option",
                     label: "Row limit",
                     path: "results.rowLimit",
-                    options: [
-                      {
-                        value: 500,
-                        title: "500 rows",
-                        description: "Lightweight preview for very large tables.",
-                      },
-                      {
-                        value: 1000,
-                        title: "1,000 rows",
-                        description: "Default balance of data and performance.",
-                      },
-                      {
-                        value: 5000,
-                        title: "5,000 rows",
-                        description: "Larger result sets for analysis queries.",
-                      },
-                      {
-                        value: 10000,
-                        title: "10,000 rows",
-                        description: "Maximum row count before virtualisation becomes important.",
-                      },
-                    ],
+                    min: 500,
+                    max: 10000,
+                    step: 1,
                   },
                 ],
               },
@@ -424,10 +420,12 @@ function matchesQuery(node: SettingsTreeNode, query: string) {
             ...section.fields.flatMap((field) => [
               field.label,
               field.description ?? "",
-              ...field.options.flatMap((option) => [
-                option.title,
-                option.description,
-              ]),
+              ...(field.kind === "choice"
+                ? field.options.flatMap((option) => [
+                    option.title,
+                    option.description,
+                  ])
+                : [`${field.min}`, `${field.max}`, `${field.step}`]),
             ]),
           ])
           .join(" ")

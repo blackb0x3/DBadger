@@ -31,6 +31,17 @@ describe("settings schema", () => {
     ]);
   });
 
+  it("uses a numeric field for row limit", () => {
+    const rowLimit = findSettingsNode(SETTINGS_TREE, "results.execution.row-limit");
+    expect(rowLimit?.kind).toBe("page");
+
+    if (!rowLimit || rowLimit.kind !== "page") {
+      throw new Error("Expected row limit page");
+    }
+
+    expect(rowLimit.sections[0]?.fields[0]?.kind).toBe("number");
+  });
+
   it("filters the tree while preserving matching ancestors", () => {
     const filtered = filterSettingsTree(SETTINGS_TREE, "maximum rows");
     expect(filtered).toHaveLength(1);

@@ -19,8 +19,9 @@ import {
   getDefaultSettingsNodeId,
   SETTINGS_TREE,
   type SettingsCategoryNode,
-  type SettingsChoiceOption,
+  type SettingsChoiceFieldDefinition,
   type SettingsFieldDefinition,
+  type SettingsNumberFieldDefinition,
   type SettingsPageNode,
   type SettingsTreeNode,
 } from "../lib/settingsSchema";
@@ -136,7 +137,7 @@ export function SettingsPanel({
 
   return (
     <div className="fixed inset-0 z-50 flex bg-slate-950/85 backdrop-blur-sm">
-      <div className="m-auto flex h-[min(780px,90vh)] w-[min(1120px,94vw)] flex-col overflow-hidden rounded-[28px] border border-slate-800 bg-[#0c1321] shadow-[0_40px_120px_rgba(0,0,0,0.6)]">
+      <div className="m-auto flex h-[min(880px,94vh)] w-[min(1714px,96vw)] flex-col overflow-hidden rounded-[28px] border border-slate-800 bg-[#0c1321] shadow-[0_40px_120px_rgba(0,0,0,0.6)]">
         <header className="border-b border-slate-800 px-6 py-5">
           <div className="flex items-start justify-between gap-4">
             <div>
@@ -209,9 +210,9 @@ export function SettingsPanel({
                 page={selectedNode}
                 draftSettings={draftSettings}
                 saving={saving}
-                onChange={(field, option) =>
+                onChange={(field, nextValue) =>
                   setDraftSettings((current) =>
-                    setAppSettingValue(current, field.path, option.value),
+                    setAppSettingValue(current, field.path, nextValue),
                   )
                 }
               />
@@ -404,10 +405,7 @@ function SettingsPageView({
   page: SettingsPageNode;
   draftSettings: AppSettings;
   saving: boolean;
-  onChange: (
-    field: SettingsFieldDefinition,
-    option: SettingsChoiceOption,
-  ) => void;
+  onChange: (field: SettingsFieldDefinition, nextValue: boolean | number | string) => void;
 }) {
   return (
     <div>
@@ -434,12 +432,12 @@ function SettingsPageView({
 
             <div className="mt-5 overflow-hidden rounded-[20px] border border-slate-800/90 bg-slate-950/45">
               {section.fields.map((field) => (
-                <SettingsChoiceFieldView
+                <SettingsFieldView
                   key={field.id}
                   field={field}
                   saving={saving}
                   value={getAppSettingValue(draftSettings, field.path)}
-                  onChange={(option) => onChange(field, option)}
+                  onChange={(nextValue) => onChange(field, nextValue)}
                 />
               ))}
             </div>
@@ -450,7 +448,7 @@ function SettingsPageView({
   );
 }
 
-function SettingsChoiceFieldView({
+function SettingsFieldView({
   field,
   saving,
   value,
@@ -459,35 +457,74 @@ function SettingsChoiceFieldView({
   field: SettingsFieldDefinition;
   saving: boolean;
   value: boolean | number | string;
-  onChange: (option: SettingsChoiceOption) => void;
+  onChange: (nextValue: boolean | number | string) => void;
+}) {
+  if (field.kind === "number") {
+    return (
+      <SettingsNumberFieldView
+        field={field}
+        saving={saving}
+        value={value}
+        onChange={onChange}
+      />
+    );
+  }
+
+  return (
+    <SettingsChoiceFieldView
+      field={field}
+      saving={saving}
+      value={value}
+      onChange={onChange}
+    />
+  );
+}
+
+function SettingsChoiceFieldView({
+  field,
+  saving,
+  value,
+  onChange,
+}: {
+  field: SettingsChoiceFieldDefinition;
+  saving: boolean;
+  value: boolean | number | string;
+  onChange: (nextValue: boolean | number | string) => void;
 }) {
   return (
-    <div className="grid gap-4 border-b border-slate-800/80 px-4 py-4 last:border-b-0 lg:grid-cols-[minmax(0,1.5fr)_minmax(280px,1fr)] lg:items-start">
+    <div className="border-b border-slate-800/80 px-4 py-4 last:border-b-0">
       <div className="min-w-0">
-        <p className="text-sm font-medium text-slate-100">{field.label}</p>
         {field.description ? (
-          <p className="mt-1 text-sm text-slate-400">{field.description}</p>
+          <p className="text-sm text-slate-400">{field.description}</p>
         ) : null}
       </div>
 
-      <div className="space-y-2">
+      <fieldset className="mt-3 grid w-full gap-2 md:grid-cols-2">
+        <legend className="sr-only">{field.label}</legend>
         {field.options.map((option) => {
           const selected = option.value === value;
 
           return (
-            <button
+            <label
               key={`${field.id}:${String(option.value)}`}
-              type="button"
-              className={`flex w-full items-start gap-3 rounded-2xl border px-3 py-2.5 text-left transition ${
+              className={`flex min-w-0 items-start gap-3 rounded-2xl border px-3 py-2.5 text-left transition ${
                 selected
                   ? "border-amber-300/60 bg-amber-400/10"
                   : "border-slate-800 bg-slate-900/70 hover:border-slate-700 hover:bg-slate-900/90"
-              }`}
-              disabled={selected || saving}
-              onClick={() => onChange(option)}
+              } ${saving ? "cursor-not-allowed opacity-70" : "cursor-pointer"}`}
             >
+              <input
+                type="radio"
+                name={field.id}
+                value={String(option.value)}
+                checked={selected}
+                disabled={saving}
+                onChange={() => onChange(option.value)}
+                className="sr-only"
+              />
               <span
-                className={`mt-0.5 inline-flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border text-[10px] ${
+                aria-hidden="true"
+                className={`mt-0.5 inline-flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border text-[10px] transition ${
                   selected
                     ? "border-amber-300/70 bg-amber-300/20 text-amber-100"
                     : "border-slate-700 text-transparent"
@@ -510,9 +547,77 @@ function SettingsChoiceFieldView({
                   {option.description}
                 </p>
               </div>
-            </button>
+            </label>
           );
         })}
+      </fieldset>
+    </div>
+  );
+}
+
+function SettingsNumberFieldView({
+  field,
+  saving,
+  value,
+  onChange,
+}: {
+  field: SettingsNumberFieldDefinition;
+  saving: boolean;
+  value: boolean | number | string;
+  onChange: (nextValue: boolean | number | string) => void;
+}) {
+  const numericValue = typeof value === "number" ? value : field.min;
+  const [inputValue, setInputValue] = useState(String(numericValue));
+
+  useEffect(() => {
+    setInputValue(String(numericValue));
+  }, [numericValue]);
+
+  function commitValue(rawValue: string) {
+    const parsed = Number(rawValue);
+    if (!Number.isFinite(parsed)) {
+      setInputValue(String(numericValue));
+      return;
+    }
+
+    const normalized = Math.min(
+      field.max,
+      Math.max(field.min, Math.round(parsed / field.step) * field.step),
+    );
+
+    setInputValue(String(normalized));
+    onChange(normalized);
+  }
+
+  return (
+    <div className="border-b border-slate-800/80 px-4 py-4 last:border-b-0">
+      <div className="min-w-0">
+        {field.description ? (
+          <p className="text-sm text-slate-400">{field.description}</p>
+        ) : null}
+      </div>
+
+      <div className="mt-3 w-full max-w-[520px] rounded-2xl border border-slate-800 bg-slate-900/70 px-4 py-3">
+        <label className="block">
+          <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
+            Integer Value
+          </span>
+          <input
+            type="number"
+            inputMode="numeric"
+            min={field.min}
+            max={field.max}
+            step={field.step}
+            value={inputValue}
+            disabled={saving}
+            className="db-input mt-2 h-11 rounded-2xl px-3 py-2 text-sm"
+            onChange={(event) => setInputValue(event.target.value)}
+            onBlur={(event) => commitValue(event.target.value)}
+          />
+        </label>
+        <p className="mt-2 text-xs leading-5 text-slate-500">
+          Min {field.min.toLocaleString()}, max {field.max.toLocaleString()}, step {field.step}.
+        </p>
       </div>
     </div>
   );
