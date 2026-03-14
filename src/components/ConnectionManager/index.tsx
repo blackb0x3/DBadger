@@ -125,7 +125,7 @@ export function ConnectionManager({
 
   return (
     <div className="fixed inset-0 z-50 flex bg-slate-950/80 backdrop-blur-sm">
-      <div className="m-auto grid h-[88vh] w-[min(1100px,92vw)] grid-cols-[260px_minmax(0,1fr)] overflow-hidden rounded-[28px] border border-slate-800 bg-[#0c1321] shadow-[0_40px_120px_rgba(0,0,0,0.6)]">
+      <div className="m-auto grid h-[min(880px,94vh)] w-[min(1714px,96vw)] grid-cols-[260px_minmax(0,1fr)] overflow-hidden rounded-[28px] border border-slate-800 bg-[#0c1321] shadow-[0_40px_120px_rgba(0,0,0,0.6)]">
         <aside className="border-r border-slate-800 bg-slate-950/80 p-4">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-sm font-semibold uppercase tracking-[0.22em] text-slate-500">
