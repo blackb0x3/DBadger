@@ -17,7 +17,7 @@ use tokio::net::TcpStream;
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
 
 use super::{
-    build_columns, bundle_execution_result, query_log_entry, schema_node,
+    build_columns, bundle_execution_result, extract_result_labels, query_log_entry, schema_node,
     table_result_set, AzureSqlAuth, AzureSqlSchemaVisibility, DatabaseAdapter,
     QueryExecutionResult, QueryLogEntry, QueryResultSet, SchemaNode, SqlResultColumn,
 };
@@ -148,11 +148,12 @@ impl DatabaseAdapter for AzureSqlAdapter {
     async fn execute_query(&self, query: &str, row_limit: Option<usize>) -> Result<QueryExecutionResult> {
         let started_at = Instant::now();
         let mut client = self.connect().await?;
+        let result_labels = extract_result_labels(query);
 
         // Send the entire query as a single batch so that variable declarations,
         // temp tables, and other session state persist across statements.
         let (result_sets, logs, _) =
-            azure_query_result_sets(&mut client, query, 1, 0, row_limit).await?;
+            azure_query_result_sets(&mut client, query, 1, 0, row_limit, &result_labels).await?;
 
         Ok(bundle_execution_result(result_sets, logs, started_at))
     }
@@ -406,6 +407,7 @@ async fn azure_query_result_sets(
     statement_index: usize,
     result_index_start: usize,
     row_limit: Option<usize>,
+    result_labels: &[Option<String>],
 ) -> Result<(Vec<QueryResultSet>, Vec<QueryLogEntry>, usize)> {
     let limit = row_limit.unwrap_or(usize::MAX);
     let mut stream = client.query(query, &[]).await?;
@@ -419,11 +421,15 @@ async fn azure_query_result_sets(
         match item {
             QueryItem::Metadata(metadata) => {
                 if let Some(columns) = current_columns.take() {
+                    let label = result_labels
+                        .get(result_index)
+                        .and_then(|l| l.clone())
+                        .unwrap_or_else(|| format!("Result {}", result_index + 1));
                     result_index += 1;
                     let row_count = current_rows.len();
                     result_sets.push(table_result_set(
                         format!("result-{result_index}"),
-                        format!("Result {result_index}"),
+                        label,
                         columns,
                         std::mem::take(&mut current_rows),
                         if row_count == 0 {
@@ -461,11 +467,15 @@ async fn azure_query_result_sets(
     }
 
     if let Some(columns) = current_columns.take() {
+        let label = result_labels
+            .get(result_index)
+            .and_then(|l| l.clone())
+            .unwrap_or_else(|| format!("Result {}", result_index + 1));
         result_index += 1;
         let row_count = current_rows.len();
         result_sets.push(table_result_set(
             format!("result-{result_index}"),
-            format!("Result {result_index}"),
+            label,
             columns,
             current_rows,
             if row_count == 0 {

@@ -15,7 +15,7 @@ use sqlx::any::install_default_drivers;
 use self::azure_sql::AzureSqlAdapter;
 use self::mongo::{invalidate_mongo_pool, MongoAdapter};
 use self::neo4j::{invalidate_neo4j_pool, Neo4jAdapter};
-pub(crate) use self::parsing::split_sql_statements;
+pub(crate) use self::parsing::{extract_result_labels, split_sql_statements};
 use self::sql::{invalidate_sql_pool, SqlAdapter, SqlDialect};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

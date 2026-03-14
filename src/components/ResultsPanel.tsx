@@ -28,10 +28,14 @@ interface ResultsPanelProps {
 
 export function ResultsPanel({ result, error, running, showColumnTypes, onCancel }: ResultsPanelProps) {
   const [activeViewId, setActiveViewId] = useState<string>();
+  const [labelOverrides, setLabelOverrides] = useState<Record<string, string>>({});
+  const [editingTabId, setEditingTabId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!result) {
       setActiveViewId(undefined);
+      setLabelOverrides({});
+      setEditingTabId(null);
       return;
     }
 
@@ -95,20 +99,56 @@ export function ResultsPanel({ result, error, running, showColumnTypes, onCancel
       <div className="border-b border-slate-900 bg-[#0b121d] px-4 py-3">
         <div className="flex items-center justify-between gap-4">
           <div className="flex min-w-0 flex-1 items-center gap-2 overflow-auto">
-            {result.resultSets.map((resultSet) => (
-              <button
-                key={resultSet.id}
-                type="button"
-                className={`shrink-0 rounded-full border px-3 py-1.5 text-sm transition ${
-                  activeView === "result" && activeResultSet?.id === resultSet.id
-                    ? "border-amber-300/40 bg-amber-400/10 text-amber-100"
-                    : "border-slate-800 bg-slate-950/80 text-slate-400 hover:border-slate-700 hover:text-slate-200"
-                }`}
-                onClick={() => setActiveViewId(resultSet.id)}
-              >
-                {resultSet.label}
-              </button>
-            ))}
+            {result.resultSets.map((resultSet) => {
+              const isActive = activeView === "result" && activeResultSet?.id === resultSet.id;
+              const displayLabel = labelOverrides[resultSet.id] ?? resultSet.label;
+
+              if (editingTabId === resultSet.id) {
+                return (
+                  <input
+                    key={resultSet.id}
+                    className="shrink-0 rounded-full border border-amber-300/40 bg-amber-400/10 px-3 py-1 text-sm text-amber-100 outline-none"
+                    defaultValue={displayLabel}
+                    autoFocus
+                    onBlur={(event) => {
+                      const value = event.currentTarget.value.trim();
+                      if (value && value !== resultSet.label) {
+                        setLabelOverrides((current) => ({ ...current, [resultSet.id]: value }));
+                      } else if (value === resultSet.label) {
+                        setLabelOverrides((current) => {
+                          const next = { ...current };
+                          delete next[resultSet.id];
+                          return next;
+                        });
+                      }
+                      setEditingTabId(null);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") event.currentTarget.blur();
+                      if (event.key === "Escape") {
+                        setEditingTabId(null);
+                      }
+                    }}
+                  />
+                );
+              }
+
+              return (
+                <button
+                  key={resultSet.id}
+                  type="button"
+                  className={`shrink-0 rounded-full border px-3 py-1.5 text-sm transition ${
+                    isActive
+                      ? "border-amber-300/40 bg-amber-400/10 text-amber-100"
+                      : "border-slate-800 bg-slate-950/80 text-slate-400 hover:border-slate-700 hover:text-slate-200"
+                  }`}
+                  onClick={() => setActiveViewId(resultSet.id)}
+                  onDoubleClick={() => setEditingTabId(resultSet.id)}
+                >
+                  {displayLabel}
+                </button>
+              );
+            })}
             {hasLogs ? (
               <button
                 type="button"

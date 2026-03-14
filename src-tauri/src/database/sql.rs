@@ -14,7 +14,8 @@ static SQL_POOL_CACHE: std::sync::LazyLock<Mutex<HashMap<String, AnyPool>>> =
 
 use super::{
     build_columns, bundle_execution_result, init_sql_drivers, query_log_entry,
-    sanitize_sql_identifier, schema_node, split_sql_statements, table_result_set,
+    extract_result_labels, sanitize_sql_identifier, schema_node, split_sql_statements,
+    table_result_set,
     DatabaseAdapter, QueryExecutionResult, SchemaNode, SqlResultColumn,
 };
 
@@ -63,6 +64,7 @@ impl DatabaseAdapter for SqlAdapter {
         let pool = self.connect_sql(None).await?;
         let mut conn = pool.acquire().await?;
         let statements = split_sql_statements(query);
+        let result_labels = extract_result_labels(query);
         let mut result_sets = Vec::new();
         let mut logs = Vec::new();
         let mut result_index = 0usize;
@@ -82,10 +84,14 @@ impl DatabaseAdapter for SqlAdapter {
                     .map(|row| any_row_to_json(row, &columns))
                     .collect::<Vec<_>>();
                 let row_count = payload.len();
+                let label = result_labels
+                    .get(result_index)
+                    .and_then(|l| l.clone())
+                    .unwrap_or_else(|| format!("Result {}", result_index + 1));
                 result_index += 1;
                 result_sets.push(table_result_set(
                     format!("result-{result_index}"),
-                    format!("Result {result_index}"),
+                    label,
                     columns,
                     payload,
                     if row_count == 0 {
