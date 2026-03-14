@@ -101,6 +101,7 @@ export interface AppSettings {
   editorWordWrap: EditorWordWrapMode;
   showColumnTypes: boolean;
   queryRowLimit: number;
+  navigatorPaneRatio: number;
   activeProjectRootPath?: string;
 }
 

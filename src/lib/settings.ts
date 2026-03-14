@@ -21,6 +21,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   editorWordWrap: "off",
   showColumnTypes: true,
   queryRowLimit: 1000,
+  navigatorPaneRatio: 0.175,
   activeProjectRootPath: undefined,
 };
 
@@ -86,6 +87,7 @@ function normalizeAppSettings(
     editorWordWrap: normalizeEditorWordWrap(settings?.editorWordWrap),
     showColumnTypes: normalizeShowColumnTypes(settings?.showColumnTypes),
     queryRowLimit: normalizeQueryRowLimit(settings?.queryRowLimit),
+    navigatorPaneRatio: normalizeNavigatorPaneRatio(settings?.navigatorPaneRatio),
     activeProjectRootPath: normalizeProjectRootPath(settings?.activeProjectRootPath),
   };
 }
@@ -111,6 +113,13 @@ function normalizeQueryRowLimit(value: unknown): number {
     return Math.round(value);
   }
   return DEFAULT_APP_SETTINGS.queryRowLimit;
+}
+
+function normalizeNavigatorPaneRatio(value: unknown): number {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return Math.min(Math.max(value, 0.175), 0.34);
+  }
+  return DEFAULT_APP_SETTINGS.navigatorPaneRatio;
 }
 
 function normalizeProjectRootPath(

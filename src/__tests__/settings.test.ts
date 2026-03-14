@@ -34,6 +34,7 @@ describe("loadAppSettings", () => {
           tabSwitchingMode: "lastViewed",
           editorWordWrap: "on",
           showColumnTypes: false,
+          navigatorPaneRatio: 0.24,
           activeProjectRootPath: "/tmp/project",
         },
       }),
@@ -42,6 +43,7 @@ describe("loadAppSettings", () => {
     expect(result.tabSwitchingMode).toBe("lastViewed");
     expect(result.editorWordWrap).toBe("on");
     expect(result.showColumnTypes).toBe(false);
+    expect(result.navigatorPaneRatio).toBe(0.24);
     expect(result.activeProjectRootPath).toBe("/tmp/project");
   });
 
@@ -142,5 +144,41 @@ describe("loadAppSettings", () => {
     );
     const result = await loadAppSettings();
     expect(result.queryRowLimit).toBe(1000);
+  });
+
+  it("defaults navigatorPaneRatio when missing", async () => {
+    mockExists.mockResolvedValue(true);
+    mockReadTextFile.mockResolvedValue(
+      JSON.stringify({
+        version: 1,
+        settings: { tabSwitchingMode: "cycle" },
+      }),
+    );
+    const result = await loadAppSettings();
+    expect(result.navigatorPaneRatio).toBe(DEFAULT_APP_SETTINGS.navigatorPaneRatio);
+  });
+
+  it("clamps navigatorPaneRatio when stored value is too small", async () => {
+    mockExists.mockResolvedValue(true);
+    mockReadTextFile.mockResolvedValue(
+      JSON.stringify({
+        version: 1,
+        settings: { navigatorPaneRatio: 0.05 },
+      }),
+    );
+    const result = await loadAppSettings();
+    expect(result.navigatorPaneRatio).toBe(0.175);
+  });
+
+  it("clamps navigatorPaneRatio when stored value is too large", async () => {
+    mockExists.mockResolvedValue(true);
+    mockReadTextFile.mockResolvedValue(
+      JSON.stringify({
+        version: 1,
+        settings: { navigatorPaneRatio: 0.9 },
+      }),
+    );
+    const result = await loadAppSettings();
+    expect(result.navigatorPaneRatio).toBe(0.34);
   });
 });

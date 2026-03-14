@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { useEffectEvent } from "react";
 
 interface SplitPaneProps {
@@ -6,7 +6,21 @@ interface SplitPaneProps {
   defaultRatio?: number;
   minPrimary?: number;
   minSecondary?: number;
+  onRatioCommit?: (ratio: number) => void;
   children: [ReactNode, ReactNode];
+}
+
+export function clampPaneRatio(
+  pointerOffset: number,
+  totalSize: number,
+  minPrimary: number,
+  minSecondary: number,
+) {
+  const minOffset = minPrimary;
+  const maxOffset = Math.max(minPrimary, totalSize - minSecondary);
+  const clampedOffset = Math.min(Math.max(pointerOffset, minOffset), maxOffset);
+
+  return clampedOffset / totalSize;
 }
 
 export function SplitPane({
@@ -14,11 +28,21 @@ export function SplitPane({
   defaultRatio = 0.3,
   minPrimary = 220,
   minSecondary = 220,
+  onRatioCommit,
   children,
 }: SplitPaneProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [ratio, setRatio] = useState(defaultRatio);
   const dividerSize = direction === "vertical" ? 4 : 6;
+  const ratioRef = useRef(ratio);
+
+  useEffect(() => {
+    setRatio(defaultRatio);
+  }, [defaultRatio]);
+
+  useEffect(() => {
+    ratioRef.current = ratio;
+  }, [ratio]);
 
   const handlePointerMove = useEffectEvent((event: PointerEvent) => {
     const container = containerRef.current;
@@ -31,18 +55,14 @@ export function SplitPane({
     const pointerOffset =
       direction === "horizontal" ? event.clientX - rect.left : event.clientY - rect.top;
 
-    const clamped = Math.min(
-      Math.max(pointerOffset, minPrimary),
-      totalSize - minSecondary,
-    );
-
-    setRatio(clamped / totalSize);
+    setRatio(clampPaneRatio(pointerOffset, totalSize, minPrimary, minSecondary));
   });
 
   function beginDrag(pointerId: number) {
     const handlePointerUp = () => {
       window.removeEventListener("pointermove", handlePointerMove); // eslint-disable-line react-hooks/rules-of-hooks -- useEffectEvent is stable
       window.removeEventListener("pointerup", handlePointerUp);
+      onRatioCommit?.(ratioRef.current);
     };
 
     window.addEventListener("pointermove", handlePointerMove); // eslint-disable-line react-hooks/rules-of-hooks -- useEffectEvent is stable
@@ -54,10 +74,15 @@ export function SplitPane({
   }
 
   const primaryTemplate = `${Math.round(ratio * 1000) / 10}%`;
+  const primaryTrack = `clamp(${minPrimary}px, ${primaryTemplate}, calc(100% - ${minSecondary + dividerSize}px))`;
   const style: CSSProperties =
     direction === "horizontal"
-      ? { gridTemplateColumns: `${primaryTemplate} ${dividerSize}px minmax(0, 1fr)` }
-      : { gridTemplateRows: `${primaryTemplate} ${dividerSize}px minmax(0, 1fr)` };
+      ? {
+          gridTemplateColumns: `${primaryTrack} ${dividerSize}px minmax(${minSecondary}px, 1fr)`,
+        }
+      : {
+          gridTemplateRows: `${primaryTrack} ${dividerSize}px minmax(${minSecondary}px, 1fr)`,
+        };
 
   return (
     <div

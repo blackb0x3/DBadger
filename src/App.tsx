@@ -307,7 +307,19 @@ function App() {
             ) : (
               <div className="h-full overflow-hidden rounded-[32px] border border-slate-900 bg-[#09111a] shadow-[0_24px_80px_rgba(0,0,0,0.45)]">
                 <ErrorBoundary>
-                  <SplitPane direction="horizontal" defaultRatio={0.28} minPrimary={260} minSecondary={520}>
+                  <SplitPane
+                    direction="horizontal"
+                    defaultRatio={settings.navigatorPaneRatio}
+                    minPrimary={220}
+                    minSecondary={520}
+                    onRatioCommit={(navigatorPaneRatio) => {
+                      if (Math.abs(settings.navigatorPaneRatio - navigatorPaneRatio) < 0.005) {
+                        return;
+                      }
+
+                      handleUpdateSettings({ navigatorPaneRatio });
+                    }}
+                  >
                     <SchemaBrowser
                       project={activeProject}
                       projectTreeState={projectTreeState}
