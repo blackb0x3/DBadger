@@ -430,14 +430,61 @@ fn azure_column_data_to_json(value: &ColumnData<'static>) -> Value {
         ColumnData::Binary(Some(value)) => Value::String(format!("binary({} bytes)", value.len())),
         ColumnData::Numeric(Some(value)) => Value::String(value.to_string()),
         ColumnData::Xml(Some(value)) => Value::String(value.to_string()),
-        ColumnData::DateTime(Some(value)) => Value::String(format!("{value:?}")),
-        ColumnData::SmallDateTime(Some(value)) => Value::String(format!("{value:?}")),
-        ColumnData::Time(Some(value)) => Value::String(format!("{value:?}")),
-        ColumnData::Date(Some(value)) => Value::String(format!("{value:?}")),
-        ColumnData::DateTime2(Some(value)) => Value::String(format!("{value:?}")),
-        ColumnData::DateTimeOffset(Some(value)) => Value::String(format!("{value:?}")),
+        ColumnData::DateTime(Some(value)) => {
+            Value::String(tiberius_datetime_to_iso(value.days() as i64, value.seconds_fragments() as f64 / 300.0))
+        }
+        ColumnData::SmallDateTime(Some(value)) => {
+            Value::String(tiberius_datetime_to_iso(value.days() as i64, value.seconds_fragments() as f64 / 300.0))
+        }
+        ColumnData::Time(Some(value)) => {
+            Value::String(tiberius_time_to_iso(value.increments(), value.scale()))
+        }
+        ColumnData::Date(Some(value)) => {
+            let base = chrono::NaiveDate::from_ymd_opt(1, 1, 1).unwrap();
+            let date = base + chrono::Duration::days(value.days() as i64);
+            Value::String(date.format("%Y-%m-%d").to_string())
+        }
+        ColumnData::DateTime2(Some(value)) => {
+            let base = chrono::NaiveDate::from_ymd_opt(1, 1, 1).unwrap();
+            let date = base + chrono::Duration::days(value.date().days() as i64);
+            let time = tiberius_increments_to_time(value.time().increments(), value.time().scale());
+            Value::String(chrono::NaiveDateTime::new(date, time).format("%Y-%m-%dT%H:%M:%S").to_string())
+        }
+        ColumnData::DateTimeOffset(Some(value)) => {
+            let base = chrono::NaiveDate::from_ymd_opt(1, 1, 1).unwrap();
+            let dt2 = value.datetime2();
+            let date = base + chrono::Duration::days(dt2.date().days() as i64);
+            let time = tiberius_increments_to_time(dt2.time().increments(), dt2.time().scale());
+            let naive = chrono::NaiveDateTime::new(date, time);
+            let offset = chrono::FixedOffset::east_opt(value.offset() as i32 * 60)
+                .unwrap_or(chrono::FixedOffset::east_opt(0).unwrap());
+            Value::String(naive.and_local_timezone(offset).unwrap().to_rfc3339())
+        }
         _ => Value::Null,
     }
+}
+
+/// Convert tiberius DateTime/SmallDateTime (days since 1900-01-01 + fractional seconds) to ISO string.
+fn tiberius_datetime_to_iso(days_since_1900: i64, total_seconds: f64) -> String {
+    let base = chrono::NaiveDate::from_ymd_opt(1900, 1, 1).unwrap();
+    let date = base + chrono::Duration::days(days_since_1900);
+    let secs = total_seconds as u32;
+    let nanos = ((total_seconds - secs as f64) * 1_000_000_000.0) as u32;
+    let time = chrono::NaiveTime::from_num_seconds_from_midnight_opt(secs, nanos).unwrap_or_default();
+    chrono::NaiveDateTime::new(date, time).format("%Y-%m-%dT%H:%M:%S").to_string()
+}
+
+/// Convert tiberius Time increments + scale to a NaiveTime.
+fn tiberius_increments_to_time(increments: u64, scale: u8) -> chrono::NaiveTime {
+    let total_seconds = increments as f64 / 10f64.powi(scale as i32);
+    let secs = total_seconds as u32;
+    let nanos = ((total_seconds - secs as f64) * 1_000_000_000.0) as u32;
+    chrono::NaiveTime::from_num_seconds_from_midnight_opt(secs, nanos).unwrap_or_default()
+}
+
+/// Convert tiberius Time to ISO string.
+fn tiberius_time_to_iso(increments: u64, scale: u8) -> String {
+    tiberius_increments_to_time(increments, scale).format("%H:%M:%S").to_string()
 }
 
 fn azure_query_should_fetch_rows(query: &str) -> bool {
