@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "dbadger",
+        "title": "DBadger",
         "width": 800,
         "height": 600
       }
