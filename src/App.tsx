@@ -30,6 +30,7 @@ function App() {
     loadSettings,
     applySettings,
     saveSettings,
+    saveSettingsPatch,
     handleUpdateSettings,
   } = useAppSettings(pushToast);
   const {
@@ -83,6 +84,8 @@ function App() {
     saveDirtyFileTabs,
     runQuery,
     cancelQuery,
+    restoreScratchpadSession,
+    getScratchpadSession,
   } = useQueryTabs(
     connections,
     activeConnectionId,
@@ -114,6 +117,7 @@ function App() {
 
     if (settingsResult.status === "fulfilled") {
       applySettings(settingsResult.value);
+      restoreScratchpadSession(settingsResult.value.workspace.scratchpadSession);
       if (settingsResult.value.activeProjectRootPath) {
         void restoreProject(settingsResult.value.activeProjectRootPath);
       }
@@ -151,6 +155,14 @@ function App() {
     }
   }
 
+  async function persistScratchpadsBeforeClose() {
+    return saveSettingsPatch({
+      workspace: {
+        scratchpadSession: getScratchpadSession(),
+      },
+    });
+  }
+
   async function handleWindowCloseSave() {
     setClosingWindow(true);
 
@@ -158,6 +170,12 @@ function App() {
       const saved = await saveDirtyFileTabs();
 
       if (!saved) {
+        return;
+      }
+
+      const preserved = await persistScratchpadsBeforeClose();
+
+      if (!preserved) {
         return;
       }
 
@@ -169,8 +187,20 @@ function App() {
   }
 
   async function handleWindowCloseDiscard() {
-    setIsWindowCloseConfirmOpen(false);
-    await finishWindowClose();
+    setClosingWindow(true);
+
+    try {
+      const preserved = await persistScratchpadsBeforeClose();
+
+      if (!preserved) {
+        return;
+      }
+
+      setIsWindowCloseConfirmOpen(false);
+      await finishWindowClose();
+    } finally {
+      setClosingWindow(false);
+    }
   }
 
   function handleWindowCloseCancel() {
@@ -187,6 +217,12 @@ function App() {
     }
 
     if (dirtyFileTabs.length === 0) {
+      const preserved = await persistScratchpadsBeforeClose();
+
+      if (!preserved) {
+        return;
+      }
+
       await finishWindowClose();
       return;
     }

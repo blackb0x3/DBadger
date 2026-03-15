@@ -99,6 +99,7 @@ export interface StoredConnections {
 export interface AppSettings {
   workspace: {
     tabSwitchingMode: TabSwitchingMode;
+    scratchpadSession: ScratchpadSession;
   };
   editor: {
     wordWrap: EditorWordWrapMode;
@@ -157,6 +158,18 @@ export interface SchemaNode {
 export interface WorkspaceProject {
   rootPath: string;
   name: string;
+}
+
+export interface ScratchpadTabSnapshot {
+  id: string;
+  title: string;
+  connectionId?: string;
+  query: string;
+}
+
+export interface ScratchpadSession {
+  tabs: ScratchpadTabSnapshot[];
+  activeTabId?: string;
 }
 
 export type ProjectEntryKind = "directory" | "file";

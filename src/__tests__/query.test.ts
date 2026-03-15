@@ -6,8 +6,10 @@ import {
   getLanguageForConnection,
   isFileQueryTab,
   isQueryTabDirty,
+  makeScratchpadSession,
   makeFileQueryTab,
   makeQueryTab,
+  restoreScratchpadTab,
 } from "../lib/query";
 import type { ConnectionConfig } from "../types";
 
@@ -57,6 +59,51 @@ describe("makeFileQueryTab", () => {
     expect(tab.source).toEqual({ kind: "file", path: "/tmp/query.sql" });
     expect(tab.savedQuery).toBe("select 1;");
     expect(isFileQueryTab(tab)).toBe(true);
+  });
+});
+
+describe("scratchpad sessions", () => {
+  it("serializes only scratchpad tabs", () => {
+    const scratchpad = {
+      ...makeQueryTab(0),
+      id: "scratch-1",
+      title: "Notes",
+      query: "select 1;",
+    };
+    const fileTab = makeFileQueryTab({
+      path: "/tmp/query.sql",
+      title: "query.sql",
+      query: "select 2;",
+    });
+
+    expect(makeScratchpadSession([scratchpad, fileTab], scratchpad.id)).toEqual({
+      tabs: [
+        {
+          id: "scratch-1",
+          title: "Notes",
+          query: "select 1;",
+          connectionId: undefined,
+        },
+      ],
+      activeTabId: "scratch-1",
+    });
+  });
+
+  it("restores scratchpads as scratchpad query tabs", () => {
+    expect(
+      restoreScratchpadTab({
+        id: "scratch-1",
+        title: "Notes",
+        connectionId: "pg-1",
+        query: "select 1;",
+      }),
+    ).toEqual({
+      id: "scratch-1",
+      title: "Notes",
+      connectionId: "pg-1",
+      query: "select 1;",
+      source: { kind: "scratchpad" },
+    });
   });
 });
 

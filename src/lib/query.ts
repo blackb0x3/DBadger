@@ -3,6 +3,8 @@ import type {
   DatabaseKind,
   QueryTab,
   QueryTabSource,
+  ScratchpadSession,
+  ScratchpadTabSnapshot,
 } from "../types";
 
 const DEFAULT_SQL_QUERY = `SELECT table_name
@@ -98,6 +100,41 @@ export function makeFileQueryTab(args: {
       path: args.path,
     },
     savedQuery: args.query,
+  };
+}
+
+export function makeScratchpadSession(
+  tabs: QueryTab[],
+  activeTabId?: string,
+): ScratchpadSession {
+  const scratchpadTabs = tabs
+    .filter((tab) => !isFileQueryTab(tab))
+    .map((tab) => ({
+      id: tab.id,
+      title: tab.title,
+      connectionId: tab.connectionId,
+      query: tab.query,
+    }));
+  const resolvedActiveTabId =
+    activeTabId && scratchpadTabs.some((tab) => tab.id === activeTabId)
+      ? activeTabId
+      : scratchpadTabs[0]?.id;
+
+  return {
+    tabs: scratchpadTabs,
+    activeTabId: resolvedActiveTabId,
+  };
+}
+
+export function restoreScratchpadTab(
+  snapshot: ScratchpadTabSnapshot,
+): QueryTab {
+  return {
+    id: snapshot.id,
+    title: snapshot.title,
+    connectionId: snapshot.connectionId,
+    query: snapshot.query,
+    source: { kind: "scratchpad" },
   };
 }
 

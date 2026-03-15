@@ -9,8 +9,10 @@ import {
 import {
   isFileQueryTab,
   isQueryTabDirty,
+  makeScratchpadSession,
   makeFileQueryTab,
   makeQueryTab,
+  restoreScratchpadTab,
 } from "../lib/query";
 import {
   pickQueryFile,
@@ -32,6 +34,7 @@ import {
   type ConnectionConfig,
   type QueryExecutionResult,
   type QueryTab,
+  type ScratchpadSession,
 } from "../types";
 
 interface TabSwitchSession {
@@ -69,26 +72,14 @@ export function useQueryTabs(
   // Sync tabs with connections
   useEffect(() => {
     setTabs((currentTabs) => {
-      if (currentTabs.length > 0) {
-        return currentTabs.map((tab) =>
-          tab.connectionId &&
-          !connections.some(
-            (connection) => connection.id === tab.connectionId,
-          )
-            ? { ...tab, connectionId: undefined }
-            : tab,
-        );
-      }
-
-      const connection = connections.find(
-        (entry) => entry.id === activeConnectionId,
+      return currentTabs.map((tab) =>
+        tab.connectionId &&
+        !connections.some((connection) => connection.id === tab.connectionId)
+          ? { ...tab, connectionId: undefined }
+          : tab,
       );
-      const nextTab = makeQueryTab(0, connection);
-      setActiveTabId(nextTab.id);
-      setTabHistory([nextTab.id]);
-      return [nextTab];
     });
-  }, [activeConnectionId, connections]);
+  }, [connections]);
 
   // Ensure active tab exists
   useEffect(() => {
@@ -293,10 +284,9 @@ export function useQueryTabs(
     );
 
     if (remainingTabs.length === 0) {
-      const replacementTab = makeQueryTab(0);
-      setTabs([replacementTab]);
-      setActiveTabId(replacementTab.id);
-      setTabHistory([replacementTab.id]);
+      setTabs([]);
+      setActiveTabId(undefined);
+      setTabHistory([]);
     } else {
       setTabs(remainingTabs);
       setTabHistory(remainingHistory);
@@ -610,6 +600,27 @@ export function useQueryTabs(
     }
   }
 
+  function restoreScratchpadSession(session: ScratchpadSession) {
+    if (tabs.length > 0) {
+      return;
+    }
+
+    const restoredTabs = session.tabs.map(restoreScratchpadTab);
+    const nextActiveTabId =
+      session.activeTabId &&
+      restoredTabs.some((tab) => tab.id === session.activeTabId)
+        ? session.activeTabId
+        : restoredTabs[0]?.id;
+
+    setTabs(restoredTabs);
+    setActiveTabId(nextActiveTabId);
+    setTabHistory(nextActiveTabId ? [nextActiveTabId] : []);
+  }
+
+  function getScratchpadSession() {
+    return makeScratchpadSession(tabs, activeTabId);
+  }
+
   return {
     tabs,
     activeTab,
@@ -630,6 +641,8 @@ export function useQueryTabs(
     saveDirtyFileTabs,
     runQuery,
     cancelQuery,
+    restoreScratchpadSession,
+    getScratchpadSession,
   };
 }
 

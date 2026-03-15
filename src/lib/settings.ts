@@ -10,6 +10,8 @@ import type {
   AppSettings,
   AppSettingsPath,
   EditorWordWrapMode,
+  ScratchpadSession,
+  ScratchpadTabSnapshot,
   StoredAppSettings,
   TabSwitchingMode,
 } from "../types";
@@ -45,6 +47,9 @@ interface AppSettingsInput {
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   workspace: {
     tabSwitchingMode: "cycle",
+    scratchpadSession: {
+      tabs: [],
+    },
   },
   editor: {
     wordWrap: "off",
@@ -261,6 +266,9 @@ function normalizeAppSettings(
       tabSwitchingMode: normalizeTabSwitchingMode(
         settings?.workspace?.tabSwitchingMode,
       ),
+      scratchpadSession: normalizeScratchpadSession(
+        settings?.workspace?.scratchpadSession,
+      ),
     },
     editor: {
       wordWrap: normalizeEditorWordWrap(settings?.editor?.wordWrap),
@@ -313,5 +321,61 @@ function normalizeNavigatorPaneRatio(value: unknown): number {
 function normalizeProjectRootPath(
   value: string | undefined,
 ): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+function normalizeScratchpadSession(value: unknown): ScratchpadSession {
+  if (typeof value !== "object" || value === null) {
+    return { tabs: [] };
+  }
+
+  const obj = value as Record<string, unknown>;
+  const seenIds = new Set<string>();
+  const tabs = Array.isArray(obj.tabs)
+    ? obj.tabs.flatMap((tab, index) => {
+        const normalized = normalizeScratchpadTab(tab, index);
+
+        if (!normalized || seenIds.has(normalized.id)) {
+          return [];
+        }
+
+        seenIds.add(normalized.id);
+        return [normalized];
+      })
+    : [];
+
+  const activeTabId =
+    typeof obj.activeTabId === "string" &&
+    tabs.some((tab) => tab.id === obj.activeTabId)
+      ? obj.activeTabId
+      : tabs[0]?.id;
+
+  return {
+    tabs,
+    activeTabId,
+  };
+}
+
+function normalizeScratchpadTab(
+  value: unknown,
+  index: number,
+): ScratchpadTabSnapshot | null {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+
+  const obj = value as Record<string, unknown>;
+  const id = normalizeNonEmptyString(obj.id) ?? `scratchpad-${index + 1}`;
+  const title = normalizeNonEmptyString(obj.title) ?? `Scratch ${index + 1}`;
+
+  return {
+    id,
+    title,
+    connectionId: normalizeNonEmptyString(obj.connectionId),
+    query: typeof obj.query === "string" ? obj.query : "",
+  };
+}
+
+function normalizeNonEmptyString(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }

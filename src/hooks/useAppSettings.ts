@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   applyAppSettingsPatch,
   DEFAULT_APP_SETTINGS,
@@ -12,12 +12,14 @@ import { extractErrorMessage, type AppSettings, type AppToast } from "../types";
 export function useAppSettings(pushToast: (toast: Omit<AppToast, "id">) => void) {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
   const [savingSettings, setSavingSettings] = useState(false);
+  const settingsRef = useRef(DEFAULT_APP_SETTINGS);
 
   async function loadSettings(): Promise<AppSettings> {
     return loadAppSettings();
   }
 
   function applySettings(loaded: AppSettings) {
+    settingsRef.current = loaded;
     setSettings(loaded);
   }
 
@@ -26,6 +28,7 @@ export function useAppSettings(pushToast: (toast: Omit<AppToast, "id">) => void)
 
     try {
       await saveAppSettings(nextSettings);
+      settingsRef.current = nextSettings;
       setSettings(nextSettings);
     } catch (error) {
       pushToast({
@@ -48,20 +51,27 @@ export function useAppSettings(pushToast: (toast: Omit<AppToast, "id">) => void)
     }
   }
 
+  async function saveSettingsPatch(patch: AppSettingsPatch) {
+    try {
+      await persistSettings(applyAppSettingsPatch(settingsRef.current, patch));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   function handleUpdateSettings(patch: AppSettingsPatch) {
     void (async () => {
-      try {
-        await persistSettings(applyAppSettingsPatch(settings, patch));
-      } catch {
-        return;
-      }
+      await saveSettingsPatch(patch);
     })();
   }
 
   function handleResetSettings() {
     void (async () => {
       try {
-        await persistSettings(makeResetAppSettings(settings.activeProjectRootPath));
+        await persistSettings(
+          makeResetAppSettings(settingsRef.current.activeProjectRootPath),
+        );
         pushToast({
           tone: "success",
           title: "Settings reset",
@@ -79,6 +89,7 @@ export function useAppSettings(pushToast: (toast: Omit<AppToast, "id">) => void)
     loadSettings,
     applySettings,
     saveSettings,
+    saveSettingsPatch,
     handleUpdateSettings,
     handleResetSettings,
   };

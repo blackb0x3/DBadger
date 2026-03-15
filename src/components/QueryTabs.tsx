@@ -145,6 +145,7 @@ export function QueryTabs({
           <select
             className="db-input !w-56 shrink-0"
             value={activeTab?.connectionId ?? ""}
+            disabled={!activeTab}
             onChange={(event) =>
               activeTab
                 ? onUpdateTab(activeTab.id, {
@@ -225,7 +226,7 @@ export function QueryTabs({
                       Scratchpad
                     </span>
                   )}
-                  {tabs.length > 1 && !tabIsEditing ? (
+                  {!tabIsEditing ? (
                     <button
                       type="button"
                       className="shrink-0 text-slate-500 transition group-hover:text-slate-300"
@@ -255,7 +256,9 @@ export function QueryTabs({
             +
           </button>
           <span className="hidden shrink-0 text-[10px] uppercase tracking-[0.16em] text-slate-500 xl:inline">
-            {getLanguageForConnection(activeConnection)} · {activeTabIsFile ? "File" : "Scratchpad"}
+            {activeTab
+              ? `${getLanguageForConnection(activeConnection)} · ${activeTabIsFile ? "File" : "Scratchpad"}`
+              : "No tab open"}
           </span>
           {running ? (
             <button
@@ -303,7 +306,18 @@ export function QueryTabs({
               wordWrap: editorWordWrap,
             }}
           />
-        ) : null}
+        ) : (
+          <div className="flex h-full items-center justify-center px-6 text-center">
+            <div>
+              <p className="text-sm font-medium text-slate-200">
+                No query tabs open
+              </p>
+              <p className="mt-2 text-sm text-slate-500">
+                Create a new tab or open a query file to start working.
+              </p>
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );
