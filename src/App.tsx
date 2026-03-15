@@ -456,6 +456,9 @@ function WindowCloseConfirmDialog({
     return null;
   }
 
+  const tabLabel = dirtyFileCount === 1 ? "file tab" : "file tabs";
+  const verb = dirtyFileCount === 1 ? "has" : "have";
+
   return (
     <div className="fixed inset-0 z-50 flex bg-slate-950/80 backdrop-blur-sm">
       <div className="m-auto w-[min(520px,92vw)] rounded-[28px] border border-slate-800 bg-[#0c1321] p-6 shadow-[0_40px_120px_rgba(0,0,0,0.6)]">
@@ -466,9 +469,9 @@ function WindowCloseConfirmDialog({
           Close DBadger?
         </h2>
         <p className="mt-3 text-sm leading-6 text-slate-400">
-          {dirtyFileCount} file tab{dirtyFileCount === 1 ? "" : "s"} still have
-          unsaved changes. Save them before closing, discard the changes, or
-          cancel and stay in the workspace.
+          {dirtyFileCount} {tabLabel} still {verb} unsaved changes. Save them
+          before closing, discard the changes, or cancel and stay in the
+          workspace.
         </p>
         <div className="mt-6 flex flex-wrap justify-end gap-3">
           <button
