@@ -1,3 +1,4 @@
+import Editor, { type OnMount } from "@monaco-editor/react";
 import {
   flexRender,
   getCoreRowModel,
@@ -34,6 +35,7 @@ import {
   resolveResultOutputFormat,
   toTableJsonValue,
 } from "../lib/resultFormats";
+import { configureMonaco } from "../lib/monaco";
 import { toCsv, toJsonExport } from "../lib/resultExport";
 import { JsonTree } from "./JsonTree";
 
@@ -475,15 +477,71 @@ function MessageResultView({
 }
 
 function JsonResultView({ value }: { value: JsonValue }) {
+  const [jsonViewMode, setJsonViewMode] = useState<"preview" | "raw">("preview");
+  const rawJson = useMemo(() => JSON.stringify(value, null, 2), [value]);
+
+  const handleMount: OnMount = (editor, monaco) => {
+    configureMonaco(monaco);
+    monaco.editor.setTheme("dbadger-dark");
+    void editor.getAction("editor.action.formatDocument")?.run();
+  };
+
   return (
     <section className="h-full overflow-auto bg-[#09111a] p-4">
-      <div className="rounded-[24px] border border-slate-800 bg-[#0b111d] p-4">
+      <div className="flex h-full min-h-0 flex-col rounded-[24px] border border-slate-800 bg-[#0b111d] p-4">
         <div className="mb-3 flex items-center justify-between gap-3">
           <h3 className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">
             JSON view
           </h3>
+          <div className="flex items-center gap-1 rounded-full border border-slate-800 bg-slate-950/80 p-1">
+            <button
+              type="button"
+              className={`rounded-full px-3 py-1 text-[11px] uppercase tracking-[0.16em] transition ${
+                jsonViewMode === "preview"
+                  ? "bg-amber-300/16 text-amber-100"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+              onClick={() => setJsonViewMode("preview")}
+            >
+              Preview
+            </button>
+            <button
+              type="button"
+              className={`rounded-full px-3 py-1 text-[11px] uppercase tracking-[0.16em] transition ${
+                jsonViewMode === "raw"
+                  ? "bg-amber-300/16 text-amber-100"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+              onClick={() => setJsonViewMode("raw")}
+            >
+              Raw
+            </button>
+          </div>
         </div>
-        <JsonTree value={value} label="results" />
+        <div className="min-h-0 flex-1 overflow-auto">
+          {jsonViewMode === "preview" ? (
+            <JsonTree value={value} label="results" />
+          ) : (
+            <Editor
+              height="100%"
+              defaultLanguage="json"
+              value={rawJson}
+              onMount={handleMount}
+              options={{
+                readOnly: true,
+                wordWrap: "on",
+                minimap: { enabled: false },
+                scrollBeyondLastLine: false,
+                overviewRulerBorder: false,
+                folding: true,
+                lineNumbers: "on",
+                glyphMargin: false,
+                renderLineHighlight: "none",
+                automaticLayout: true,
+              }}
+            />
+          )}
+        </div>
       </div>
     </section>
   );

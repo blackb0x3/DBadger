@@ -9,6 +9,14 @@ export function configureMonaco(monaco: Monaco) {
 
   didInit = true;
 
+  monaco.languages.json.jsonDefaults.setDiagnosticsOptions({
+    validate: true,
+    allowComments: false,
+    trailingCommas: "error",
+    schemaValidation: "error",
+    comments: "error",
+  });
+
   monaco.languages.register({ id: "cypher" });
   monaco.languages.setMonarchTokensProvider("cypher", {
     tokenizer: {
