@@ -2,15 +2,15 @@ use std::{collections::HashMap, sync::Mutex, time::Instant};
 
 use anyhow::{Context, Result};
 use async_trait::async_trait;
-use neo4rs::{query as neo_query, ConfigBuilder, Graph};
+use neo4rs::{query as neo_query, ConfigBuilder, Graph, Node, Path, Relation, UnboundedRelation};
 use serde_json::{Map, Value};
 
 static NEO4J_GRAPH_CACHE: std::sync::LazyLock<Mutex<HashMap<String, Graph>>> =
     std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 
 use super::{
-    schema_node, single_execution_result, DatabaseAdapter, QueryExecutionResult,
-    QueryResultSetData, ResultSummary, SchemaNode,
+    schema_node, single_execution_result, DatabaseAdapter, GraphResultData, GraphResultEdge,
+    GraphResultNode, QueryExecutionResult, QueryResultSetData, ResultSummary, SchemaNode,
 };
 
 pub(crate) struct Neo4jAdapter {
@@ -81,11 +81,13 @@ impl DatabaseAdapter for Neo4jAdapter {
         if should_stream_rows {
             let mut stream = graph.execute(neo_query(query)).await?;
             let mut documents = Vec::new();
+            let mut graph_data = GraphAccumulator::default();
 
             while let Some(row) = stream.next().await? {
                 if documents.len() >= limit {
                     break;
                 }
+                graph_data.capture_row(&row);
                 documents.push(row.to::<Value>().unwrap_or_else(|_| neo_row_to_json(&row)));
             }
             let row_count = documents.len();
@@ -98,6 +100,7 @@ impl DatabaseAdapter for Neo4jAdapter {
                         rows: Some(row_count),
                         details: None,
                     }),
+                    graph: graph_data.into_graph_result(),
                 },
                 started_at,
             ));
@@ -149,4 +152,181 @@ fn neo_row_to_json(row: &neo4rs::Row) -> Value {
         map.insert(field_name, field_value);
     }
     Value::Object(map)
+}
+
+#[derive(Default)]
+struct GraphAccumulator {
+    nodes: HashMap<String, GraphResultNode>,
+    edges: HashMap<String, GraphResultEdge>,
+}
+
+impl GraphAccumulator {
+    fn capture_row(&mut self, row: &neo4rs::Row) {
+        for key in row.keys() {
+            let field_name = key.to_string();
+
+            if let Ok(path) = row.get::<Path>(&field_name) {
+                self.add_path(path);
+                continue;
+            }
+            if let Ok(paths) = row.get::<Vec<Path>>(&field_name) {
+                for path in paths {
+                    self.add_path(path);
+                }
+                continue;
+            }
+            if let Ok(node) = row.get::<Node>(&field_name) {
+                self.add_node(node);
+                continue;
+            }
+            if let Ok(nodes) = row.get::<Vec<Node>>(&field_name) {
+                for node in nodes {
+                    self.add_node(node);
+                }
+                continue;
+            }
+            if let Ok(relation) = row.get::<Relation>(&field_name) {
+                self.add_relation(relation);
+                continue;
+            }
+            if let Ok(relations) = row.get::<Vec<Relation>>(&field_name) {
+                for relation in relations {
+                    self.add_relation(relation);
+                }
+            }
+        }
+    }
+
+    fn add_node(&mut self, node: Node) {
+        let id = node.id().to_string();
+        let next = GraphResultNode {
+            id: id.clone(),
+            labels: node.labels().into_iter().map(str::to_string).collect(),
+            properties: element_properties(node.keys(), |key| node.get::<Value>(key)),
+        };
+
+        self.nodes
+            .entry(id)
+            .and_modify(|current| {
+                if current.labels.is_empty() {
+                    current.labels = next.labels.clone();
+                }
+                if current.properties.is_empty() {
+                    current.properties = next.properties.clone();
+                }
+            })
+            .or_insert(next);
+    }
+
+    fn add_relation(&mut self, relation: Relation) {
+        let start_node_id = relation.start_node_id().to_string();
+        let end_node_id = relation.end_node_id().to_string();
+        self.ensure_placeholder_node(&start_node_id);
+        self.ensure_placeholder_node(&end_node_id);
+
+        let id = relation.id().to_string();
+        self.edges.entry(id.clone()).or_insert(GraphResultEdge {
+            id,
+            r#type: relation.typ().to_string(),
+            start_node_id,
+            end_node_id,
+            properties: element_properties(relation.keys(), |key| relation.get::<Value>(key)),
+        });
+    }
+
+    fn add_path(&mut self, path: Path) {
+        let nodes = path.nodes();
+        let rels = path.rels();
+        let indices = path.indices();
+
+        for node in nodes.iter().cloned() {
+            self.add_node(node);
+        }
+
+        let mut current_node_index = 0usize;
+
+        for chunk in indices.chunks(2) {
+            let [rel_index, next_node_ref] = chunk else {
+                continue;
+            };
+
+            let next_node_index = (*next_node_ref - 1) as usize;
+            if next_node_index >= nodes.len() {
+                continue;
+            }
+
+            let rel_position = rel_index.unsigned_abs() as usize;
+            if rel_position == 0 || rel_position > rels.len() {
+                continue;
+            }
+
+            let relation = rels[rel_position - 1].clone();
+            let current_node_id = nodes[current_node_index].id().to_string();
+            let next_node_id = nodes[next_node_index].id().to_string();
+
+            if *rel_index > 0 {
+                self.add_unbounded_relation(relation, &current_node_id, &next_node_id);
+            } else {
+                self.add_unbounded_relation(relation, &next_node_id, &current_node_id);
+            }
+
+            current_node_index = next_node_index;
+        }
+    }
+
+    fn add_unbounded_relation(
+        &mut self,
+        relation: UnboundedRelation,
+        start_node_id: &str,
+        end_node_id: &str,
+    ) {
+        self.ensure_placeholder_node(start_node_id);
+        self.ensure_placeholder_node(end_node_id);
+
+        let id = relation.id().to_string();
+        self.edges.entry(id.clone()).or_insert(GraphResultEdge {
+            id,
+            r#type: relation.typ().to_string(),
+            start_node_id: start_node_id.to_string(),
+            end_node_id: end_node_id.to_string(),
+            properties: element_properties(relation.keys(), |key| relation.get::<Value>(key)),
+        });
+    }
+
+    fn ensure_placeholder_node(&mut self, node_id: &str) {
+        self.nodes
+            .entry(node_id.to_string())
+            .or_insert_with(|| GraphResultNode {
+                id: node_id.to_string(),
+                labels: vec![],
+                properties: Map::new(),
+            });
+    }
+
+    fn into_graph_result(self) -> Option<GraphResultData> {
+        if self.nodes.is_empty() {
+            return None;
+        }
+
+        let mut nodes = self.nodes.into_values().collect::<Vec<_>>();
+        nodes.sort_by(|left, right| left.id.cmp(&right.id));
+
+        let mut edges = self.edges.into_values().collect::<Vec<_>>();
+        edges.sort_by(|left, right| left.id.cmp(&right.id));
+
+        Some(GraphResultData { nodes, edges })
+    }
+}
+
+fn element_properties(
+    keys: Vec<&str>,
+    mut get_value: impl FnMut(&str) -> Result<Value, neo4rs::DeError>,
+) -> Map<String, Value> {
+    let mut properties = Map::new();
+
+    for key in keys {
+        properties.insert(key.to_string(), get_value(key).unwrap_or(Value::Null));
+    }
+
+    properties
 }

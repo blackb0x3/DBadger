@@ -155,6 +155,31 @@ pub struct SqlResultColumn {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct GraphResultNode {
+    pub id: String,
+    pub labels: Vec<String>,
+    pub properties: Map<String, Value>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphResultEdge {
+    pub id: String,
+    pub r#type: String,
+    pub start_node_id: String,
+    pub end_node_id: String,
+    pub properties: Map<String, Value>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphResultData {
+    pub nodes: Vec<GraphResultNode>,
+    pub edges: Vec<GraphResultEdge>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct QueryExecutionResult {
     pub result_sets: Vec<QueryResultSet>,
     pub logs: Vec<QueryLogEntry>,
@@ -192,6 +217,7 @@ pub enum QueryResultSetData {
         documents: Vec<Value>,
         row_count: usize,
         summary: Option<ResultSummary>,
+        graph: Option<GraphResultData>,
     },
     Message {
         message: String,

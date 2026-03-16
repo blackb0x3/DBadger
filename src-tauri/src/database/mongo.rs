@@ -129,6 +129,7 @@ impl DatabaseAdapter for MongoAdapter {
                             rows: Some(row_count),
                             details: Some(Value::String(collection_name)),
                         }),
+                        graph: None,
                     },
                     started_at,
                 ))
@@ -160,6 +161,7 @@ impl DatabaseAdapter for MongoAdapter {
                             rows: Some(row_count),
                             details: Some(Value::String(collection_name)),
                         }),
+                        graph: None,
                     },
                     started_at,
                 ))
@@ -283,6 +285,7 @@ impl DatabaseAdapter for MongoAdapter {
                             rows: Some(1),
                             details: None,
                         }),
+                        graph: None,
                     },
                     started_at,
                 ))
@@ -304,6 +307,7 @@ impl DatabaseAdapter for MongoAdapter {
                                 rows: Some(1),
                                 details: Some(Value::String(collection_name)),
                             }),
+                            graph: None,
                         },
                         started_at,
                     )),
