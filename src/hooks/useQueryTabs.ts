@@ -25,6 +25,7 @@ import {
   getLastViewedCycleTabIds,
   modulo,
   recordTabVisit,
+  resolveTabIdAfterClose,
   resolveNextTabId,
 } from "../lib/tabs";
 import {
@@ -41,6 +42,10 @@ interface TabSwitchSession {
   modifierKey: "Control" | "Meta";
   candidateTabIds: string[];
   selectedIndex: number;
+}
+
+interface CloseTabOptions {
+  nextActiveTabMode?: "history" | "sequence";
 }
 
 export function useQueryTabs(
@@ -196,18 +201,17 @@ export function useQueryTabs(
     },
   );
 
-  // Keyboard shortcut handler
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (
-        event.key !== "Tab" ||
-        !(event.ctrlKey || event.metaKey) ||
-        event.altKey
-      ) {
-        return;
-      }
+  const handleKeyboardShortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) {
+      return;
+    }
 
-      if (isModalOpen() || tabs.length < 2) {
+    if (isModalOpen()) {
+      return;
+    }
+
+    if (event.key === "Tab") {
+      if (tabs.length < 2) {
         return;
       }
 
@@ -216,16 +220,43 @@ export function useQueryTabs(
         event.shiftKey ? "backward" : "forward",
         event.metaKey ? "Meta" : "Control",
       );
+      return;
+    }
+
+    if (!event.shiftKey && event.key.toLowerCase() === "t") {
+      event.preventDefault();
+      addTab();
+      return;
+    }
+
+    if (!event.shiftKey && event.key.toLowerCase() === "w" && activeTabId) {
+      event.preventDefault();
+      void closeTab(activeTabId, { nextActiveTabMode: "sequence" });
+    }
+  });
+
+  const handleKeyboardShortcutRelease = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key === tabSwitchSession?.modifierKey) {
+      setTabSwitchSession(null);
+    }
+  });
+
+  const handleKeyboardShortcutBlur = useEffectEvent(() => {
+    setTabSwitchSession(null);
+  });
+
+  // Keyboard shortcut handler
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      handleKeyboardShortcut(event);
     }
 
     function handleKeyUp(event: KeyboardEvent) {
-      if (event.key === tabSwitchSession?.modifierKey) {
-        setTabSwitchSession(null);
-      }
+      handleKeyboardShortcutRelease(event);
     }
 
     function handleWindowBlur() {
-      setTabSwitchSession(null);
+      handleKeyboardShortcutBlur();
     }
 
     window.addEventListener("keydown", handleKeyDown, true);
@@ -237,7 +268,7 @@ export function useQueryTabs(
       window.removeEventListener("keyup", handleKeyUp, true);
       window.removeEventListener("blur", handleWindowBlur);
     };
-  }, [isModalOpen, tabSwitchSession?.modifierKey, tabs.length]);
+  }, []);
 
   function addTab() {
     const connection = connections.find(
@@ -248,8 +279,12 @@ export function useQueryTabs(
     setActiveTabId(nextTab.id);
   }
 
-  async function closeTab(tabId: string) {
+  async function closeTab(tabId: string, options?: CloseTabOptions) {
     const tabToClose = tabs.find((tab) => tab.id === tabId);
+    const nextActiveTabId =
+      activeTabId === tabId && options?.nextActiveTabMode === "sequence"
+        ? resolveTabIdAfterClose(tabs, tabId)
+        : undefined;
 
     if (tabToClose && isQueryTabDirty(tabToClose)) {
       const closeDecision = await message(
@@ -293,9 +328,11 @@ export function useQueryTabs(
 
       if (activeTabId === tabId) {
         setActiveTabId(
-          remainingHistory.find((historyTabId) =>
-            remainingTabs.some((tab) => tab.id === historyTabId),
-          ) ?? remainingTabs[remainingTabs.length - 1]?.id,
+          nextActiveTabId ??
+            remainingHistory.find((historyTabId) =>
+              remainingTabs.some((tab) => tab.id === historyTabId),
+            ) ??
+            remainingTabs[remainingTabs.length - 1]?.id,
         );
       }
     }

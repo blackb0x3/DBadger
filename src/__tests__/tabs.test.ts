@@ -5,6 +5,7 @@ import {
   getLastViewedCycleTabIds,
   modulo,
   recordTabVisit,
+  resolveTabIdAfterClose,
   resolveNextTabId,
   upsertConnection,
 } from "../lib/tabs";
@@ -141,6 +142,32 @@ describe("resolveNextTabId", () => {
   it("falls back when activeTabId is not in tabs", () => {
     const tabs = [tab("a"), tab("b")];
     expect(resolveNextTabId(tabs, "missing", "cycle", [], "forward")).toBe("a");
+  });
+});
+
+describe("resolveTabIdAfterClose", () => {
+  it("returns undefined when closing the only tab", () => {
+    expect(resolveTabIdAfterClose([tab("a")], "a")).toBeUndefined();
+  });
+
+  it("activates the tab that shifts into the closed tab index", () => {
+    const tabs = [tab("a"), tab("b"), tab("c")];
+    expect(resolveTabIdAfterClose(tabs, "b")).toBe("c");
+  });
+
+  it("activates the next tab when closing the first tab", () => {
+    const tabs = [tab("a"), tab("b"), tab("c")];
+    expect(resolveTabIdAfterClose(tabs, "a")).toBe("b");
+  });
+
+  it("falls back to the previous tab when closing the last tab", () => {
+    const tabs = [tab("a"), tab("b"), tab("c")];
+    expect(resolveTabIdAfterClose(tabs, "c")).toBe("b");
+  });
+
+  it("falls back to the first tab when the closing tab is missing", () => {
+    const tabs = [tab("a"), tab("b")];
+    expect(resolveTabIdAfterClose(tabs, "missing")).toBe("a");
   });
 });
 

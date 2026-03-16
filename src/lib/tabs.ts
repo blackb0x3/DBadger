@@ -72,6 +72,25 @@ export function resolveNextTabId(
   return tabs[nextIndex]?.id;
 }
 
+export function resolveTabIdAfterClose(
+  tabs: QueryTab[],
+  closingTabId: string,
+) {
+  if (tabs.length < 2) {
+    return undefined;
+  }
+
+  const closingIndex = tabs.findIndex((tab) => tab.id === closingTabId);
+
+  if (closingIndex === -1) {
+    return tabs[0]?.id;
+  }
+
+  const remainingTabs = tabs.filter((tab) => tab.id !== closingTabId);
+  const nextIndex = Math.min(closingIndex, remainingTabs.length - 1);
+  return remainingTabs[nextIndex]?.id;
+}
+
 export function modulo(value: number, length: number) {
   return ((value % length) + length) % length;
 }
