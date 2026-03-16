@@ -11,7 +11,9 @@ import {
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type WheelEvent as ReactWheelEvent,
 } from "react";
@@ -54,6 +56,12 @@ const GRAPH_VIEWPORT = {
   width: 920,
   height: 560,
 };
+
+interface SelectedTableCell {
+  rowIndex: number;
+  columnKey: string;
+  clipboardText: string;
+}
 
 export function ResultsPanel({
   result,
@@ -369,14 +377,23 @@ function TableResultView({
   rows: Record<string, JsonValue>[];
   showColumnTypes: boolean;
 }) {
+  const [selectedCell, setSelectedCell] = useState<SelectedTableCell | null>(null);
   const columns = useMemo<ColumnDef<Record<string, JsonValue>>[]>(
     () =>
       resultColumns.map((column) => ({
         accessorKey: column.key,
         header: () => <TableColumnHeader column={column} showType={showColumnTypes} />,
-        cell: ({ getValue }) => <CellValue value={getValue<JsonValue>()} />,
+        cell: ({ getValue, row }) => (
+          <CellValue
+            value={getValue<JsonValue>()}
+            rowIndex={row.index}
+            columnKey={column.key}
+            selectedCell={selectedCell}
+            onSelectCell={setSelectedCell}
+          />
+        ),
       })),
-    [resultColumns, showColumnTypes],
+    [resultColumns, selectedCell, showColumnTypes],
   );
 
   const table = useReactTable({
@@ -394,8 +411,51 @@ function TableResultView({
     overscan: 20,
   });
 
+  useEffect(() => {
+    setSelectedCell(null);
+  }, [resultColumns, rows]);
+
+  async function copySelectedCell() {
+    if (!selectedCell || !navigator.clipboard?.writeText) {
+      return;
+    }
+
+    await navigator.clipboard.writeText(selectedCell.clipboardText);
+  }
+
+  function handleKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const target = event.target;
+    if (
+      target instanceof HTMLElement &&
+      (target.isContentEditable ||
+        target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.tagName === "SELECT")
+    ) {
+      return;
+    }
+
+    if (
+      !selectedCell ||
+      !(event.ctrlKey || event.metaKey) ||
+      event.altKey ||
+      event.key.toLowerCase() !== "c"
+    ) {
+      return;
+    }
+
+    event.preventDefault();
+    void copySelectedCell();
+  }
+
   return (
-    <div ref={scrollRef} className="h-full overflow-auto bg-[#09111a]">
+    <div
+      ref={scrollRef}
+      className="h-full overflow-auto bg-[#09111a] outline-none"
+      tabIndex={0}
+      onKeyDown={handleKeyDown}
+      aria-label="Result table"
+    >
       <table className="min-w-full border-collapse text-left text-sm font-mono">
         <thead className="sticky top-0 z-10 bg-[#0f1724]">
           {table.getHeaderGroups().map((headerGroup) => (
@@ -403,7 +463,7 @@ function TableResultView({
               {headerGroup.headers.map((header) => (
                 <th
                   key={header.id}
-                  className="border-b border-slate-800 px-4 py-3 font-medium text-slate-300"
+                  className="border-b border-r border-slate-800 bg-[#0f1724] px-4 py-3 font-medium text-slate-300 last:border-r-0"
                 >
                   {header.isPlaceholder
                     ? null
@@ -434,13 +494,26 @@ function TableResultView({
             return (
               <tr
                 key={row.id}
-                className="border-b border-slate-900/80 hover:bg-slate-900/40"
+                className={`border-b border-slate-900/80 ${
+                  virtualRow.index % 2 === 0 ? "bg-slate-950/20" : "bg-slate-900/10"
+                } hover:bg-slate-900/35`}
               >
-                {row.getVisibleCells().map((cell) => (
-                  <td key={cell.id} className="align-top px-4 py-3 text-slate-100">
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </td>
-                ))}
+                {row.getVisibleCells().map((cell) => {
+                  const isSelected =
+                    selectedCell?.rowIndex === row.index &&
+                    selectedCell?.columnKey === cell.column.id;
+
+                  return (
+                    <td
+                      key={cell.id}
+                      className={`border-r border-slate-800/80 p-0 align-top text-slate-100 last:border-r-0 ${
+                        isSelected ? "bg-sky-400/18" : ""
+                      }`}
+                    >
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </td>
+                  );
+                })}
               </tr>
             );
           })}
@@ -885,20 +958,107 @@ function ResultMeta({
   );
 }
 
-function CellValue({ value }: { value: JsonValue }) {
+function CellValue({
+  value,
+  rowIndex,
+  columnKey,
+  selectedCell,
+  onSelectCell,
+}: {
+  value: JsonValue;
+  rowIndex: number;
+  columnKey: string;
+  selectedCell: SelectedTableCell | null;
+  onSelectCell: (cell: SelectedTableCell) => void;
+}) {
+  const isSelected =
+    selectedCell?.rowIndex === rowIndex && selectedCell.columnKey === columnKey;
+  const clipboardText = serializeCellValueForClipboard(value);
+
+  function handleSelect(event: ReactMouseEvent<HTMLDivElement>) {
+    onSelectCell({
+      rowIndex,
+      columnKey,
+      clipboardText,
+    });
+    const tableContainer = event.currentTarget.closest("[aria-label='Result table']");
+    if (tableContainer instanceof HTMLElement) {
+      tableContainer.focus();
+    }
+  }
+
   if (value === null) {
-    return <span className="text-slate-500">null</span>;
+    return (
+      <div
+        className={`block min-h-10 w-full px-4 py-3 text-left transition outline-none ${
+          isSelected
+            ? "bg-sky-400/18 text-sky-50 shadow-[inset_0_0_0_1px_rgba(186,230,253,0.7)]"
+            : "text-slate-500 hover:bg-slate-900/45"
+        }`}
+        onClick={handleSelect}
+        data-row-index={rowIndex}
+        data-column-key={columnKey}
+        data-selected={isSelected ? "true" : "false"}
+        aria-selected={isSelected}
+      >
+        <span className={isSelected ? "text-sky-100/80" : "text-slate-500"}>null</span>
+      </div>
+    );
   }
 
   if (typeof value === "object") {
     return (
-      <pre className="max-w-[32rem] whitespace-pre-wrap break-words text-xs text-cyan-200">
-        {JSON.stringify(value, null, 2)}
-      </pre>
+      <div
+        className={`block min-h-10 w-full px-4 py-3 text-left transition outline-none ${
+          isSelected
+            ? "bg-sky-400/18 text-sky-50 shadow-[inset_0_0_0_1px_rgba(186,230,253,0.7)]"
+            : "hover:bg-slate-900/45"
+        }`}
+        onClick={handleSelect}
+        data-row-index={rowIndex}
+        data-column-key={columnKey}
+        data-selected={isSelected ? "true" : "false"}
+        aria-selected={isSelected}
+      >
+        <pre
+          className={`max-w-[32rem] whitespace-pre-wrap break-words text-xs ${
+            isSelected ? "text-sky-100" : "text-cyan-200"
+          }`}
+        >
+          {clipboardText}
+        </pre>
+      </div>
     );
   }
 
-  return <span>{String(value)}</span>;
+  return (
+    <div
+      className={`block min-h-10 w-full px-4 py-3 text-left transition outline-none ${
+        isSelected
+          ? "bg-sky-400/18 text-sky-50 shadow-[inset_0_0_0_1px_rgba(186,230,253,0.7)]"
+          : "text-slate-100 hover:bg-slate-900/45"
+      }`}
+      onClick={handleSelect}
+      data-row-index={rowIndex}
+      data-column-key={columnKey}
+      data-selected={isSelected ? "true" : "false"}
+      aria-selected={isSelected}
+    >
+      <span>{clipboardText}</span>
+    </div>
+  );
+}
+
+function serializeCellValueForClipboard(value: JsonValue) {
+  if (value === null) {
+    return "null";
+  }
+
+  if (typeof value === "object") {
+    return JSON.stringify(value, null, 2);
+  }
+
+  return String(value);
 }
 
 function TableColumnHeader({ column, showType }: { column: SqlResultColumn; showType: boolean }) {
