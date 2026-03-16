@@ -42,6 +42,29 @@ describe("settings schema", () => {
     expect(rowLimit.sections[0]?.fields[0]?.kind).toBe("number");
   });
 
+  it("defines default output format choices for Neo4j", () => {
+    const defaults = findSettingsNode(SETTINGS_TREE, "results.output-format.defaults");
+    expect(defaults?.kind).toBe("page");
+
+    if (!defaults || defaults.kind !== "page") {
+      throw new Error("Expected default output formats page");
+    }
+
+    const neo4jField = defaults.sections[1]?.fields[1];
+    expect(neo4jField?.kind).toBe("choice");
+
+    if (!neo4jField || neo4jField.kind !== "choice") {
+      throw new Error("Expected Neo4j output format choice field");
+    }
+
+    expect(neo4jField.path).toBe("results.defaultOutputFormats.neo4j");
+    expect(neo4jField.options.map((option) => option.value)).toEqual([
+      "graph",
+      "json",
+      "table",
+    ]);
+  });
+
   it("filters the tree while preserving matching ancestors", () => {
     const filtered = filterSettingsTree(SETTINGS_TREE, "maximum rows");
     expect(filtered).toHaveLength(1);

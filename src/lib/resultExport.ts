@@ -1,3 +1,4 @@
+import { toTableJsonValue } from "./resultFormats";
 import type { JsonValue, SqlResultColumn } from "../types";
 
 export function toCsv(columns: SqlResultColumn[], rows: Record<string, JsonValue>[]): string {
@@ -12,13 +13,7 @@ export function toJsonExport(
   columns: SqlResultColumn[],
   rows: Record<string, JsonValue>[],
 ): string {
-  return JSON.stringify(
-    rows.map((row) =>
-      Object.fromEntries(columns.map((col) => [col.name, row[col.key]])),
-    ),
-    null,
-    2,
-  );
+  return JSON.stringify(toTableJsonValue(columns, rows), null, 2);
 }
 
 export function escapeCsvField(value: string): string {

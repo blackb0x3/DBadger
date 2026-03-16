@@ -9,7 +9,9 @@ import {
 import type {
   AppSettings,
   AppSettingsPath,
+  DatabaseKind,
   EditorWordWrapMode,
+  QueryResultOutputFormat,
   ScratchpadSession,
   ScratchpadTabSnapshot,
   StoredAppSettings,
@@ -19,11 +21,20 @@ import type {
 const STORAGE_DIR = "dbadger";
 const SETTINGS_FILE = `${STORAGE_DIR}/settings.json`;
 
+const DEFAULT_RESULT_OUTPUT_FORMATS: Record<DatabaseKind, QueryResultOutputFormat> = {
+  postgresql: "table",
+  sqlite: "table",
+  mongodb: "json",
+  neo4j: "graph",
+  azuresql: "table",
+};
+
 interface LegacyFlatAppSettings {
   tabSwitchingMode?: string;
   editorWordWrap?: string;
   showColumnTypes?: unknown;
   queryRowLimit?: unknown;
+  defaultResultFormats?: Partial<Record<DatabaseKind, unknown>>;
   navigatorPaneRatio?: unknown;
   activeProjectRootPath?: string;
 }
@@ -31,7 +42,11 @@ interface LegacyFlatAppSettings {
 export interface AppSettingsPatch {
   workspace?: Partial<AppSettings["workspace"]>;
   editor?: Partial<AppSettings["editor"]>;
-  results?: Partial<AppSettings["results"]>;
+  results?: {
+    showColumnTypes?: AppSettings["results"]["showColumnTypes"];
+    rowLimit?: AppSettings["results"]["rowLimit"];
+    defaultOutputFormats?: Partial<Record<DatabaseKind, QueryResultOutputFormat>>;
+  };
   layout?: Partial<AppSettings["layout"]>;
   activeProjectRootPath?: string;
 }
@@ -39,7 +54,11 @@ export interface AppSettingsPatch {
 interface AppSettingsInput {
   workspace?: Partial<AppSettings["workspace"]>;
   editor?: Partial<AppSettings["editor"]>;
-  results?: Partial<AppSettings["results"]>;
+  results?: {
+    showColumnTypes?: AppSettings["results"]["showColumnTypes"];
+    rowLimit?: AppSettings["results"]["rowLimit"];
+    defaultOutputFormats?: Partial<Record<DatabaseKind, QueryResultOutputFormat>>;
+  };
   layout?: Partial<AppSettings["layout"]>;
   activeProjectRootPath?: string;
 }
@@ -57,6 +76,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   results: {
     showColumnTypes: true,
     rowLimit: 1000,
+    defaultOutputFormats: { ...DEFAULT_RESULT_OUTPUT_FORMATS },
   },
   layout: {
     navigatorPaneRatio: 0.175,
@@ -117,6 +137,10 @@ export function applyAppSettingsPatch(
     results: {
       ...current.results,
       ...patch.results,
+      defaultOutputFormats: {
+        ...current.results.defaultOutputFormats,
+        ...patch.results?.defaultOutputFormats,
+      },
     },
     layout: {
       ...current.layout,
@@ -138,7 +162,10 @@ export function makeResetAppSettings(
     ...DEFAULT_APP_SETTINGS,
     workspace: { ...DEFAULT_APP_SETTINGS.workspace },
     editor: { ...DEFAULT_APP_SETTINGS.editor },
-    results: { ...DEFAULT_APP_SETTINGS.results },
+    results: {
+      ...DEFAULT_APP_SETTINGS.results,
+      defaultOutputFormats: { ...DEFAULT_APP_SETTINGS.results.defaultOutputFormats },
+    },
     layout: { ...DEFAULT_APP_SETTINGS.layout },
     activeProjectRootPath,
   };
@@ -157,6 +184,16 @@ export function getAppSettingValue(
       return settings.results.showColumnTypes;
     case "results.rowLimit":
       return settings.results.rowLimit;
+    case "results.defaultOutputFormats.postgresql":
+      return settings.results.defaultOutputFormats.postgresql;
+    case "results.defaultOutputFormats.sqlite":
+      return settings.results.defaultOutputFormats.sqlite;
+    case "results.defaultOutputFormats.mongodb":
+      return settings.results.defaultOutputFormats.mongodb;
+    case "results.defaultOutputFormats.neo4j":
+      return settings.results.defaultOutputFormats.neo4j;
+    case "results.defaultOutputFormats.azuresql":
+      return settings.results.defaultOutputFormats.azuresql;
     case "layout.navigatorPaneRatio":
       return settings.layout.navigatorPaneRatio;
   }
@@ -200,6 +237,16 @@ export function setAppSettingValue(
           rowLimit: normalizeQueryRowLimit(value),
         },
       };
+    case "results.defaultOutputFormats.postgresql":
+      return withDefaultOutputFormat(settings, "postgresql", value);
+    case "results.defaultOutputFormats.sqlite":
+      return withDefaultOutputFormat(settings, "sqlite", value);
+    case "results.defaultOutputFormats.mongodb":
+      return withDefaultOutputFormat(settings, "mongodb", value);
+    case "results.defaultOutputFormats.neo4j":
+      return withDefaultOutputFormat(settings, "neo4j", value);
+    case "results.defaultOutputFormats.azuresql":
+      return withDefaultOutputFormat(settings, "azuresql", value);
     case "layout.navigatorPaneRatio":
       return {
         ...settings,
@@ -250,6 +297,9 @@ function normalizeLegacyAppSettings(settings?: LegacyFlatAppSettings): AppSettin
     results: {
       showColumnTypes: settings?.showColumnTypes as boolean | undefined,
       rowLimit: settings?.queryRowLimit as number | undefined,
+      defaultOutputFormats: settings?.defaultResultFormats as
+        | Partial<Record<DatabaseKind, QueryResultOutputFormat>>
+        | undefined,
     },
     layout: {
       navigatorPaneRatio: settings?.navigatorPaneRatio as number | undefined,
@@ -278,6 +328,9 @@ function normalizeAppSettings(
         settings?.results?.showColumnTypes,
       ),
       rowLimit: normalizeQueryRowLimit(settings?.results?.rowLimit),
+      defaultOutputFormats: normalizeDefaultOutputFormats(
+        settings?.results?.defaultOutputFormats,
+      ),
     },
     layout: {
       navigatorPaneRatio: normalizeNavigatorPaneRatio(
@@ -311,6 +364,45 @@ function normalizeQueryRowLimit(value: unknown): number {
   return DEFAULT_APP_SETTINGS.results.rowLimit;
 }
 
+function normalizeDefaultOutputFormats(
+  value: unknown,
+): Record<DatabaseKind, QueryResultOutputFormat> {
+  const input =
+    typeof value === "object" && value !== null
+      ? (value as Partial<Record<DatabaseKind, unknown>>)
+      : {};
+
+  return {
+    postgresql: normalizeResultOutputFormat(
+      input.postgresql,
+      DEFAULT_RESULT_OUTPUT_FORMATS.postgresql,
+    ),
+    sqlite: normalizeResultOutputFormat(
+      input.sqlite,
+      DEFAULT_RESULT_OUTPUT_FORMATS.sqlite,
+    ),
+    mongodb: normalizeResultOutputFormat(
+      input.mongodb,
+      DEFAULT_RESULT_OUTPUT_FORMATS.mongodb,
+    ),
+    neo4j: normalizeResultOutputFormat(
+      input.neo4j,
+      DEFAULT_RESULT_OUTPUT_FORMATS.neo4j,
+    ),
+    azuresql: normalizeResultOutputFormat(
+      input.azuresql,
+      DEFAULT_RESULT_OUTPUT_FORMATS.azuresql,
+    ),
+  };
+}
+
+function normalizeResultOutputFormat(
+  value: unknown,
+  fallback: QueryResultOutputFormat,
+): QueryResultOutputFormat {
+  return value === "table" || value === "json" || value === "graph" ? value : fallback;
+}
+
 function normalizeNavigatorPaneRatio(value: unknown): number {
   if (typeof value === "number" && Number.isFinite(value)) {
     return Math.min(Math.max(value, 0.175), 0.34);
@@ -322,6 +414,26 @@ function normalizeProjectRootPath(
   value: string | undefined,
 ): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+function withDefaultOutputFormat(
+  settings: AppSettings,
+  databaseKind: DatabaseKind,
+  value: boolean | number | string,
+): AppSettings {
+  return {
+    ...settings,
+    results: {
+      ...settings.results,
+      defaultOutputFormats: {
+        ...settings.results.defaultOutputFormats,
+        [databaseKind]: normalizeResultOutputFormat(
+          value,
+          DEFAULT_RESULT_OUTPUT_FORMATS[databaseKind],
+        ),
+      },
+    },
+  };
 }
 
 function normalizeScratchpadSession(value: unknown): ScratchpadSession {

@@ -254,6 +254,134 @@ export const SETTINGS_TREE: SettingsTreeNode[] = [
           },
         ],
       },
+      {
+        kind: "category",
+        id: "results.output-format",
+        title: "Output format",
+        description: "Choose which result view DBadger opens first for each database type.",
+        keywords: ["json", "graph", "default view", "neo4j", "mongodb"],
+        children: [
+          {
+            kind: "page",
+            id: "results.output-format.defaults",
+            title: "Default output formats",
+            description:
+              "Set the preferred initial renderer for each database type. You can still switch views per result set after a query runs.",
+            keywords: ["default output", "table", "json", "graph", "renderer"],
+            sections: [
+              {
+                id: "results.output-format.defaults.sql",
+                title: "SQL databases",
+                description: "Pick the default view for relational query results.",
+                fields: [
+                  {
+                    kind: "choice",
+                    id: "results.output-format.defaults.postgresql.value",
+                    label: "PostgreSQL",
+                    path: "results.defaultOutputFormats.postgresql",
+                    options: [
+                      {
+                        value: "table",
+                        title: "Table view",
+                        description: "Open PostgreSQL results in the row-and-column grid by default.",
+                      },
+                      {
+                        value: "json",
+                        title: "JSON view",
+                        description: "Open PostgreSQL results as a JSON array of row objects.",
+                      },
+                    ],
+                  },
+                  {
+                    kind: "choice",
+                    id: "results.output-format.defaults.sqlite.value",
+                    label: "SQLite",
+                    path: "results.defaultOutputFormats.sqlite",
+                    options: [
+                      {
+                        value: "table",
+                        title: "Table view",
+                        description: "Open SQLite results in the row-and-column grid by default.",
+                      },
+                      {
+                        value: "json",
+                        title: "JSON view",
+                        description: "Open SQLite results as a JSON array of row objects.",
+                      },
+                    ],
+                  },
+                  {
+                    kind: "choice",
+                    id: "results.output-format.defaults.azuresql.value",
+                    label: "Azure SQL",
+                    path: "results.defaultOutputFormats.azuresql",
+                    options: [
+                      {
+                        value: "table",
+                        title: "Table view",
+                        description: "Open Azure SQL results in the row-and-column grid by default.",
+                      },
+                      {
+                        value: "json",
+                        title: "JSON view",
+                        description: "Open Azure SQL results as a JSON array of row objects.",
+                      },
+                    ],
+                  },
+                ],
+              },
+              {
+                id: "results.output-format.defaults.documents",
+                title: "Document and graph databases",
+                description: "Pick the default structured view for document and graph query results.",
+                fields: [
+                  {
+                    kind: "choice",
+                    id: "results.output-format.defaults.mongodb.value",
+                    label: "MongoDB",
+                    path: "results.defaultOutputFormats.mongodb",
+                    options: [
+                      {
+                        value: "json",
+                        title: "JSON view",
+                        description: "Open MongoDB results in the JSON document tree by default.",
+                      },
+                      {
+                        value: "table",
+                        title: "Table view",
+                        description: "Open flat MongoDB documents in a tabular preview when possible.",
+                      },
+                    ],
+                  },
+                  {
+                    kind: "choice",
+                    id: "results.output-format.defaults.neo4j.value",
+                    label: "Neo4j",
+                    path: "results.defaultOutputFormats.neo4j",
+                    options: [
+                      {
+                        value: "graph",
+                        title: "Graph view",
+                        description: "Open Neo4j results as nodes and relationships when graph data is available.",
+                      },
+                      {
+                        value: "json",
+                        title: "JSON view",
+                        description: "Open Neo4j results in the JSON document tree by default.",
+                      },
+                      {
+                        value: "table",
+                        title: "Table view",
+                        description: "Open flat Neo4j result rows in a structured table when possible.",
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
     ],
   },
   {

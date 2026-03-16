@@ -17,6 +17,7 @@ export type TabSwitchingMode = "cycle" | "lastViewed";
 export type EditorWordWrapMode = "off" | "on";
 export type ToastTone = "info" | "success" | "error";
 export type AzureSqlSchemaVisibility = "dboOnly" | "all";
+export type QueryResultOutputFormat = "table" | "json" | "graph";
 
 interface BaseConnection {
   id: string;
@@ -107,6 +108,7 @@ export interface AppSettings {
   results: {
     showColumnTypes: boolean;
     rowLimit: number;
+    defaultOutputFormats: Record<DatabaseKind, QueryResultOutputFormat>;
   };
   layout: {
     navigatorPaneRatio: number;
@@ -119,6 +121,11 @@ export type AppSettingsPath =
   | "editor.wordWrap"
   | "results.showColumnTypes"
   | "results.rowLimit"
+  | "results.defaultOutputFormats.postgresql"
+  | "results.defaultOutputFormats.sqlite"
+  | "results.defaultOutputFormats.mongodb"
+  | "results.defaultOutputFormats.neo4j"
+  | "results.defaultOutputFormats.azuresql"
   | "layout.navigatorPaneRatio";
 
 export interface StoredAppSettings {
@@ -230,6 +237,7 @@ export interface DocumentQueryResultSet {
   documents: JsonValue[];
   rowCount: number;
   summary?: ResultSummary;
+  graph?: GraphResultData;
 }
 
 export interface MessageQueryResultSet {
@@ -242,6 +250,25 @@ export type QueryResultSetData =
   | TableQueryResultSet
   | DocumentQueryResultSet
   | MessageQueryResultSet;
+
+export interface GraphResultNode {
+  id: string;
+  labels: string[];
+  properties: Record<string, JsonValue>;
+}
+
+export interface GraphResultEdge {
+  id: string;
+  type: string;
+  startNodeId: string;
+  endNodeId: string;
+  properties: Record<string, JsonValue>;
+}
+
+export interface GraphResultData {
+  nodes: GraphResultNode[];
+  edges: GraphResultEdge[];
+}
 
 export interface QueryResultSet {
   id: string;
@@ -261,6 +288,11 @@ export interface QueryExecutionResult {
   resultSets: QueryResultSet[];
   logs: QueryLogEntry[];
   executionTimeMs: number;
+}
+
+export interface QueryResultState {
+  databaseKind: DatabaseKind;
+  execution: QueryExecutionResult;
 }
 
 export interface CommandError {

@@ -54,6 +54,13 @@ describe("loadAppSettings", () => {
           results: {
             showColumnTypes: false,
             rowLimit: 5000,
+            defaultOutputFormats: {
+              postgresql: "json",
+              sqlite: "table",
+              mongodb: "table",
+              neo4j: "graph",
+              azuresql: "json",
+            },
           },
           layout: {
             navigatorPaneRatio: 0.24,
@@ -80,6 +87,13 @@ describe("loadAppSettings", () => {
     expect(result.editor.wordWrap).toBe("on");
     expect(result.results.showColumnTypes).toBe(false);
     expect(result.results.rowLimit).toBe(5000);
+    expect(result.results.defaultOutputFormats).toEqual({
+      postgresql: "json",
+      sqlite: "table",
+      mongodb: "table",
+      neo4j: "graph",
+      azuresql: "json",
+    });
     expect(result.layout.navigatorPaneRatio).toBe(0.24);
     expect(result.activeProjectRootPath).toBe("/tmp/project");
   });
@@ -94,6 +108,9 @@ describe("loadAppSettings", () => {
           editorWordWrap: "on",
           showColumnTypes: false,
           queryRowLimit: 5000,
+          defaultResultFormats: {
+            neo4j: "json",
+          },
           navigatorPaneRatio: 0.24,
           activeProjectRootPath: "/tmp/project",
         },
@@ -107,6 +124,8 @@ describe("loadAppSettings", () => {
     expect(result.editor.wordWrap).toBe("on");
     expect(result.results.showColumnTypes).toBe(false);
     expect(result.results.rowLimit).toBe(5000);
+    expect(result.results.defaultOutputFormats.neo4j).toBe("json");
+    expect(result.results.defaultOutputFormats.postgresql).toBe("table");
     expect(result.layout.navigatorPaneRatio).toBe(0.24);
     expect(result.activeProjectRootPath).toBe("/tmp/project");
   });
@@ -155,6 +174,13 @@ describe("loadAppSettings", () => {
     expect(result.editor.wordWrap).toBe("on");
     expect(result.results.showColumnTypes).toBe(true);
     expect(result.results.rowLimit).toBe(1000);
+    expect(result.results.defaultOutputFormats).toEqual({
+      postgresql: "table",
+      sqlite: "table",
+      mongodb: "json",
+      neo4j: "graph",
+      azuresql: "table",
+    });
     expect(result.layout.navigatorPaneRatio).toBe(0.175);
   });
 
@@ -190,6 +216,35 @@ describe("loadAppSettings", () => {
 
     const result = await loadAppSettings();
     expect(result.results.rowLimit).toBe(1000);
+  });
+
+  it("defaults invalid result output formats by database kind", async () => {
+    mockExists.mockResolvedValue(true);
+    mockReadTextFile.mockResolvedValue(
+      JSON.stringify({
+        version: 2,
+        settings: {
+          results: {
+            defaultOutputFormats: {
+              postgresql: "graph",
+              sqlite: "json",
+              mongodb: "bogus",
+              neo4j: "table",
+              azuresql: 42,
+            },
+          },
+        },
+      }),
+    );
+
+    const result = await loadAppSettings();
+    expect(result.results.defaultOutputFormats).toEqual({
+      postgresql: "graph",
+      sqlite: "json",
+      mongodb: "json",
+      neo4j: "table",
+      azuresql: "table",
+    });
   });
 
   it("clamps navigatorPaneRatio when stored value is too small", async () => {
