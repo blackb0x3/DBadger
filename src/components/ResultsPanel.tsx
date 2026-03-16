@@ -1,9 +1,16 @@
 import Editor, { type OnMount } from "@monaco-editor/react";
 import {
+  getFilteredRowModel,
   flexRender,
   getCoreRowModel,
+  getSortedRowModel,
   useReactTable,
+  type Column as TableColumn,
+  type ColumnFiltersState,
   type ColumnDef,
+  type FilterFn,
+  type SortingFn,
+  type SortingState,
 } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
@@ -62,6 +69,25 @@ interface SelectedTableCell {
   columnKey: string;
   clipboardText: string;
 }
+
+type TableRowData = Record<string, JsonValue>;
+
+const localTableFilterFn: FilterFn<TableRowData> = (row, columnId, filterValue) => {
+  const normalizedFilter = String(filterValue ?? "").trim().toLowerCase();
+  if (!normalizedFilter) {
+    return true;
+  }
+
+  return serializeCellValueForClipboard(row.getValue<JsonValue>(columnId))
+    .toLowerCase()
+    .includes(normalizedFilter);
+};
+
+const localTableSortingFn: SortingFn<TableRowData> = (rowA, rowB, columnId) =>
+  compareTableValues(
+    rowA.getValue<JsonValue>(columnId),
+    rowB.getValue<JsonValue>(columnId),
+  );
 
 export function ResultsPanel({
   result,
@@ -378,28 +404,53 @@ function TableResultView({
   showColumnTypes: boolean;
 }) {
   const [selectedCell, setSelectedCell] = useState<SelectedTableCell | null>(null);
-  const columns = useMemo<ColumnDef<Record<string, JsonValue>>[]>(
+  const [sorting, setSorting] = useState<SortingState>([]);
+  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
+  const [openFilterColumnKey, setOpenFilterColumnKey] = useState<string | null>(null);
+  const columns = useMemo<ColumnDef<TableRowData>[]>(
     () =>
       resultColumns.map((column) => ({
         accessorKey: column.key,
-        header: () => <TableColumnHeader column={column} showType={showColumnTypes} />,
+        header: ({ column: tableColumn }) => (
+          <TableColumnHeader
+            column={column}
+            tableColumn={tableColumn}
+            showType={showColumnTypes}
+            filterOpen={openFilterColumnKey === column.key}
+            onToggleFilter={() =>
+              setOpenFilterColumnKey((current) =>
+                current === column.key ? null : column.key,
+              )
+            }
+          />
+        ),
+        filterFn: localTableFilterFn,
+        sortingFn: localTableSortingFn,
         cell: ({ getValue, row }) => (
           <CellValue
             value={getValue<JsonValue>()}
-            rowIndex={row.index}
-            columnKey={column.key}
-            selectedCell={selectedCell}
-            onSelectCell={setSelectedCell}
+            isSelected={
+              selectedCell?.rowIndex === row.index &&
+              selectedCell?.columnKey === column.key
+            }
           />
         ),
       })),
-    [resultColumns, selectedCell, showColumnTypes],
+    [openFilterColumnKey, resultColumns, selectedCell, showColumnTypes],
   );
 
   const table = useReactTable({
     data: rows,
     columns,
+    state: {
+      sorting,
+      columnFilters,
+    },
+    onSortingChange: setSorting,
+    onColumnFiltersChange: setColumnFilters,
     getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    getFilteredRowModel: getFilteredRowModel(),
   });
 
   const tableRows = table.getRowModel().rows;
@@ -413,7 +464,14 @@ function TableResultView({
 
   useEffect(() => {
     setSelectedCell(null);
+    setSorting([]);
+    setColumnFilters([]);
+    setOpenFilterColumnKey(null);
   }, [resultColumns, rows]);
+
+  useEffect(() => {
+    setSelectedCell(null);
+  }, [columnFilters, sorting]);
 
   async function copySelectedCell() {
     if (!selectedCell || !navigator.clipboard?.writeText) {
@@ -448,6 +506,24 @@ function TableResultView({
     void copySelectedCell();
   }
 
+  function handleSelectCell(
+    rowIndex: number,
+    columnKey: string,
+    value: JsonValue,
+    event: ReactMouseEvent<HTMLTableCellElement>,
+  ) {
+    setSelectedCell({
+      rowIndex,
+      columnKey,
+      clipboardText: serializeCellValueForClipboard(value),
+    });
+
+    const tableContainer = event.currentTarget.closest("[aria-label='Result table']");
+    if (tableContainer instanceof HTMLElement) {
+      tableContainer.focus();
+    }
+  }
+
   return (
     <div
       ref={scrollRef}
@@ -463,7 +539,7 @@ function TableResultView({
               {headerGroup.headers.map((header) => (
                 <th
                   key={header.id}
-                  className="border-b border-r border-slate-800 bg-[#0f1724] px-4 py-3 font-medium text-slate-300 last:border-r-0"
+                  className="relative border-b border-r border-slate-800 bg-[#0f1724] px-4 py-3 font-medium text-slate-300 last:border-r-0"
                 >
                   {header.isPlaceholder
                     ? null
@@ -474,6 +550,16 @@ function TableResultView({
           ))}
         </thead>
         <tbody>
+          {tableRows.length === 0 ? (
+            <tr>
+              <td
+                colSpan={resultColumns.length}
+                className="px-4 py-8 text-center text-sm text-slate-500"
+              >
+                No rows match the current filters.
+              </td>
+            </tr>
+          ) : null}
           {virtualizer.getVirtualItems().length > 0 ? (
             <tr aria-hidden="true">
               <td
@@ -502,13 +588,21 @@ function TableResultView({
                   const isSelected =
                     selectedCell?.rowIndex === row.index &&
                     selectedCell?.columnKey === cell.column.id;
+                  const cellValue = cell.getValue<JsonValue>();
 
                   return (
                     <td
                       key={cell.id}
-                      className={`border-r border-slate-800/80 p-0 align-top text-slate-100 last:border-r-0 ${
-                        isSelected ? "bg-sky-400/18" : ""
+                      className={`cursor-pointer border-r border-slate-800/80 p-0 align-top text-slate-100 last:border-r-0 ${
+                        isSelected ? "bg-sky-400/18" : "hover:bg-slate-900/25"
                       }`}
+                      onClick={(event) =>
+                        handleSelectCell(row.index, cell.column.id, cellValue, event)
+                      }
+                      data-row-index={row.index}
+                      data-column-key={cell.column.id}
+                      data-selected={isSelected ? "true" : "false"}
+                      aria-selected={isSelected}
                     >
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </td>
@@ -960,32 +1054,12 @@ function ResultMeta({
 
 function CellValue({
   value,
-  rowIndex,
-  columnKey,
-  selectedCell,
-  onSelectCell,
+  isSelected,
 }: {
   value: JsonValue;
-  rowIndex: number;
-  columnKey: string;
-  selectedCell: SelectedTableCell | null;
-  onSelectCell: (cell: SelectedTableCell) => void;
+  isSelected: boolean;
 }) {
-  const isSelected =
-    selectedCell?.rowIndex === rowIndex && selectedCell.columnKey === columnKey;
   const clipboardText = serializeCellValueForClipboard(value);
-
-  function handleSelect(event: ReactMouseEvent<HTMLDivElement>) {
-    onSelectCell({
-      rowIndex,
-      columnKey,
-      clipboardText,
-    });
-    const tableContainer = event.currentTarget.closest("[aria-label='Result table']");
-    if (tableContainer instanceof HTMLElement) {
-      tableContainer.focus();
-    }
-  }
 
   if (value === null) {
     return (
@@ -993,13 +1067,8 @@ function CellValue({
         className={`block min-h-10 w-full px-4 py-3 text-left transition outline-none ${
           isSelected
             ? "bg-sky-400/18 text-sky-50 shadow-[inset_0_0_0_1px_rgba(186,230,253,0.7)]"
-            : "text-slate-500 hover:bg-slate-900/45"
+            : "text-slate-500"
         }`}
-        onClick={handleSelect}
-        data-row-index={rowIndex}
-        data-column-key={columnKey}
-        data-selected={isSelected ? "true" : "false"}
-        aria-selected={isSelected}
       >
         <span className={isSelected ? "text-sky-100/80" : "text-slate-500"}>null</span>
       </div>
@@ -1012,13 +1081,8 @@ function CellValue({
         className={`block min-h-10 w-full px-4 py-3 text-left transition outline-none ${
           isSelected
             ? "bg-sky-400/18 text-sky-50 shadow-[inset_0_0_0_1px_rgba(186,230,253,0.7)]"
-            : "hover:bg-slate-900/45"
+            : ""
         }`}
-        onClick={handleSelect}
-        data-row-index={rowIndex}
-        data-column-key={columnKey}
-        data-selected={isSelected ? "true" : "false"}
-        aria-selected={isSelected}
       >
         <pre
           className={`max-w-[32rem] whitespace-pre-wrap break-words text-xs ${
@@ -1036,13 +1100,8 @@ function CellValue({
       className={`block min-h-10 w-full px-4 py-3 text-left transition outline-none ${
         isSelected
           ? "bg-sky-400/18 text-sky-50 shadow-[inset_0_0_0_1px_rgba(186,230,253,0.7)]"
-          : "text-slate-100 hover:bg-slate-900/45"
+          : "text-slate-100"
       }`}
-      onClick={handleSelect}
-      data-row-index={rowIndex}
-      data-column-key={columnKey}
-      data-selected={isSelected ? "true" : "false"}
-      aria-selected={isSelected}
     >
       <span>{clipboardText}</span>
     </div>
@@ -1061,20 +1120,187 @@ function serializeCellValueForClipboard(value: JsonValue) {
   return String(value);
 }
 
-function TableColumnHeader({ column, showType }: { column: SqlResultColumn; showType: boolean }) {
+function compareTableValues(left: JsonValue, right: JsonValue) {
+  if (left === null && right === null) {
+    return 0;
+  }
+
+  if (left === null) {
+    return 1;
+  }
+
+  if (right === null) {
+    return -1;
+  }
+
+  if (typeof left === "number" && typeof right === "number") {
+    return left - right;
+  }
+
+  if (typeof left === "boolean" && typeof right === "boolean") {
+    return Number(left) - Number(right);
+  }
+
+  return serializeCellValueForClipboard(left).localeCompare(
+    serializeCellValueForClipboard(right),
+    undefined,
+    {
+      numeric: true,
+      sensitivity: "base",
+    },
+  );
+}
+
+function TableColumnHeader({
+  column,
+  tableColumn,
+  showType,
+  filterOpen,
+  onToggleFilter,
+}: {
+  column: SqlResultColumn;
+  tableColumn: TableColumn<TableRowData, unknown>;
+  showType: boolean;
+  filterOpen: boolean;
+  onToggleFilter: () => void;
+}) {
   const nullableLabel =
     column.nullable === true ? "nullable" : column.nullable === false ? "not null" : undefined;
+  const sortingState = tableColumn.getIsSorted();
+  const filterValue = String(tableColumn.getFilterValue() ?? "");
+  const hasFilter = filterValue.trim().length > 0;
+
+  function handleSortToggle() {
+    if (sortingState === false) {
+      tableColumn.toggleSorting(false);
+      return;
+    }
+
+    if (sortingState === "asc") {
+      tableColumn.toggleSorting(true);
+      return;
+    }
+
+    tableColumn.clearSorting();
+  }
 
   return (
-    <div>
-      <div className="font-medium text-slate-200">{column.name}</div>
-      {showType ? (
-        <div className="mt-1 text-[10px] uppercase tracking-[0.16em] text-slate-500">
-          {column.dataType}
-          {nullableLabel ? ` • ${nullableLabel}` : ""}
+    <div className="relative">
+      <div className="flex items-start gap-2">
+        <button
+          type="button"
+          className="min-w-0 flex-1 text-left transition hover:text-white"
+          onClick={handleSortToggle}
+          data-sort-column={column.key}
+        >
+          <div className="flex items-center gap-2">
+            <span className="font-medium text-slate-200">{column.name}</span>
+            <SortIndicator direction={sortingState} />
+          </div>
+          {showType ? (
+            <div className="mt-1 text-[10px] uppercase tracking-[0.16em] text-slate-500">
+              {column.dataType}
+              {nullableLabel ? ` • ${nullableLabel}` : ""}
+            </div>
+          ) : null}
+        </button>
+        <button
+          type="button"
+          className={`mt-0.5 shrink-0 rounded-md border px-1.5 py-1 transition ${
+            filterOpen || hasFilter
+              ? "border-sky-400/40 bg-sky-400/12 text-sky-100"
+              : "border-slate-700/80 text-slate-500 hover:border-slate-500 hover:text-slate-200"
+          }`}
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggleFilter();
+          }}
+          aria-label={`Filter ${column.name}`}
+          data-filter-button={column.key}
+        >
+          <FilterIcon />
+        </button>
+      </div>
+
+      {filterOpen ? (
+        <div
+          className="absolute left-0 top-full z-20 mt-2 w-64 rounded-xl border border-slate-700 bg-[#0b111d] p-3 shadow-[0_20px_48px_rgba(0,0,0,0.45)]"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <label
+            className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500"
+            htmlFor={`filter-${column.key}`}
+          >
+            Filter {column.name}
+          </label>
+          <input
+            id={`filter-${column.key}`}
+            className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-950/80 px-3 py-2 text-sm text-slate-100 outline-none transition focus:border-sky-400/60"
+            placeholder={`Contains ${column.name}`}
+            autoFocus
+            value={filterValue}
+            onChange={(event) =>
+              tableColumn.setFilterValue(event.currentTarget.value || undefined)
+            }
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                onToggleFilter();
+              }
+            }}
+            data-filter-input={column.key}
+          />
+          <div className="mt-3 flex items-center justify-between gap-2">
+            <span className="text-[11px] text-slate-500">
+              Case-insensitive contains filter
+            </span>
+            {hasFilter ? (
+              <button
+                type="button"
+                className="rounded-md border border-slate-700 px-2 py-1 text-[11px] uppercase tracking-[0.14em] text-slate-300 transition hover:border-slate-500 hover:text-white"
+                onClick={() => tableColumn.setFilterValue(undefined)}
+              >
+                Clear
+              </button>
+            ) : null}
+          </div>
         </div>
       ) : null}
     </div>
+  );
+}
+
+function SortIndicator({
+  direction,
+}: {
+  direction: false | "asc" | "desc";
+}) {
+  return (
+    <span
+      className={`inline-flex text-[10px] uppercase tracking-[0.18em] ${
+        direction ? "text-sky-200" : "text-slate-600"
+      }`}
+      aria-hidden="true"
+    >
+      {direction === "asc" ? "A-Z" : direction === "desc" ? "Z-A" : "↕"}
+    </span>
+  );
+}
+
+function FilterIcon() {
+  return (
+    <svg
+      width="12"
+      height="12"
+      viewBox="0 0 12 12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M1.5 2h9L7.25 5.8v3.1l-2.5 1V5.8L1.5 2Z" />
+    </svg>
   );
 }
 
