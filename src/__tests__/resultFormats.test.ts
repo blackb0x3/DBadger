@@ -8,7 +8,7 @@ import {
   resolveResultOutputFormat,
   toTableJsonValue,
 } from "../lib/resultFormats";
-import type { QueryResultSet } from "../types";
+import type { DocumentQueryResultSet, QueryResultSet, TableQueryResultSet } from "../types";
 
 const tableResultSet: QueryResultSet = {
   id: "result-1",
@@ -24,7 +24,7 @@ const tableResultSet: QueryResultSet = {
       { id: 2, name: "Bob" },
     ],
     rowCount: 2,
-  },
+  } satisfies TableQueryResultSet,
 };
 
 const documentResultSet: QueryResultSet = {
@@ -41,7 +41,7 @@ const documentResultSet: QueryResultSet = {
       nodes: [{ id: "1", labels: ["Person"], properties: { name: "Alice" } }],
       edges: [],
     },
-  },
+  } satisfies DocumentQueryResultSet,
 };
 
 describe("resultFormats", () => {
@@ -74,7 +74,7 @@ describe("resultFormats", () => {
       getResultTableModel({
         ...documentResultSet,
         result: {
-          ...documentResultSet.result,
+          ...(documentResultSet.result as DocumentQueryResultSet),
           documents: [{ id: 1 }, ["not", "flat"]],
         },
       }),
@@ -82,7 +82,9 @@ describe("resultFormats", () => {
   });
 
   it("serializes table rows into JSON objects using column names", () => {
-    expect(toTableJsonValue(tableResultSet.result.columns, tableResultSet.result.rows)).toEqual([
+    const tableResult = tableResultSet.result as TableQueryResultSet;
+
+    expect(toTableJsonValue(tableResult.columns, tableResult.rows)).toEqual([
       { id: 1, name: "Alice" },
       { id: 2, name: "Bob" },
     ]);
