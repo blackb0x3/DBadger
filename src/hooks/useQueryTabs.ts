@@ -32,7 +32,7 @@ import {
   type AppSettings,
   type AppToast,
   type ConnectionConfig,
-  type QueryExecutionResult,
+  type QueryResultState,
   type QueryTab,
   type ScratchpadSession,
 } from "../types";
@@ -57,7 +57,7 @@ export function useQueryTabs(
   const [tabSwitchSession, setTabSwitchSession] =
     useState<TabSwitchSession | null>(null);
   const [resultsByTab, setResultsByTab] = useState<
-    Record<string, QueryExecutionResult | undefined>
+    Record<string, QueryResultState | undefined>
   >({});
   const [errorsByTab, setErrorsByTab] = useState<
     Record<string, string | undefined>
@@ -574,7 +574,10 @@ export function useQueryTabs(
       startTransition(() => {
         setResultsByTab((current) => ({
           ...current,
-          [activeTab.id]: result,
+          [activeTab.id]: {
+            databaseKind: connection.kind,
+            execution: result,
+          },
         }));
       });
     } catch (error) {

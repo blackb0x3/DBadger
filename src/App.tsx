@@ -392,10 +392,12 @@ function App() {
                       />
                       <ErrorBoundary>
                         <ResultsPanel
-                          result={activeTab ? resultsByTab[activeTab.id] : undefined}
+                          result={activeTab ? resultsByTab[activeTab.id]?.execution : undefined}
+                          databaseKind={activeTab ? resultsByTab[activeTab.id]?.databaseKind : undefined}
                           error={activeTab ? errorsByTab[activeTab.id] : undefined}
                           running={activeTab ? runningTabIds.has(activeTab.id) : false}
                           showColumnTypes={settings.results.showColumnTypes}
+                          settings={settings}
                           onCancel={activeTab ? () => void cancelQuery(activeTab.id) : undefined}
                         />
                       </ErrorBoundary>
