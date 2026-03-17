@@ -6,7 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ResultsPanel } from "../components/ResultsPanel";
 import { DEFAULT_APP_SETTINGS } from "../lib/settings";
-import type { JsonValue, QueryExecutionResult } from "../types";
+import type {
+  AppSettings,
+  DatabaseKind,
+  JsonValue,
+  QueryExecutionResult,
+  QueryResultOutputFormat,
+} from "../types";
 
 vi.mock("@monaco-editor/react", () => ({
   default: () => null,
@@ -47,10 +53,34 @@ function makeResult(rows: Record<string, JsonValue>[]): QueryExecutionResult {
   };
 }
 
-function renderResults(result: QueryExecutionResult) {
+function makeLoggedResult(rows: Record<string, JsonValue>[]): QueryExecutionResult {
+  return {
+    ...makeResult(rows),
+    logs: [
+      {
+        id: "log-1",
+        tone: "info",
+        title: "Execution log",
+        message: "SELECT 1;",
+      },
+    ],
+  };
+}
+
+function renderResults(
+  result: QueryExecutionResult,
+  options?: {
+    settings?: AppSettings;
+    onRememberDefaultOutputFormat?: (
+      databaseKind: DatabaseKind,
+      format: QueryResultOutputFormat,
+    ) => void;
+  },
+) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
+  const settings = options?.settings ?? DEFAULT_APP_SETTINGS;
 
   function render(nextResult: QueryExecutionResult) {
     act(() => {
@@ -61,7 +91,8 @@ function renderResults(result: QueryExecutionResult) {
           error={undefined}
           running={false}
           showColumnTypes
-          settings={DEFAULT_APP_SETTINGS}
+          settings={settings}
+          onRememberDefaultOutputFormat={options?.onRememberDefaultOutputFormat}
         />,
       );
     });
@@ -340,5 +371,53 @@ describe("table cell selection and copy", () => {
     );
 
     expect(nextCell?.dataset.selected).toBe("false");
+  });
+
+  it("opens logs first when the setting prefers logs", () => {
+    mountedRoot = renderResults(
+      makeLoggedResult([{ id: 1, value: "Alpha", payload: { status: "ok" } }]),
+      {
+        settings: {
+          ...DEFAULT_APP_SETTINGS,
+          results: {
+            ...DEFAULT_APP_SETTINGS.results,
+            initialActivePane: "logs",
+          },
+        },
+      },
+    );
+    const root = getMountedRoot();
+
+    expect(root.container.textContent).toContain("Execution log");
+    expect(root.container.textContent).toContain("SELECT 1;");
+  });
+
+  it("remembers manual format changes when enabled", () => {
+    const onRememberDefaultOutputFormat = vi.fn();
+    mountedRoot = renderResults(
+      makeResult([{ id: 1, value: "Alpha", payload: { status: "ok" } }]),
+      {
+        settings: {
+          ...DEFAULT_APP_SETTINGS,
+          results: {
+            ...DEFAULT_APP_SETTINGS.results,
+            rememberLastOutputFormat: true,
+          },
+        },
+        onRememberDefaultOutputFormat,
+      },
+    );
+    const root = getMountedRoot();
+    const jsonToggle = Array.from(root.container.querySelectorAll("button")).find(
+      (button) => button.textContent?.trim() === "json",
+    );
+
+    expect(jsonToggle).not.toBeUndefined();
+
+    act(() => {
+      jsonToggle?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(onRememberDefaultOutputFormat).toHaveBeenCalledWith("postgresql", "json");
   });
 });

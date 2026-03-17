@@ -233,7 +233,11 @@ export function SettingsPanel({
               disabled={saving}
               onClick={() =>
                 setDraftSettings(
-                  makeResetAppSettings(draftSettings.activeProjectRootPath),
+                  makeResetAppSettings({
+                    activeProjectRootPath: draftSettings.activeProjectRootPath,
+                    activeConnectionId: draftSettings.workspace.activeConnectionId,
+                    expandedPaths: draftSettings.project.expandedPaths,
+                  }),
                 )
               }
             >

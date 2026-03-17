@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   applyAppSettingsPatch,
   DEFAULT_APP_SETTINGS,
@@ -23,7 +23,7 @@ export function useAppSettings(pushToast: (toast: Omit<AppToast, "id">) => void)
     setSettings(loaded);
   }
 
-  async function persistSettings(nextSettings: AppSettings) {
+  const persistSettings = useCallback(async (nextSettings: AppSettings) => {
     setSavingSettings(true);
 
     try {
@@ -40,7 +40,7 @@ export function useAppSettings(pushToast: (toast: Omit<AppToast, "id">) => void)
     } finally {
       setSavingSettings(false);
     }
-  }
+  }, [pushToast]);
 
   async function saveSettings(nextSettings: AppSettings) {
     try {
@@ -51,26 +51,30 @@ export function useAppSettings(pushToast: (toast: Omit<AppToast, "id">) => void)
     }
   }
 
-  async function saveSettingsPatch(patch: AppSettingsPatch) {
+  const saveSettingsPatch = useCallback(async (patch: AppSettingsPatch) => {
     try {
       await persistSettings(applyAppSettingsPatch(settingsRef.current, patch));
       return true;
     } catch {
       return false;
     }
-  }
+  }, [persistSettings]);
 
-  function handleUpdateSettings(patch: AppSettingsPatch) {
+  const handleUpdateSettings = useCallback((patch: AppSettingsPatch) => {
     void (async () => {
       await saveSettingsPatch(patch);
     })();
-  }
+  }, [saveSettingsPatch]);
 
   function handleResetSettings() {
     void (async () => {
       try {
         await persistSettings(
-          makeResetAppSettings(settingsRef.current.activeProjectRootPath),
+          makeResetAppSettings({
+            activeProjectRootPath: settingsRef.current.activeProjectRootPath,
+            activeConnectionId: settingsRef.current.workspace.activeConnectionId,
+            expandedPaths: settingsRef.current.project.expandedPaths,
+          }),
         );
         pushToast({
           tone: "success",

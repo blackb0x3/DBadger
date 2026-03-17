@@ -55,6 +55,10 @@ interface ResultsPanelProps {
   running: boolean;
   showColumnTypes: boolean;
   settings: AppSettings;
+  onRememberDefaultOutputFormat?: (
+    databaseKind: DatabaseKind,
+    format: QueryResultOutputFormat,
+  ) => void;
   onCancel?: () => void;
 }
 
@@ -96,6 +100,7 @@ export function ResultsPanel({
   running,
   showColumnTypes,
   settings,
+  onRememberDefaultOutputFormat,
   onCancel,
 }: ResultsPanelProps) {
   const [activeViewId, setActiveViewId] = useState<string>();
@@ -112,9 +117,15 @@ export function ResultsPanel({
       return;
     }
 
+    if (settings.results.initialActivePane === "logs" && result.logs.length > 0) {
+      setActiveViewId("logs");
+      setSelectedFormats({});
+      return;
+    }
+
     setActiveViewId(result.resultSets[0]?.id ?? (result.logs.length > 0 ? "logs" : undefined));
     setSelectedFormats({});
-  }, [result]);
+  }, [result, settings.results.initialActivePane]);
 
   if (running) {
     return (
@@ -279,10 +290,20 @@ export function ResultsPanel({
                 formats={availableFormats}
                 selectedFormat={effectiveFormat}
                 onSelectFormat={(format) =>
-                  setSelectedFormats((current) => ({
-                    ...current,
-                    [activeResultSet.id]: format,
-                  }))
+                  {
+                    setSelectedFormats((current) => ({
+                      ...current,
+                      [activeResultSet.id]: format,
+                    }));
+
+                    if (
+                      settings.results.rememberLastOutputFormat &&
+                      databaseKind &&
+                      onRememberDefaultOutputFormat
+                    ) {
+                      onRememberDefaultOutputFormat(databaseKind, format);
+                    }
+                  }
                 }
               />
             ) : null}

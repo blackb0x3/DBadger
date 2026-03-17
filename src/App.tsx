@@ -23,7 +23,7 @@ function App() {
   const [isWindowCloseConfirmOpen, setIsWindowCloseConfirmOpen] = useState(false);
   const [closingWindow, setClosingWindow] = useState(false);
 
-  const { toasts, pushToast, dismissToast } = useToasts();
+  const { toasts, pushToast, dismissToast, configureToasts } = useToasts();
   const {
     settings,
     savingSettings,
@@ -55,9 +55,16 @@ function App() {
     refreshProject,
     toggleNode: toggleProjectNode,
     restoreProject,
-  } = useProjectWorkspace(pushToast, (path) =>
-    handleUpdateSettings({ activeProjectRootPath: path }),
-  );
+  } = useProjectWorkspace(pushToast, {
+    onProjectPathChange: (path) =>
+      handleUpdateSettings({ activeProjectRootPath: path }),
+    onExpandedPathsChange: (expandedPaths) =>
+      handleUpdateSettings({ project: { expandedPaths } }),
+    showHiddenFiles: settings.project.showHiddenFiles,
+    fileFilterMode: settings.project.fileFilterMode,
+    restoreExpandedFolders: settings.project.restoreExpandedFolders,
+    savedExpandedPaths: settings.project.expandedPaths,
+  });
 
   const isModalOpen = useCallback(
     () => isConnectionManagerOpen || isSettingsOpen || isWindowCloseConfirmOpen,
@@ -117,9 +124,11 @@ function App() {
 
     if (settingsResult.status === "fulfilled") {
       applySettings(settingsResult.value);
-      restoreScratchpadSession(settingsResult.value.workspace.scratchpadSession);
-      if (settingsResult.value.activeProjectRootPath) {
-        void restoreProject(settingsResult.value.activeProjectRootPath);
+      if (settingsResult.value.workspace.restoreSessionOnLaunch) {
+        restoreScratchpadSession(settingsResult.value.workspace.scratchpadSession);
+        if (settingsResult.value.activeProjectRootPath) {
+          void restoreProject(settingsResult.value.activeProjectRootPath);
+        }
       }
     } else {
       pushToast({
@@ -140,10 +149,77 @@ function App() {
 
   // Connection-activeConnectionId sync
   useEffect(() => {
+    if (connections.length === 0) {
+      return;
+    }
+
+    const savedActiveConnectionId =
+      settings.workspace.rememberActiveConnection
+        ? settings.workspace.activeConnectionId
+        : undefined;
+
+    if (
+      savedActiveConnectionId &&
+      connections.some((connection) => connection.id === savedActiveConnectionId) &&
+      activeConnectionId !== savedActiveConnectionId
+    ) {
+      setActiveConnectionId(savedActiveConnectionId);
+      return;
+    }
+
     if (activeConnectionId && !connections.some((c) => c.id === activeConnectionId)) {
       setActiveConnectionId(connections[0]?.id);
     }
-  }, [activeConnectionId, connections, setActiveConnectionId]);
+  }, [
+    activeConnectionId,
+    connections,
+    settings.workspace.activeConnectionId,
+    settings.workspace.rememberActiveConnection,
+    setActiveConnectionId,
+  ]);
+
+  useEffect(() => {
+    configureToasts({
+      maxVisibleToasts: settings.notifications.maxVisibleToasts,
+    });
+  }, [configureToasts, settings.notifications.maxVisibleToasts]);
+
+  useEffect(() => {
+    if (settings.workspace.rememberActiveConnection) {
+      if (
+        settings.workspace.activeConnectionId &&
+        settings.workspace.activeConnectionId !== activeConnectionId &&
+        connections.some(
+          (connection) => connection.id === settings.workspace.activeConnectionId,
+        )
+      ) {
+        return;
+      }
+
+      if (settings.workspace.activeConnectionId !== activeConnectionId) {
+        handleUpdateSettings({
+          workspace: {
+            activeConnectionId,
+          },
+        });
+      }
+      return;
+    }
+
+    if (settings.workspace.activeConnectionId !== undefined) {
+      handleUpdateSettings({
+        workspace: {
+          activeConnectionId: undefined,
+        },
+      });
+    }
+  }, [
+    activeConnectionId,
+    connections,
+    handleUpdateSettings,
+    settings.workspace.activeConnectionId,
+    settings.workspace.rememberActiveConnection,
+  ]);
 
   async function finishWindowClose() {
     setClosingWindow(true);
@@ -376,7 +452,26 @@ function App() {
                       onManageConnections={() => setIsConnectionManagerOpen(true)}
                       loadChildren={handleLoadSchema}
                     />
-                    <SplitPane direction="vertical" defaultRatio={0.56} minPrimary={300} minSecondary={220}>
+                    <SplitPane
+                      direction="vertical"
+                      defaultRatio={settings.layout.editorResultsPaneRatio}
+                      minPrimary={300}
+                      minSecondary={220}
+                      onRatioCommit={(editorResultsPaneRatio) => {
+                        if (
+                          Math.abs(
+                            settings.layout.editorResultsPaneRatio -
+                              editorResultsPaneRatio,
+                          ) < 0.005
+                        ) {
+                          return;
+                        }
+
+                        handleUpdateSettings({
+                          layout: { editorResultsPaneRatio },
+                        });
+                      }}
+                    >
                       <QueryTabs
                         tabs={tabs}
                         activeTabId={activeTabId}
@@ -388,7 +483,7 @@ function App() {
                         onRun={runQuery}
                         onCancel={() => activeTab && void cancelQuery(activeTab.id)}
                         running={activeTab ? runningTabIds.has(activeTab.id) : false}
-                        editorWordWrap={settings.editor.wordWrap}
+                        editorSettings={settings.editor}
                       />
                       <ErrorBoundary>
                         <ResultsPanel
@@ -398,6 +493,15 @@ function App() {
                           running={activeTab ? runningTabIds.has(activeTab.id) : false}
                           showColumnTypes={settings.results.showColumnTypes}
                           settings={settings}
+                          onRememberDefaultOutputFormat={(databaseKind, format) =>
+                            handleUpdateSettings({
+                              results: {
+                                defaultOutputFormats: {
+                                  [databaseKind]: format,
+                                },
+                              },
+                            })
+                          }
                           onCancel={activeTab ? () => void cancelQuery(activeTab.id) : undefined}
                         />
                       </ErrorBoundary>
@@ -434,7 +538,12 @@ function App() {
         onDiscard={handleWindowCloseDiscard}
         onCancel={handleWindowCloseCancel}
       />
-      <ToastViewport toasts={toasts} onDismiss={dismissToast} />
+      <ToastViewport
+        toasts={toasts}
+        onDismiss={dismissToast}
+        defaultSuccessDurationMs={settings.notifications.successToastDurationMs}
+        defaultErrorDurationMs={settings.notifications.errorToastDurationMs}
+      />
     </>
   );
 }

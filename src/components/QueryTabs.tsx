@@ -9,7 +9,7 @@ import {
   isFileQueryTab,
   isQueryTabDirty,
 } from "../lib/query";
-import type { ConnectionConfig, EditorWordWrapMode, QueryTab } from "../types";
+import type { AppSettings, ConnectionConfig, QueryTab } from "../types";
 
 interface QueryTabsProps {
   tabs: QueryTab[];
@@ -22,7 +22,7 @@ interface QueryTabsProps {
   onRun: (query: string) => void;
   onCancel: () => void;
   running: boolean;
-  editorWordWrap: EditorWordWrapMode;
+  editorSettings: AppSettings["editor"];
 }
 
 export function QueryTabs({
@@ -36,7 +36,7 @@ export function QueryTabs({
   onRun,
   onCancel,
   running,
-  editorWordWrap,
+  editorSettings,
 }: QueryTabsProps) {
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
   const activeConnection = connections.find(
@@ -294,16 +294,16 @@ export function QueryTabs({
             onMount={handleMount}
             options={{
               automaticLayout: true,
-              minimap: { enabled: false },
+              minimap: { enabled: editorSettings.minimap },
               fontFamily:
                 '"IBM Plex Mono", "Cascadia Code", "Fira Code", monospace',
-              fontLigatures: true,
-              fontSize: 14,
-              lineHeight: 22,
+              fontLigatures: editorSettings.fontLigatures,
+              fontSize: editorSettings.fontSize,
+              lineHeight: editorSettings.lineHeight,
               padding: { top: 18 },
               smoothScrolling: true,
               scrollBeyondLastLine: false,
-              wordWrap: editorWordWrap,
+              wordWrap: editorSettings.wordWrap,
             }}
           />
         ) : (

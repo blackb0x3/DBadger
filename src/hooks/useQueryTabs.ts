@@ -271,9 +271,10 @@ export function useQueryTabs(
   }, []);
 
   function addTab() {
-    const connection = connections.find(
-      (entry) => entry.id === activeConnectionId,
-    );
+    const connection =
+      settings.workspace.defaultNewTabConnectionMode === "active"
+        ? connections.find((entry) => entry.id === activeConnectionId)
+        : undefined;
     const nextTab = makeQueryTab(tabs.length, connection);
     setTabs((current) => [...current, nextTab]);
     setActiveTabId(nextTab.id);
