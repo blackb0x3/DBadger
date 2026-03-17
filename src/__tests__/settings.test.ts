@@ -81,6 +81,10 @@ describe("loadAppSettings", () => {
             successToastDurationMs: 2500,
             errorToastDurationMs: 9000,
           },
+          appearance: {
+            appColorScheme: "visual-studio-light",
+            editorColorScheme: "jetbrains-darcula",
+          },
           project: {
             showHiddenFiles: false,
             fileFilterMode: "queryFiles",
@@ -132,6 +136,10 @@ describe("loadAppSettings", () => {
       maxVisibleToasts: 3,
       successToastDurationMs: 2500,
       errorToastDurationMs: 9000,
+    });
+    expect(result.appearance).toEqual({
+      appColorScheme: "visual-studio-light",
+      editorColorScheme: "jetbrains-darcula",
     });
     expect(result.project).toEqual({
       showHiddenFiles: false,
@@ -186,6 +194,10 @@ describe("loadAppSettings", () => {
       maxVisibleToasts: 5,
       successToastDurationMs: 4200,
       errorToastDurationMs: 7000,
+    });
+    expect(result.appearance).toEqual({
+      appColorScheme: "dbadger-dark",
+      editorColorScheme: "dbadger-dark",
     });
     expect(result.project).toEqual({
       showHiddenFiles: true,
@@ -259,6 +271,10 @@ describe("loadAppSettings", () => {
       maxVisibleToasts: 5,
       successToastDurationMs: 4200,
       errorToastDurationMs: 7000,
+    });
+    expect(result.appearance).toEqual({
+      appColorScheme: "dbadger-dark",
+      editorColorScheme: "dbadger-dark",
     });
     expect(result.project).toEqual({
       showHiddenFiles: true,
@@ -437,6 +453,10 @@ describe("loadAppSettings", () => {
             successToastDurationMs: -1,
             errorToastDurationMs: 999999,
           },
+          appearance: {
+            appColorScheme: "nord-night",
+            editorColorScheme: "solarized-light",
+          },
           project: {
             showHiddenFiles: "no",
             fileFilterMode: "everything",
@@ -468,6 +488,10 @@ describe("loadAppSettings", () => {
       maxVisibleToasts: 10,
       successToastDurationMs: 1000,
       errorToastDurationMs: 30000,
+    });
+    expect(result.appearance).toEqual({
+      appColorScheme: "dbadger-dark",
+      editorColorScheme: "dbadger-dark",
     });
     expect(result.project).toEqual({
       showHiddenFiles: true,

@@ -84,4 +84,42 @@ describe("settings schema", () => {
   it("collects category ids across the entire tree", () => {
     expect(collectCategoryIds(SETTINGS_TREE)).toContain("layout.navigator");
   });
+
+  it("defines appearance selectors as dropdown-backed choice fields", () => {
+    const appearance = findSettingsNode(
+      SETTINGS_TREE,
+      "appearance.color-schemes.selection",
+    );
+    expect(appearance?.kind).toBe("page");
+
+    if (!appearance || appearance.kind !== "page") {
+      throw new Error("Expected appearance settings page");
+    }
+
+    const appSchemeField = appearance.sections[0]?.fields[0];
+    const editorSchemeField = appearance.sections[1]?.fields[0];
+
+    expect(appSchemeField?.kind).toBe("choice");
+    expect(editorSchemeField?.kind).toBe("choice");
+
+    if (
+      !appSchemeField ||
+      appSchemeField.kind !== "choice" ||
+      !editorSchemeField ||
+      editorSchemeField.kind !== "choice"
+    ) {
+      throw new Error("Expected appearance choice fields");
+    }
+
+    expect(appSchemeField.control).toBe("select");
+    expect(editorSchemeField.control).toBe("select");
+    expect(appSchemeField.path).toBe("appearance.appColorScheme");
+    expect(editorSchemeField.path).toBe("appearance.editorColorScheme");
+    expect(appSchemeField.options.map((option) => option.value)).toContain(
+      "visual-studio-dark",
+    );
+    expect(editorSchemeField.options.map((option) => option.value)).toContain(
+      "jetbrains-darcula",
+    );
+  });
 });
