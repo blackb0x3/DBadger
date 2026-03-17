@@ -111,6 +111,121 @@ export const SETTINGS_TREE: SettingsTreeNode[] = [
           },
         ],
       },
+      {
+        kind: "category",
+        id: "workspace.session",
+        title: "Session",
+        description:
+          "Choose what DBadger restores automatically when it starts.",
+        keywords: ["restore", "session", "launch", "project", "scratchpad"],
+        children: [
+          {
+            kind: "page",
+            id: "workspace.session.restore",
+            title: "Session restore",
+            description:
+              "Control whether DBadger should reopen the previous project and scratchpad session on launch.",
+            keywords: ["restore previous session", "launch", "scratchpads"],
+            sections: [
+              {
+                id: "workspace.session.restore.behavior",
+                title: "Startup behavior",
+                description: "Decide whether DBadger should restore the last session automatically.",
+                fields: [
+                  {
+                    kind: "choice",
+                    id: "workspace.session.restore.behavior.value",
+                    label: "Restore previous session",
+                    path: "workspace.restoreSessionOnLaunch",
+                    options: [
+                      {
+                        value: true,
+                        title: "Restore previous session",
+                        description: "Reopen the last project and scratchpad tabs when DBadger starts.",
+                      },
+                      {
+                        value: false,
+                        title: "Start fresh",
+                        description: "Open DBadger without restoring the previous workspace session.",
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        kind: "category",
+        id: "workspace.connections",
+        title: "Connections",
+        description:
+          "Control how DBadger remembers active connections and assigns them to new tabs.",
+        keywords: ["connection", "remember", "new tab", "active"],
+        children: [
+          {
+            kind: "page",
+            id: "workspace.connections.defaults",
+            title: "Connection defaults",
+            description:
+              "Choose whether the active connection should be remembered and how new query tabs pick a connection.",
+            keywords: ["remember active connection", "new tab connection"],
+            sections: [
+              {
+                id: "workspace.connections.defaults.restore",
+                title: "Startup connection",
+                description: "Choose whether DBadger should restore the last active connection on launch.",
+                fields: [
+                  {
+                    kind: "choice",
+                    id: "workspace.connections.defaults.restore.value",
+                    label: "Remember active connection",
+                    path: "workspace.rememberActiveConnection",
+                    options: [
+                      {
+                        value: true,
+                        title: "Remember active connection",
+                        description: "Restore the last active connection when it still exists.",
+                      },
+                      {
+                        value: false,
+                        title: "Pick the first saved connection",
+                        description: "Use the first saved connection on startup instead of restoring the previous one.",
+                      },
+                    ],
+                  },
+                ],
+              },
+              {
+                id: "workspace.connections.defaults.new-tab",
+                title: "New tab connection",
+                description: "Choose how a new scratch query tab gets its initial connection.",
+                fields: [
+                  {
+                    kind: "choice",
+                    id: "workspace.connections.defaults.new-tab.value",
+                    label: "New tab connection mode",
+                    path: "workspace.defaultNewTabConnectionMode",
+                    options: [
+                      {
+                        value: "active",
+                        title: "Use active connection",
+                        description: "Assign the current active connection to each new scratch tab.",
+                      },
+                      {
+                        value: "none",
+                        title: "Start without a connection",
+                        description: "Open new scratch tabs unassigned so you choose a connection manually.",
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
     ],
   },
   {
@@ -156,6 +271,94 @@ export const SETTINGS_TREE: SettingsTreeNode[] = [
                         value: "on",
                         title: "Wrap long lines",
                         description: "Fold wide queries inside the editor viewport.",
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            kind: "page",
+            id: "editor.display.typography",
+            title: "Typography",
+            description:
+              "Adjust the Monaco editor text size and line spacing.",
+            keywords: ["font size", "line height", "monaco", "editor"],
+            sections: [
+              {
+                id: "editor.display.typography.text",
+                title: "Text metrics",
+                description: "Choose the editor font size and line height used while writing queries.",
+                fields: [
+                  {
+                    kind: "number",
+                    id: "editor.display.typography.text.font-size",
+                    label: "Font size",
+                    path: "editor.fontSize",
+                    min: 12,
+                    max: 24,
+                    step: 1,
+                  },
+                  {
+                    kind: "number",
+                    id: "editor.display.typography.text.line-height",
+                    label: "Line height",
+                    path: "editor.lineHeight",
+                    min: 18,
+                    max: 36,
+                    step: 1,
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            kind: "page",
+            id: "editor.display.extras",
+            title: "Editor extras",
+            description:
+              "Turn Monaco editor features on or off without changing the overall visual theme.",
+            keywords: ["minimap", "ligatures", "editor features"],
+            sections: [
+              {
+                id: "editor.display.extras.features",
+                title: "Optional features",
+                description: "Choose which editor helpers should stay visible.",
+                fields: [
+                  {
+                    kind: "choice",
+                    id: "editor.display.extras.features.minimap",
+                    label: "Minimap",
+                    path: "editor.minimap",
+                    options: [
+                      {
+                        value: true,
+                        title: "Show minimap",
+                        description: "Display a small code overview strip at the side of the editor.",
+                      },
+                      {
+                        value: false,
+                        title: "Hide minimap",
+                        description: "Keep the editor focused on the main text area.",
+                      },
+                    ],
+                  },
+                  {
+                    kind: "choice",
+                    id: "editor.display.extras.features.ligatures",
+                    label: "Font ligatures",
+                    path: "editor.fontLigatures",
+                    options: [
+                      {
+                        value: true,
+                        title: "Enable ligatures",
+                        description: "Use typographic ligatures when the current editor font supports them.",
+                      },
+                      {
+                        value: false,
+                        title: "Disable ligatures",
+                        description: "Render each character separately for a more literal code display.",
                       },
                     ],
                   },
@@ -247,6 +450,66 @@ export const SETTINGS_TREE: SettingsTreeNode[] = [
                     min: 500,
                     max: 10000,
                     step: 1,
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            kind: "page",
+            id: "results.execution.opening",
+            title: "Result opening behavior",
+            description:
+              "Choose which pane opens first after a query completes and whether output format changes become your new defaults.",
+            keywords: ["logs", "first result", "remember view", "format"],
+            sections: [
+              {
+                id: "results.execution.opening.pane",
+                title: "Initial pane",
+                description: "Pick which area should open first when a query returns both results and logs.",
+                fields: [
+                  {
+                    kind: "choice",
+                    id: "results.execution.opening.pane.value",
+                    label: "Initial active pane",
+                    path: "results.initialActivePane",
+                    options: [
+                      {
+                        value: "firstResult",
+                        title: "Open the first result set",
+                        description: "Start on the first result set and let logs stay available as a secondary tab.",
+                      },
+                      {
+                        value: "logs",
+                        title: "Open logs when present",
+                        description: "Jump straight to logs first when the execution returned log output.",
+                      },
+                    ],
+                  },
+                ],
+              },
+              {
+                id: "results.execution.opening.remember-format",
+                title: "Remember output format choices",
+                description: "Choose whether manual result view switches should become the new saved default for that database.",
+                fields: [
+                  {
+                    kind: "choice",
+                    id: "results.execution.opening.remember-format.value",
+                    label: "Remember last output format",
+                    path: "results.rememberLastOutputFormat",
+                    options: [
+                      {
+                        value: true,
+                        title: "Persist manual format changes",
+                        description: "Save the last output format you pick so future results for that database start there.",
+                      },
+                      {
+                        value: false,
+                        title: "Keep format changes temporary",
+                        description: "Use manual format switches only for the current result set.",
+                      },
+                    ],
                   },
                 ],
               },
@@ -432,6 +695,222 @@ export const SETTINGS_TREE: SettingsTreeNode[] = [
                         value: 0.22,
                         title: "Comfortable",
                         description: "Gives the navigator more breathing room on startup.",
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        kind: "category",
+        id: "layout.editor-results",
+        title: "Editor and results",
+        description: "Choose how much space the query editor and results panel get on startup.",
+        keywords: ["editor", "results", "split", "ratio", "pane"],
+        children: [
+          {
+            kind: "page",
+            id: "layout.editor-results.split",
+            title: "Editor/results split",
+            description:
+              "Choose the default startup split between the query editor and the results panel.",
+            keywords: ["editor results split", "startup ratio"],
+            sections: [
+              {
+                id: "layout.editor-results.split.presets",
+                title: "Startup split",
+                description: "Select a preset vertical split for the editor and results stack.",
+                fields: [
+                  {
+                    kind: "choice",
+                    id: "layout.editor-results.split.presets.value",
+                    label: "Editor/results ratio",
+                    path: "layout.editorResultsPaneRatio",
+                    options: [
+                      {
+                        value: 0.44,
+                        title: "Results first",
+                        description: "Give the results panel more room on startup.",
+                      },
+                      {
+                        value: 0.56,
+                        title: "Balanced",
+                        description: "Use the current editor/results split as the startup default.",
+                      },
+                      {
+                        value: 0.68,
+                        title: "Editor first",
+                        description: "Keep more height available for writing longer queries.",
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    kind: "category",
+    id: "notifications",
+    title: "Notifications",
+    description:
+      "Control how long status messages stay visible and how many toasts can stack at once.",
+    keywords: ["toast", "notifications", "duration", "messages"],
+    children: [
+      {
+        kind: "category",
+        id: "notifications.toasts",
+        title: "Toasts",
+        description: "Tune the toast queue and timing behavior.",
+        keywords: ["toast", "queue", "duration"],
+        children: [
+          {
+            kind: "page",
+            id: "notifications.toasts.behavior",
+            title: "Toast behavior",
+            description:
+              "Set the toast queue length and the default auto-dismiss duration for success and error messages.",
+            keywords: ["toast timing", "max visible", "success", "error"],
+            sections: [
+              {
+                id: "notifications.toasts.behavior.queue",
+                title: "Queue",
+                description: "Choose how many toasts can stay visible at the same time.",
+                fields: [
+                  {
+                    kind: "number",
+                    id: "notifications.toasts.behavior.queue.max-visible",
+                    label: "Maximum visible toasts",
+                    path: "notifications.maxVisibleToasts",
+                    min: 1,
+                    max: 10,
+                    step: 1,
+                  },
+                ],
+              },
+              {
+                id: "notifications.toasts.behavior.duration",
+                title: "Auto-dismiss timing",
+                description: "Choose how long success and error toasts should remain visible by default.",
+                fields: [
+                  {
+                    kind: "number",
+                    id: "notifications.toasts.behavior.duration.success",
+                    label: "Success/info toast duration",
+                    path: "notifications.successToastDurationMs",
+                    min: 1000,
+                    max: 20000,
+                    step: 100,
+                  },
+                  {
+                    kind: "number",
+                    id: "notifications.toasts.behavior.duration.error",
+                    label: "Error toast duration",
+                    path: "notifications.errorToastDurationMs",
+                    min: 1000,
+                    max: 30000,
+                    step: 100,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    kind: "category",
+    id: "project",
+    title: "Project",
+    description:
+      "Choose how the project browser filters files and whether expanded folders should be restored.",
+    keywords: ["project", "files", "hidden", "folders", "restore"],
+    children: [
+      {
+        kind: "category",
+        id: "project.browser",
+        title: "Browser",
+        description: "Configure the project tree shown in the navigator.",
+        keywords: ["browser", "tree", "hidden files", "query files"],
+        children: [
+          {
+            kind: "page",
+            id: "project.browser.files",
+            title: "Project browser files",
+            description:
+              "Control which files appear in the project tree and whether expanded folders are restored on launch.",
+            keywords: ["hidden files", "query files", "expanded folders"],
+            sections: [
+              {
+                id: "project.browser.files.visibility",
+                title: "File visibility",
+                description: "Choose how aggressively the project tree should filter filesystem entries.",
+                fields: [
+                  {
+                    kind: "choice",
+                    id: "project.browser.files.visibility.hidden",
+                    label: "Hidden files",
+                    path: "project.showHiddenFiles",
+                    options: [
+                      {
+                        value: true,
+                        title: "Show hidden files",
+                        description: "Include dotfiles and hidden directories in the project tree.",
+                      },
+                      {
+                        value: false,
+                        title: "Hide hidden files",
+                        description: "Exclude dotfiles and hidden directories from the project tree.",
+                      },
+                    ],
+                  },
+                  {
+                    kind: "choice",
+                    id: "project.browser.files.visibility.filter",
+                    label: "Project file filter",
+                    path: "project.fileFilterMode",
+                    options: [
+                      {
+                        value: "all",
+                        title: "Show all files",
+                        description: "Display all files in the current project tree.",
+                      },
+                      {
+                        value: "queryFiles",
+                        title: "Show query files only",
+                        description: "Show only folders plus files matching DBadger query-file extensions.",
+                      },
+                    ],
+                  },
+                ],
+              },
+              {
+                id: "project.browser.files.restore",
+                title: "Folder restore",
+                description: "Choose whether expanded project folders should be remembered across launches.",
+                fields: [
+                  {
+                    kind: "choice",
+                    id: "project.browser.files.restore.value",
+                    label: "Restore expanded folders",
+                    path: "project.restoreExpandedFolders",
+                    options: [
+                      {
+                        value: true,
+                        title: "Remember expanded folders",
+                        description: "Restore expanded project folders for the active project when DBadger starts.",
+                      },
+                      {
+                        value: false,
+                        title: "Start with the root only",
+                        description: "Open the project tree in its default collapsed state on launch.",
                       },
                     ],
                   },

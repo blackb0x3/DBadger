@@ -18,6 +18,9 @@ export type EditorWordWrapMode = "off" | "on";
 export type ToastTone = "info" | "success" | "error";
 export type AzureSqlSchemaVisibility = "dboOnly" | "all";
 export type QueryResultOutputFormat = "table" | "json" | "graph";
+export type DefaultNewTabConnectionMode = "active" | "none";
+export type ResultsInitialActivePane = "firstResult" | "logs";
+export type ProjectFileFilterMode = "all" | "queryFiles";
 
 interface BaseConnection {
   id: string;
@@ -101,32 +104,70 @@ export interface AppSettings {
   workspace: {
     tabSwitchingMode: TabSwitchingMode;
     scratchpadSession: ScratchpadSession;
+    restoreSessionOnLaunch: boolean;
+    rememberActiveConnection: boolean;
+    defaultNewTabConnectionMode: DefaultNewTabConnectionMode;
+    activeConnectionId?: string;
   };
   editor: {
     wordWrap: EditorWordWrapMode;
+    fontSize: number;
+    lineHeight: number;
+    minimap: boolean;
+    fontLigatures: boolean;
   };
   results: {
     showColumnTypes: boolean;
     rowLimit: number;
+    initialActivePane: ResultsInitialActivePane;
+    rememberLastOutputFormat: boolean;
     defaultOutputFormats: Record<DatabaseKind, QueryResultOutputFormat>;
   };
   layout: {
     navigatorPaneRatio: number;
+    editorResultsPaneRatio: number;
+  };
+  notifications: {
+    maxVisibleToasts: number;
+    successToastDurationMs: number;
+    errorToastDurationMs: number;
+  };
+  project: {
+    showHiddenFiles: boolean;
+    fileFilterMode: ProjectFileFilterMode;
+    restoreExpandedFolders: boolean;
+    expandedPaths: string[];
   };
   activeProjectRootPath?: string;
 }
 
 export type AppSettingsPath =
   | "workspace.tabSwitchingMode"
+  | "workspace.restoreSessionOnLaunch"
+  | "workspace.rememberActiveConnection"
+  | "workspace.defaultNewTabConnectionMode"
   | "editor.wordWrap"
+  | "editor.fontSize"
+  | "editor.lineHeight"
+  | "editor.minimap"
+  | "editor.fontLigatures"
   | "results.showColumnTypes"
   | "results.rowLimit"
+  | "results.initialActivePane"
+  | "results.rememberLastOutputFormat"
   | "results.defaultOutputFormats.postgresql"
   | "results.defaultOutputFormats.sqlite"
   | "results.defaultOutputFormats.mongodb"
   | "results.defaultOutputFormats.neo4j"
   | "results.defaultOutputFormats.azuresql"
-  | "layout.navigatorPaneRatio";
+  | "layout.navigatorPaneRatio"
+  | "layout.editorResultsPaneRatio"
+  | "notifications.maxVisibleToasts"
+  | "notifications.successToastDurationMs"
+  | "notifications.errorToastDurationMs"
+  | "project.showHiddenFiles"
+  | "project.fileFilterMode"
+  | "project.restoreExpandedFolders";
 
 export interface StoredAppSettings {
   version: 2;

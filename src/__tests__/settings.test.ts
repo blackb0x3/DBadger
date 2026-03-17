@@ -47,13 +47,23 @@ describe("loadAppSettings", () => {
               ],
               activeTabId: "scratch-1",
             },
+            restoreSessionOnLaunch: false,
+            rememberActiveConnection: true,
+            defaultNewTabConnectionMode: "none",
+            activeConnectionId: "connection-1",
           },
           editor: {
             wordWrap: "on",
+            fontSize: 16,
+            lineHeight: 26,
+            minimap: true,
+            fontLigatures: false,
           },
           results: {
             showColumnTypes: false,
             rowLimit: 5000,
+            initialActivePane: "logs",
+            rememberLastOutputFormat: true,
             defaultOutputFormats: {
               postgresql: "json",
               sqlite: "table",
@@ -64,6 +74,18 @@ describe("loadAppSettings", () => {
           },
           layout: {
             navigatorPaneRatio: 0.24,
+            editorResultsPaneRatio: 0.62,
+          },
+          notifications: {
+            maxVisibleToasts: 3,
+            successToastDurationMs: 2500,
+            errorToastDurationMs: 9000,
+          },
+          project: {
+            showHiddenFiles: false,
+            fileFilterMode: "queryFiles",
+            restoreExpandedFolders: true,
+            expandedPaths: ["/tmp/project/queries", "/tmp/project/queries"],
           },
           activeProjectRootPath: "/tmp/project",
         },
@@ -84,9 +106,19 @@ describe("loadAppSettings", () => {
       ],
       activeTabId: "scratch-1",
     });
+    expect(result.workspace.restoreSessionOnLaunch).toBe(false);
+    expect(result.workspace.rememberActiveConnection).toBe(true);
+    expect(result.workspace.defaultNewTabConnectionMode).toBe("none");
+    expect(result.workspace.activeConnectionId).toBe("connection-1");
     expect(result.editor.wordWrap).toBe("on");
+    expect(result.editor.fontSize).toBe(16);
+    expect(result.editor.lineHeight).toBe(26);
+    expect(result.editor.minimap).toBe(true);
+    expect(result.editor.fontLigatures).toBe(false);
     expect(result.results.showColumnTypes).toBe(false);
     expect(result.results.rowLimit).toBe(5000);
+    expect(result.results.initialActivePane).toBe("logs");
+    expect(result.results.rememberLastOutputFormat).toBe(true);
     expect(result.results.defaultOutputFormats).toEqual({
       postgresql: "json",
       sqlite: "table",
@@ -95,6 +127,18 @@ describe("loadAppSettings", () => {
       azuresql: "json",
     });
     expect(result.layout.navigatorPaneRatio).toBe(0.24);
+    expect(result.layout.editorResultsPaneRatio).toBe(0.62);
+    expect(result.notifications).toEqual({
+      maxVisibleToasts: 3,
+      successToastDurationMs: 2500,
+      errorToastDurationMs: 9000,
+    });
+    expect(result.project).toEqual({
+      showHiddenFiles: false,
+      fileFilterMode: "queryFiles",
+      restoreExpandedFolders: true,
+      expandedPaths: ["/tmp/project/queries"],
+    });
     expect(result.activeProjectRootPath).toBe("/tmp/project");
   });
 
@@ -121,12 +165,34 @@ describe("loadAppSettings", () => {
 
     expect(result.workspace.tabSwitchingMode).toBe("lastViewed");
     expect(result.workspace.scratchpadSession).toEqual({ tabs: [], activeTabId: undefined });
+    expect(result.workspace.restoreSessionOnLaunch).toBe(true);
+    expect(result.workspace.rememberActiveConnection).toBe(false);
+    expect(result.workspace.defaultNewTabConnectionMode).toBe("active");
+    expect(result.workspace.activeConnectionId).toBeUndefined();
     expect(result.editor.wordWrap).toBe("on");
+    expect(result.editor.fontSize).toBe(14);
+    expect(result.editor.lineHeight).toBe(22);
+    expect(result.editor.minimap).toBe(false);
+    expect(result.editor.fontLigatures).toBe(true);
     expect(result.results.showColumnTypes).toBe(false);
     expect(result.results.rowLimit).toBe(5000);
+    expect(result.results.initialActivePane).toBe("firstResult");
+    expect(result.results.rememberLastOutputFormat).toBe(false);
     expect(result.results.defaultOutputFormats.neo4j).toBe("json");
     expect(result.results.defaultOutputFormats.postgresql).toBe("table");
     expect(result.layout.navigatorPaneRatio).toBe(0.24);
+    expect(result.layout.editorResultsPaneRatio).toBe(0.56);
+    expect(result.notifications).toEqual({
+      maxVisibleToasts: 5,
+      successToastDurationMs: 4200,
+      errorToastDurationMs: 7000,
+    });
+    expect(result.project).toEqual({
+      showHiddenFiles: true,
+      fileFilterMode: "all",
+      restoreExpandedFolders: false,
+      expandedPaths: [],
+    });
     expect(result.activeProjectRootPath).toBe("/tmp/project");
   });
 
@@ -172,8 +238,14 @@ describe("loadAppSettings", () => {
     expect(result.workspace.tabSwitchingMode).toBe("cycle");
     expect(result.workspace.scratchpadSession).toEqual({ tabs: [], activeTabId: undefined });
     expect(result.editor.wordWrap).toBe("on");
+    expect(result.editor.fontSize).toBe(14);
+    expect(result.editor.lineHeight).toBe(22);
+    expect(result.editor.minimap).toBe(false);
+    expect(result.editor.fontLigatures).toBe(true);
     expect(result.results.showColumnTypes).toBe(true);
     expect(result.results.rowLimit).toBe(1000);
+    expect(result.results.initialActivePane).toBe("firstResult");
+    expect(result.results.rememberLastOutputFormat).toBe(false);
     expect(result.results.defaultOutputFormats).toEqual({
       postgresql: "table",
       sqlite: "table",
@@ -182,6 +254,18 @@ describe("loadAppSettings", () => {
       azuresql: "table",
     });
     expect(result.layout.navigatorPaneRatio).toBe(0.175);
+    expect(result.layout.editorResultsPaneRatio).toBe(0.56);
+    expect(result.notifications).toEqual({
+      maxVisibleToasts: 5,
+      successToastDurationMs: 4200,
+      errorToastDurationMs: 7000,
+    });
+    expect(result.project).toEqual({
+      showHiddenFiles: true,
+      fileFilterMode: "all",
+      restoreExpandedFolders: false,
+      expandedPaths: [],
+    });
   });
 
   it("defaults showColumnTypes when the stored value is invalid", async () => {
@@ -332,12 +416,89 @@ describe("loadAppSettings", () => {
       activeTabId: "scratchpad-1",
     });
   });
+
+  it("normalizes invalid editor, notifications, and project settings", async () => {
+    mockExists.mockResolvedValue(true);
+    mockReadTextFile.mockResolvedValue(
+      JSON.stringify({
+        version: 2,
+        settings: {
+          editor: {
+            fontSize: 99,
+            lineHeight: 1,
+            minimap: "yes",
+            fontLigatures: 0,
+          },
+          layout: {
+            editorResultsPaneRatio: 0.9,
+          },
+          notifications: {
+            maxVisibleToasts: 999,
+            successToastDurationMs: -1,
+            errorToastDurationMs: 999999,
+          },
+          project: {
+            showHiddenFiles: "no",
+            fileFilterMode: "everything",
+            restoreExpandedFolders: "maybe",
+            expandedPaths: ["", "/tmp/project/queries", 42, "/tmp/project/queries"],
+          },
+          workspace: {
+            defaultNewTabConnectionMode: "bogus",
+          },
+          results: {
+            initialActivePane: "sidebar",
+            rememberLastOutputFormat: "yes",
+          },
+        },
+      }),
+    );
+
+    const result = await loadAppSettings();
+
+    expect(result.editor).toMatchObject({
+      wordWrap: "off",
+      fontSize: 24,
+      lineHeight: 18,
+      minimap: false,
+      fontLigatures: true,
+    });
+    expect(result.layout.editorResultsPaneRatio).toBe(0.78);
+    expect(result.notifications).toEqual({
+      maxVisibleToasts: 10,
+      successToastDurationMs: 1000,
+      errorToastDurationMs: 30000,
+    });
+    expect(result.project).toEqual({
+      showHiddenFiles: true,
+      fileFilterMode: "all",
+      restoreExpandedFolders: false,
+      expandedPaths: ["/tmp/project/queries"],
+    });
+    expect(result.workspace.defaultNewTabConnectionMode).toBe("active");
+    expect(result.results.initialActivePane).toBe("firstResult");
+    expect(result.results.rememberLastOutputFormat).toBe(false);
+  });
 });
 
 describe("makeResetAppSettings", () => {
-  it("preserves the active project path while resetting user preferences", () => {
-    expect(makeResetAppSettings("/tmp/project")).toEqual({
+  it("preserves session context while resetting user preferences", () => {
+    expect(
+      makeResetAppSettings({
+        activeProjectRootPath: "/tmp/project",
+        activeConnectionId: "connection-1",
+        expandedPaths: ["/tmp/project/queries"],
+      }),
+    ).toEqual({
       ...DEFAULT_APP_SETTINGS,
+      workspace: {
+        ...DEFAULT_APP_SETTINGS.workspace,
+        activeConnectionId: "connection-1",
+      },
+      project: {
+        ...DEFAULT_APP_SETTINGS.project,
+        expandedPaths: ["/tmp/project/queries"],
+      },
       activeProjectRootPath: "/tmp/project",
     });
   });
