@@ -2,6 +2,7 @@ import { basename } from "@tauri-apps/api/path";
 import { useEffect, useEffectEvent, useState } from "react";
 
 import { pickProjectDirectory, readProjectEntries } from "../lib/projectFiles";
+import type { ProjectFileFilterMode } from "../types";
 import { extractErrorMessage, type AppToast, type ProjectEntry, type WorkspaceProject } from "../types";
 
 export interface ProjectTreeNodeState {
@@ -14,12 +15,28 @@ export interface ProjectTreeNodeState {
 
 export function useProjectWorkspace(
   pushToast: (toast: Omit<AppToast, "id">) => void,
-  onProjectPathChange: (path: string | undefined) => void,
+  options: {
+    onProjectPathChange: (path: string | undefined) => void;
+    onExpandedPathsChange: (paths: string[]) => void;
+    showHiddenFiles: boolean;
+    fileFilterMode: ProjectFileFilterMode;
+    restoreExpandedFolders: boolean;
+    savedExpandedPaths: string[];
+  },
 ) {
   const [activeProject, setActiveProject] = useState<WorkspaceProject>();
   const [treeState, setTreeState] = useState<Record<string, ProjectTreeNodeState>>(
     {},
   );
+  const {
+    fileFilterMode,
+    onExpandedPathsChange,
+    onProjectPathChange,
+    restoreExpandedFolders,
+    savedExpandedPaths,
+    showHiddenFiles,
+  } = options;
+  const activeProjectRootPath = activeProject?.rootPath;
 
   const loadProjectDirectory = useEffectEvent((path: string) => {
     void loadDirectory(path);
@@ -37,6 +54,46 @@ export function useProjectWorkspace(
     }
   }, [activeProject, treeState]);
 
+  useEffect(() => {
+    if (!activeProjectRootPath) {
+      return;
+    }
+
+    setTreeState({
+      [activeProjectRootPath]: {
+        expanded: true,
+        loaded: false,
+        loading: false,
+        children: [],
+      },
+    });
+  }, [
+    activeProjectRootPath,
+    fileFilterMode,
+    restoreExpandedFolders,
+    showHiddenFiles,
+  ]);
+
+  useEffect(() => {
+    if (!activeProject) {
+      return;
+    }
+
+    const nextExpandedPaths = restoreExpandedFolders
+      ? collectExpandedProjectPaths(treeState, activeProject.rootPath)
+      : [];
+
+    if (!areStringArraysEqual(nextExpandedPaths, savedExpandedPaths)) {
+      onExpandedPathsChange(nextExpandedPaths);
+    }
+  }, [
+    activeProject,
+    onExpandedPathsChange,
+    restoreExpandedFolders,
+    savedExpandedPaths,
+    treeState,
+  ]);
+
   async function loadDirectory(path: string) {
     setTreeState((current) => ({
       ...current,
@@ -50,15 +107,20 @@ export function useProjectWorkspace(
     }));
 
     try {
-      const children = await readProjectEntries(path);
+      const children = await readProjectEntries(path, {
+        showHiddenFiles,
+        fileFilterMode,
+      });
       setTreeState((current) => ({
-        ...current,
-        [path]: {
-          expanded: current[path]?.expanded ?? true,
-          loaded: true,
-          loading: false,
-          children,
-        },
+        ...withRestoredDirectoryState(current, path, children, {
+          restoreExpandedFolders,
+          savedExpandedPaths: activeProject
+            ? filterExpandedPathsForProject(
+                savedExpandedPaths,
+                activeProject.rootPath,
+              )
+            : [],
+        }),
       }));
     } catch (error) {
       setTreeState((current) => ({
@@ -105,6 +167,7 @@ export function useProjectWorkspace(
     setActiveProject(undefined);
     setTreeState({});
     onProjectPathChange(undefined);
+    onExpandedPathsChange([]);
   }
 
   function refreshProject() {
@@ -182,4 +245,75 @@ export function useProjectWorkspace(
     toggleNode,
     restoreProject,
   };
+}
+
+function withRestoredDirectoryState(
+  current: Record<string, ProjectTreeNodeState>,
+  path: string,
+  children: ProjectEntry[],
+  options: {
+    restoreExpandedFolders: boolean;
+    savedExpandedPaths: string[];
+  },
+) {
+  const next: Record<string, ProjectTreeNodeState> = {
+    ...current,
+    [path]: {
+      expanded: current[path]?.expanded ?? true,
+      loaded: true,
+      loading: false,
+      children,
+    },
+  };
+
+  if (!options.restoreExpandedFolders) {
+    return next;
+  }
+
+  const savedExpandedPaths = new Set(options.savedExpandedPaths);
+  for (const child of children) {
+    if (child.kind !== "directory" || !savedExpandedPaths.has(child.path)) {
+      continue;
+    }
+
+    next[child.path] = {
+      expanded: true,
+      loaded: current[child.path]?.loaded ?? false,
+      loading: false,
+      children: current[child.path]?.children ?? [],
+      error: undefined,
+    };
+  }
+
+  return next;
+}
+
+function collectExpandedProjectPaths(
+  treeState: Record<string, ProjectTreeNodeState>,
+  rootPath: string,
+) {
+  return Object.entries(treeState)
+    .filter(([path, state]) => path !== rootPath && state.expanded)
+    .map(([path]) => path)
+    .sort();
+}
+
+function filterExpandedPathsForProject(paths: string[], rootPath: string) {
+  return paths.filter((path) => isProjectPath(rootPath, path)).sort();
+}
+
+function isProjectPath(rootPath: string, path: string) {
+  return (
+    path === rootPath ||
+    path.startsWith(`${rootPath}/`) ||
+    path.startsWith(`${rootPath}\\`)
+  );
+}
+
+function areStringArraysEqual(left: string[], right: string[]) {
+  if (left.length !== right.length) {
+    return false;
+  }
+
+  return left.every((entry, index) => entry === right[index]);
 }

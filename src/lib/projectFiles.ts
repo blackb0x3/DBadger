@@ -4,12 +4,21 @@ import { readDir, readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
 
 import type { ProjectEntry, WorkspaceProject } from "../types";
 
-const QUERY_FILE_FILTERS = [
+export const QUERY_FILE_FILTERS = [
   {
     name: "Query files",
     extensions: ["sql", "psql", "pgsql", "cql", "cypher", "json", "js", "txt"],
   },
 ];
+
+const QUERY_FILE_EXTENSIONS = new Set(
+  QUERY_FILE_FILTERS.flatMap((filter) => filter.extensions.map((entry) => entry.toLowerCase())),
+);
+
+interface ReadProjectEntriesOptions {
+  showHiddenFiles?: boolean;
+  fileFilterMode?: "all" | "queryFiles";
+}
 
 export async function pickProjectDirectory(
   defaultPath?: string,
@@ -61,11 +70,30 @@ export async function promptSaveQueryFile(
   return selection ?? undefined;
 }
 
-export async function readProjectEntries(path: string): Promise<ProjectEntry[]> {
+export async function readProjectEntries(
+  path: string,
+  options?: ReadProjectEntriesOptions,
+): Promise<ProjectEntry[]> {
   const entries = await readDir(path);
+  const showHiddenFiles = options?.showHiddenFiles ?? true;
+  const fileFilterMode = options?.fileFilterMode ?? "all";
   const projectEntries = await Promise.all(
     entries
-      .filter((entry) => entry.isDirectory || entry.isFile)
+      .filter((entry) => {
+        if (!(entry.isDirectory || entry.isFile) || !entry.name) {
+          return false;
+        }
+
+        if (!showHiddenFiles && entry.name.startsWith(".")) {
+          return false;
+        }
+
+        if (entry.isDirectory) {
+          return true;
+        }
+
+        return fileFilterMode === "all" || isQueryFileName(entry.name);
+      })
       .map(async (entry): Promise<ProjectEntry> => ({
         name: entry.name,
         path: await join(path, entry.name),
@@ -97,4 +125,9 @@ export async function writeQueryFile(path: string, query: string) {
     path,
     name: await basename(path),
   };
+}
+
+function isQueryFileName(name: string) {
+  const extension = name.includes(".") ? name.split(".").pop()?.toLowerCase() : undefined;
+  return Boolean(extension && QUERY_FILE_EXTENSIONS.has(extension));
 }
