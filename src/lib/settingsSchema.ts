@@ -1,3 +1,7 @@
+import {
+  APP_COLOR_SCHEME_OPTIONS,
+  EDITOR_COLOR_SCHEME_OPTIONS,
+} from "./appearance";
 import type { AppSettingsPath } from "../types";
 
 export interface SettingsChoiceOption {
@@ -13,6 +17,7 @@ export interface SettingsChoiceFieldDefinition {
   description?: string;
   path: AppSettingsPath;
   options: SettingsChoiceOption[];
+  control?: "cards" | "select";
 }
 
 export interface SettingsNumberFieldDefinition {
@@ -816,6 +821,66 @@ export const SETTINGS_TREE: SettingsTreeNode[] = [
                     min: 1000,
                     max: 30000,
                     step: 100,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    kind: "category",
+    id: "appearance",
+    title: "Appearance",
+    description:
+      "Choose the overall app colour scheme and the Monaco editor scheme used in query and results editors.",
+    keywords: ["appearance", "theme", "colour scheme", "editor theme", "visual studio", "jetbrains"],
+    children: [
+      {
+        kind: "category",
+        id: "appearance.color-schemes",
+        title: "Colour schemes",
+        description: "Pick separate palettes for the app chrome and editor surfaces.",
+        keywords: ["colour schemes", "theme", "appearance", "dropdown"],
+        children: [
+          {
+            kind: "page",
+            id: "appearance.color-schemes.selection",
+            title: "App and editor colour schemes",
+            description:
+              "Select one scheme for the app shell and another for the Monaco editors used in the query editor and raw JSON results view.",
+            keywords: ["app theme", "editor theme", "visual studio", "jetbrains darcula"],
+            sections: [
+              {
+                id: "appearance.color-schemes.selection.app",
+                title: "App colour scheme",
+                description: "Choose the palette for navigation, panels, dialogs, and controls.",
+                fields: [
+                  {
+                    kind: "choice",
+                    id: "appearance.color-schemes.selection.app.value",
+                    label: "App colour scheme",
+                    path: "appearance.appColorScheme",
+                    options: APP_COLOR_SCHEME_OPTIONS,
+                    control: "select",
+                  },
+                ],
+              },
+              {
+                id: "appearance.color-schemes.selection.editor",
+                title: "Editor colour scheme",
+                description:
+                  "Choose the Monaco theme used in the query editor and raw result editors.",
+                fields: [
+                  {
+                    kind: "choice",
+                    id: "appearance.color-schemes.selection.editor.value",
+                    label: "Editor colour scheme",
+                    path: "appearance.editorColorScheme",
+                    options: EDITOR_COLOR_SCHEME_OPTIONS,
+                    control: "select",
                   },
                 ],
               },

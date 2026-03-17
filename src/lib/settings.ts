@@ -6,11 +6,17 @@ import {
   writeTextFile,
 } from "@tauri-apps/plugin-fs";
 
+import {
+  isAppColorScheme,
+  isEditorColorScheme,
+} from "./appearance";
 import type {
   AppSettings,
   AppSettingsPath,
+  AppColorScheme,
   DefaultNewTabConnectionMode,
   DatabaseKind,
+  EditorColorScheme,
   EditorWordWrapMode,
   ProjectFileFilterMode,
   QueryResultOutputFormat,
@@ -54,6 +60,7 @@ export interface AppSettingsPatch {
   };
   layout?: Partial<AppSettings["layout"]>;
   notifications?: Partial<AppSettings["notifications"]>;
+  appearance?: Partial<AppSettings["appearance"]>;
   project?: Partial<AppSettings["project"]>;
   activeProjectRootPath?: string;
 }
@@ -70,6 +77,7 @@ interface AppSettingsInput {
   };
   layout?: Partial<AppSettings["layout"]>;
   notifications?: Partial<AppSettings["notifications"]>;
+  appearance?: Partial<AppSettings["appearance"]>;
   project?: Partial<AppSettings["project"]>;
   activeProjectRootPath?: string;
 }
@@ -107,6 +115,10 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     maxVisibleToasts: 5,
     successToastDurationMs: 4200,
     errorToastDurationMs: 7000,
+  },
+  appearance: {
+    appColorScheme: "dbadger-dark",
+    editorColorScheme: "dbadger-dark",
   },
   project: {
     showHiddenFiles: true,
@@ -183,6 +195,10 @@ export function applyAppSettingsPatch(
       ...current.notifications,
       ...patch.notifications,
     },
+    appearance: {
+      ...current.appearance,
+      ...patch.appearance,
+    },
     project: {
       ...current.project,
       ...patch.project,
@@ -215,6 +231,7 @@ export function makeResetAppSettings(context?: {
     },
     layout: { ...DEFAULT_APP_SETTINGS.layout },
     notifications: { ...DEFAULT_APP_SETTINGS.notifications },
+    appearance: { ...DEFAULT_APP_SETTINGS.appearance },
     project: {
       ...DEFAULT_APP_SETTINGS.project,
       expandedPaths: [...(context?.expandedPaths ?? [])],
@@ -274,6 +291,10 @@ export function getAppSettingValue(
       return settings.notifications.successToastDurationMs;
     case "notifications.errorToastDurationMs":
       return settings.notifications.errorToastDurationMs;
+    case "appearance.appColorScheme":
+      return settings.appearance.appColorScheme;
+    case "appearance.editorColorScheme":
+      return settings.appearance.editorColorScheme;
     case "project.showHiddenFiles":
       return settings.project.showHiddenFiles;
     case "project.fileFilterMode":
@@ -443,6 +464,22 @@ export function setAppSettingValue(
           errorToastDurationMs: normalizeErrorToastDurationMs(value),
         },
       };
+    case "appearance.appColorScheme":
+      return {
+        ...settings,
+        appearance: {
+          ...settings.appearance,
+          appColorScheme: normalizeAppColorScheme(String(value)),
+        },
+      };
+    case "appearance.editorColorScheme":
+      return {
+        ...settings,
+        appearance: {
+          ...settings.appearance,
+          editorColorScheme: normalizeEditorColorScheme(String(value)),
+        },
+      };
     case "project.showHiddenFiles":
       return {
         ...settings,
@@ -596,6 +633,14 @@ function normalizeAppSettings(
       ),
       errorToastDurationMs: normalizeErrorToastDurationMs(
         settings?.notifications?.errorToastDurationMs,
+      ),
+    },
+    appearance: {
+      appColorScheme: normalizeAppColorScheme(
+        settings?.appearance?.appColorScheme,
+      ),
+      editorColorScheme: normalizeEditorColorScheme(
+        settings?.appearance?.editorColorScheme,
       ),
     },
     project: {
@@ -761,6 +806,18 @@ function normalizeErrorToastDurationMs(value: unknown): number {
     30000,
     DEFAULT_APP_SETTINGS.notifications.errorToastDurationMs,
   );
+}
+
+function normalizeAppColorScheme(value: string | undefined): AppColorScheme {
+  return isAppColorScheme(value) ? value : DEFAULT_APP_SETTINGS.appearance.appColorScheme;
+}
+
+function normalizeEditorColorScheme(
+  value: string | undefined,
+): EditorColorScheme {
+  return isEditorColorScheme(value)
+    ? value
+    : DEFAULT_APP_SETTINGS.appearance.editorColorScheme;
 }
 
 function normalizeShowHiddenFiles(value: unknown): boolean {

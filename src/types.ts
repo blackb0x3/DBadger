@@ -21,6 +21,18 @@ export type QueryResultOutputFormat = "table" | "json" | "graph";
 export type DefaultNewTabConnectionMode = "active" | "none";
 export type ResultsInitialActivePane = "firstResult" | "logs";
 export type ProjectFileFilterMode = "all" | "queryFiles";
+export type AppColorScheme =
+  | "dbadger-dark"
+  | "visual-studio-dark"
+  | "visual-studio-light"
+  | "jetbrains-darcula"
+  | "jetbrains-light";
+export type EditorColorScheme =
+  | "dbadger-dark"
+  | "visual-studio-dark"
+  | "visual-studio-light"
+  | "jetbrains-darcula"
+  | "jetbrains-light";
 
 interface BaseConnection {
   id: string;
@@ -132,6 +144,10 @@ export interface AppSettings {
     successToastDurationMs: number;
     errorToastDurationMs: number;
   };
+  appearance: {
+    appColorScheme: AppColorScheme;
+    editorColorScheme: EditorColorScheme;
+  };
   project: {
     showHiddenFiles: boolean;
     fileFilterMode: ProjectFileFilterMode;
@@ -165,6 +181,8 @@ export type AppSettingsPath =
   | "notifications.maxVisibleToasts"
   | "notifications.successToastDurationMs"
   | "notifications.errorToastDurationMs"
+  | "appearance.appColorScheme"
+  | "appearance.editorColorScheme"
   | "project.showHiddenFiles"
   | "project.fileFilterMode"
   | "project.restoreExpandedFolders";

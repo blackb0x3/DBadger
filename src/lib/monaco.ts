@@ -1,6 +1,110 @@
 import type { Monaco } from "@monaco-editor/react";
+import type { editor } from "monaco-editor";
 
 let didInit = false;
+
+const MONACO_THEMES: Record<string, editor.IStandaloneThemeData> = {
+  "dbadger-dark": {
+    base: "vs-dark",
+    inherit: true,
+    rules: [
+      { token: "keyword", foreground: "f2b36f" },
+      { token: "identifier", foreground: "cdd9f1" },
+      { token: "string", foreground: "8ccf7e" },
+      { token: "number", foreground: "79c7ff" },
+      { token: "variable", foreground: "ff8aa0" },
+    ],
+    colors: {
+      "editor.background": "#111726",
+      "editor.lineHighlightBackground": "#1a2236",
+      "editor.selectionBackground": "#2d436e",
+      "editor.inactiveSelectionBackground": "#20314d",
+      "editorCursor.foreground": "#f6f7fb",
+      "editorIndentGuide.background1": "#22304b",
+      "editorIndentGuide.activeBackground1": "#34517f",
+    },
+  },
+  "visual-studio-dark": {
+    base: "vs-dark",
+    inherit: true,
+    rules: [
+      { token: "keyword", foreground: "569cd6" },
+      { token: "identifier", foreground: "d4d4d4" },
+      { token: "string", foreground: "ce9178" },
+      { token: "number", foreground: "b5cea8" },
+      { token: "variable", foreground: "9cdcfe" },
+    ],
+    colors: {
+      "editor.background": "#1e1e1e",
+      "editor.lineHighlightBackground": "#2a2d2e",
+      "editor.selectionBackground": "#264f78",
+      "editor.inactiveSelectionBackground": "#3a3d41",
+      "editorCursor.foreground": "#aeafad",
+      "editorIndentGuide.background1": "#404040",
+      "editorIndentGuide.activeBackground1": "#707070",
+    },
+  },
+  "visual-studio-light": {
+    base: "vs",
+    inherit: true,
+    rules: [
+      { token: "keyword", foreground: "0000ff" },
+      { token: "identifier", foreground: "1f1f1f" },
+      { token: "string", foreground: "a31515" },
+      { token: "number", foreground: "098658" },
+      { token: "variable", foreground: "001080" },
+    ],
+    colors: {
+      "editor.background": "#ffffff",
+      "editor.lineHighlightBackground": "#f5f5f5",
+      "editor.selectionBackground": "#add6ff",
+      "editor.inactiveSelectionBackground": "#e5ebf1",
+      "editorCursor.foreground": "#000000",
+      "editorIndentGuide.background1": "#d0d0d0",
+      "editorIndentGuide.activeBackground1": "#9f9f9f",
+    },
+  },
+  "jetbrains-darcula": {
+    base: "vs-dark",
+    inherit: true,
+    rules: [
+      { token: "keyword", foreground: "cc7832" },
+      { token: "identifier", foreground: "a9b7c6" },
+      { token: "string", foreground: "6a8759" },
+      { token: "number", foreground: "6897bb" },
+      { token: "variable", foreground: "ffc66d" },
+    ],
+    colors: {
+      "editor.background": "#2b2b2b",
+      "editor.lineHighlightBackground": "#323232",
+      "editor.selectionBackground": "#214283",
+      "editor.inactiveSelectionBackground": "#3c3f41",
+      "editorCursor.foreground": "#a9b7c6",
+      "editorIndentGuide.background1": "#3b3f41",
+      "editorIndentGuide.activeBackground1": "#4e5254",
+    },
+  },
+  "jetbrains-light": {
+    base: "vs",
+    inherit: true,
+    rules: [
+      { token: "keyword", foreground: "0033b3" },
+      { token: "identifier", foreground: "1f2328" },
+      { token: "string", foreground: "067d17" },
+      { token: "number", foreground: "1750eb" },
+      { token: "variable", foreground: "871094" },
+    ],
+    colors: {
+      "editor.background": "#fcfcfc",
+      "editor.lineHighlightBackground": "#f2f5f9",
+      "editor.selectionBackground": "#d7e7ff",
+      "editor.inactiveSelectionBackground": "#edf2f7",
+      "editorCursor.foreground": "#1f2328",
+      "editorIndentGuide.background1": "#d9dee3",
+      "editorIndentGuide.activeBackground1": "#b7bec7",
+    },
+  },
+};
 
 export function configureMonaco(monaco: Monaco) {
   if (didInit) {
@@ -50,24 +154,7 @@ export function configureMonaco(monaco: Monaco) {
     },
   });
 
-  monaco.editor.defineTheme("dbadger-dark", {
-    base: "vs-dark",
-    inherit: true,
-    rules: [
-      { token: "keyword", foreground: "f2b36f" },
-      { token: "identifier", foreground: "cdd9f1" },
-      { token: "string", foreground: "8ccf7e" },
-      { token: "number", foreground: "79c7ff" },
-      { token: "variable", foreground: "ff8aa0" },
-    ],
-    colors: {
-      "editor.background": "#111726",
-      "editor.lineHighlightBackground": "#1a2236",
-      "editor.selectionBackground": "#2d436e",
-      "editor.inactiveSelectionBackground": "#20314d",
-      "editorCursor.foreground": "#f6f7fb",
-      "editorIndentGuide.background1": "#22304b",
-      "editorIndentGuide.activeBackground1": "#34517f",
-    },
-  });
+  for (const [themeName, theme] of Object.entries(MONACO_THEMES)) {
+    monaco.editor.defineTheme(themeName, theme);
+  }
 }
