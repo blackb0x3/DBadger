@@ -94,13 +94,13 @@ export function SplitPane({
       <button
         type="button"
         aria-label="Resize pane"
-        className={`group relative border-0 bg-slate-900/95 transition-colors hover:bg-slate-800 ${
+        className={`db-resizer group relative border-0 transition-colors ${
           direction === "horizontal" ? "cursor-col-resize" : "cursor-row-resize"
         }`}
         onPointerDown={(event) => beginDrag(event.pointerId)}
       >
         <span
-          className={`absolute rounded-full bg-slate-700 transition-colors group-hover:bg-amber-300 ${
+          className={`db-resizer-thumb absolute rounded-full transition-colors ${
             direction === "horizontal"
               ? "left-1/2 top-1/2 h-16 w-px -translate-x-1/2 -translate-y-1/2"
               : "left-1/2 top-1/2 h-px w-20 -translate-x-1/2 -translate-y-1/2"

@@ -28,6 +28,7 @@ import {
 import type {
   AppSettings,
   DatabaseKind,
+  EditorColorScheme,
   GraphResultData,
   JsonValue,
   QueryExecutionResult,
@@ -37,6 +38,7 @@ import type {
   QueryResultSetData,
   SqlResultColumn,
 } from "../types";
+import { getMonacoThemeName } from "../lib/appearance";
 import {
   getAvailableResultOutputFormats,
   getDefaultResultOutputFormat,
@@ -129,14 +131,14 @@ export function ResultsPanel({
 
   if (running) {
     return (
-      <section className="flex h-full items-center justify-center bg-[#09111a]">
+      <section className="db-frame flex h-full items-center justify-center">
         <div className="space-y-3 text-center">
-          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-2 border-amber-300/30 border-t-amber-300" />
-          <p className="text-sm text-slate-400">Executing query…</p>
+          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-2 border-[color:var(--db-accent-soft-bg)] border-t-[color:var(--db-accent)]" />
+          <p className="db-text-secondary text-sm">Executing query…</p>
           {onCancel ? (
             <button
               type="button"
-              className="rounded-full border border-slate-700 px-4 py-1.5 text-xs uppercase tracking-[0.14em] text-slate-300 transition hover:border-rose-500/50 hover:text-rose-200"
+              className="db-pill-danger rounded-full px-4 py-1.5 text-xs uppercase tracking-[0.14em] transition"
               onClick={onCancel}
             >
               Cancel
@@ -149,8 +151,8 @@ export function ResultsPanel({
 
   if (error) {
     return (
-      <section className="h-full overflow-auto bg-[#09111a] p-5">
-        <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-100">
+      <section className="db-frame h-full overflow-auto p-5">
+        <div className="db-alert-danger rounded-2xl p-4 text-sm">
           {error}
         </div>
       </section>
@@ -159,8 +161,8 @@ export function ResultsPanel({
 
   if (!result) {
     return (
-      <section className="flex h-full items-center justify-center bg-[#09111a]">
-        <p className="max-w-sm text-center text-sm text-slate-500">
+      <section className="db-frame flex h-full items-center justify-center">
+        <p className="db-text-muted max-w-sm text-center text-sm">
           Query results will appear here. SQL results open in a table, document databases
           open in JSON, and graph queries can switch into a node-and-edge view.
         </p>
@@ -202,8 +204,8 @@ export function ResultsPanel({
       : undefined;
 
   return (
-    <section className="flex h-full flex-col bg-[#09111a]">
-      <div className="border-b border-slate-900 bg-[#0b121d] px-4 py-3">
+    <section className="db-frame flex h-full flex-col">
+      <div className="db-panel-soft border-b px-4 py-3">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex min-w-0 flex-1 items-center gap-2 overflow-auto">
             {shouldShowTabs ? (
@@ -216,7 +218,7 @@ export function ResultsPanel({
                     return (
                       <input
                         key={resultSet.id}
-                        className="shrink-0 rounded-full border border-amber-300/40 bg-amber-400/10 px-3 py-1 text-sm text-amber-100 outline-none"
+                        className="db-choice-card-selected db-text-accent shrink-0 rounded-full px-3 py-1 text-sm outline-none"
                         defaultValue={displayLabel}
                         autoFocus
                         onBlur={(event) => {
@@ -248,8 +250,8 @@ export function ResultsPanel({
                       type="button"
                       className={`shrink-0 rounded-full border px-3 py-1.5 text-sm transition ${
                         isActive
-                          ? "border-amber-300/40 bg-amber-400/10 text-amber-100"
-                          : "border-slate-800 bg-slate-950/80 text-slate-400 hover:border-slate-700 hover:text-slate-200"
+                          ? "db-choice-card-selected db-text-accent"
+                          : "db-choice-card db-text-secondary hover:text-[var(--db-text-primary)]"
                       }`}
                       onClick={() => setActiveViewId(resultSet.id)}
                       onDoubleClick={() => setEditingTabId(resultSet.id)}
@@ -263,8 +265,8 @@ export function ResultsPanel({
                     type="button"
                     className={`shrink-0 rounded-full border px-3 py-1.5 text-sm transition ${
                       activeView === "logs"
-                        ? "border-sky-300/35 bg-sky-400/10 text-sky-100"
-                        : "border-slate-800 bg-slate-950/80 text-slate-400 hover:border-slate-700 hover:text-slate-200"
+                        ? "db-choice-card-selected db-text-accent"
+                        : "db-choice-card db-text-secondary hover:text-[var(--db-text-primary)]"
                     }`}
                     onClick={() => setActiveViewId("logs")}
                   >
@@ -274,11 +276,11 @@ export function ResultsPanel({
               </>
             ) : (
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">
+                <p className="db-text-muted text-xs font-semibold uppercase tracking-[0.22em]">
                   {activeView === "logs" ? "Execution logs" : activeResultSet?.label ?? "Results"}
                 </p>
                 {activeView === "result" && activeResultSet?.result.kind === "table" && activeResultSet.result.message ? (
-                  <p className="mt-1 text-xs text-slate-400">{activeResultSet.result.message}</p>
+                  <p className="db-text-secondary mt-1 text-xs">{activeResultSet.result.message}</p>
                 ) : null}
               </div>
             )}
@@ -323,10 +325,11 @@ export function ResultsPanel({
             resultSet={activeResultSet}
             format={effectiveFormat}
             showColumnTypes={showColumnTypes}
+            editorColorScheme={settings.appearance.editorColorScheme}
           />
         ) : (
-          <section className="flex h-full items-center justify-center bg-[#09111a]">
-            <p className="text-sm text-slate-500">No result sets were returned.</p>
+          <section className="db-frame flex h-full items-center justify-center">
+            <p className="db-text-muted text-sm">No result sets were returned.</p>
           </section>
         )}
       </div>
@@ -338,10 +341,12 @@ function ResultSetBody({
   resultSet,
   format,
   showColumnTypes,
+  editorColorScheme,
 }: {
   resultSet: QueryResultSet;
   format: QueryResultOutputFormat | null;
   showColumnTypes: boolean;
+  editorColorScheme: EditorColorScheme;
 }) {
   switch (resultSet.result.kind) {
     case "message":
@@ -351,6 +356,7 @@ function ResultSetBody({
         return (
           <JsonResultView
             value={toTableJsonValue(resultSet.result.columns, resultSet.result.rows)}
+            editorColorScheme={editorColorScheme}
           />
         );
       }
@@ -379,7 +385,12 @@ function ResultSetBody({
         }
       }
 
-      return <JsonResultView value={resultSet.result.documents} />;
+      return (
+        <JsonResultView
+          value={resultSet.result.documents}
+          editorColorScheme={editorColorScheme}
+        />
+      );
   }
 }
 
@@ -393,7 +404,7 @@ function FormatToggle({
   onSelectFormat: (format: QueryResultOutputFormat) => void;
 }) {
   return (
-    <div className="flex items-center gap-1 rounded-full border border-slate-800 bg-slate-950/80 p-1">
+    <div className="db-panel-muted flex items-center gap-1 rounded-full border p-1">
       {formats.map((format) => {
         const selected = selectedFormat === format;
         return (
@@ -402,8 +413,8 @@ function FormatToggle({
             type="button"
             className={`rounded-full px-3 py-1 text-[11px] uppercase tracking-[0.16em] transition ${
               selected
-                ? "bg-amber-300/16 text-amber-100"
-                : "text-slate-400 hover:text-slate-200"
+                ? "bg-[color:var(--db-accent-soft-bg)] text-[var(--db-accent-text)]"
+                : "db-text-secondary hover:text-[var(--db-text-primary)]"
             }`}
             onClick={() => onSelectFormat(format)}
           >
@@ -548,19 +559,19 @@ function TableResultView({
   return (
     <div
       ref={scrollRef}
-      className="h-full overflow-auto bg-[#09111a] outline-none"
+      className="db-table-shell h-full overflow-auto outline-none"
       tabIndex={0}
       onKeyDown={handleKeyDown}
       aria-label="Result table"
     >
       <table className="min-w-full border-collapse text-left text-sm font-mono">
-        <thead className="sticky top-0 z-10 bg-[#0f1724]">
+        <thead className="db-table-head sticky top-0 z-10">
           {table.getHeaderGroups().map((headerGroup) => (
             <tr key={headerGroup.id}>
               {headerGroup.headers.map((header) => (
                 <th
                   key={header.id}
-                  className="relative border-b border-r border-slate-800 bg-[#0f1724] px-4 py-3 font-medium text-slate-300 last:border-r-0"
+                  className="db-table-head relative border-b border-r px-4 py-3 font-medium last:border-r-0"
                 >
                   {header.isPlaceholder
                     ? null
@@ -575,7 +586,7 @@ function TableResultView({
             <tr>
               <td
                 colSpan={resultColumns.length}
-                className="px-4 py-8 text-center text-sm text-slate-500"
+                className="db-text-muted px-4 py-8 text-center text-sm"
               >
                 No rows match the current filters.
               </td>
@@ -601,9 +612,9 @@ function TableResultView({
             return (
               <tr
                 key={row.id}
-                className={`border-b border-slate-900/80 ${
-                  virtualRow.index % 2 === 0 ? "bg-slate-950/20" : "bg-slate-900/10"
-                } hover:bg-slate-900/35`}
+                className={`db-table-row border-b ${
+                  virtualRow.index % 2 === 0 ? "db-table-row-even" : "db-table-row-odd"
+                }`}
               >
                 {row.getVisibleCells().map((cell) => {
                   const isSelected =
@@ -614,8 +625,8 @@ function TableResultView({
                   return (
                     <td
                       key={cell.id}
-                      className={`cursor-pointer border-r border-slate-800/80 p-0 align-top text-slate-100 last:border-r-0 ${
-                        isSelected ? "bg-sky-400/18" : "hover:bg-slate-900/25"
+                      className={`db-table-cell cursor-pointer border-r p-0 align-top last:border-r-0 ${
+                        isSelected ? "db-selection" : ""
                       }`}
                       onClick={(event) =>
                         handleSelectCell(row.index, cell.column.id, cellValue, event)
@@ -655,8 +666,8 @@ function MessageResultView({
   result: Extract<QueryResultSetData, { kind: "message" }>;
 }) {
   return (
-    <section className="h-full space-y-4 overflow-auto bg-[#09111a] p-5">
-      <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-50">
+    <section className="db-table-shell h-full space-y-4 overflow-auto p-5">
+      <div className="db-success-card rounded-2xl p-4 text-sm">
         {result.message}
       </div>
       {result.summary?.details ? <JsonTree value={result.summary.details} /> : null}
@@ -664,30 +675,35 @@ function MessageResultView({
   );
 }
 
-function JsonResultView({ value }: { value: JsonValue }) {
+function JsonResultView({
+  value,
+  editorColorScheme,
+}: {
+  value: JsonValue;
+  editorColorScheme: EditorColorScheme;
+}) {
   const [jsonViewMode, setJsonViewMode] = useState<"preview" | "raw">("preview");
   const rawJson = useMemo(() => JSON.stringify(value, null, 2), [value]);
 
   const handleMount: OnMount = (editor, monaco) => {
     configureMonaco(monaco);
-    monaco.editor.setTheme("dbadger-dark");
     void editor.getAction("editor.action.formatDocument")?.run();
   };
 
   return (
-    <section className="h-full overflow-auto bg-[#09111a] p-4">
-      <div className="flex h-full min-h-0 flex-col rounded-[24px] border border-slate-800 bg-[#0b111d] p-4">
+    <section className="db-frame h-full overflow-auto p-4">
+      <div className="db-panel-soft flex h-full min-h-0 flex-col rounded-[24px] border p-4">
         <div className="mb-3 flex items-center justify-between gap-3">
-          <h3 className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">
+          <h3 className="db-text-muted text-xs font-semibold uppercase tracking-[0.22em]">
             JSON view
           </h3>
-          <div className="flex items-center gap-1 rounded-full border border-slate-800 bg-slate-950/80 p-1">
+          <div className="db-panel-muted flex items-center gap-1 rounded-full border p-1">
             <button
               type="button"
               className={`rounded-full px-3 py-1 text-[11px] uppercase tracking-[0.16em] transition ${
                 jsonViewMode === "preview"
-                  ? "bg-amber-300/16 text-amber-100"
-                  : "text-slate-400 hover:text-slate-200"
+                  ? "bg-[color:var(--db-accent-soft-bg)] text-[var(--db-accent-text)]"
+                  : "db-text-secondary hover:text-[var(--db-text-primary)]"
               }`}
               onClick={() => setJsonViewMode("preview")}
             >
@@ -697,8 +713,8 @@ function JsonResultView({ value }: { value: JsonValue }) {
               type="button"
               className={`rounded-full px-3 py-1 text-[11px] uppercase tracking-[0.16em] transition ${
                 jsonViewMode === "raw"
-                  ? "bg-amber-300/16 text-amber-100"
-                  : "text-slate-400 hover:text-slate-200"
+                  ? "bg-[color:var(--db-accent-soft-bg)] text-[var(--db-accent-text)]"
+                  : "db-text-secondary hover:text-[var(--db-text-primary)]"
               }`}
               onClick={() => setJsonViewMode("raw")}
             >
@@ -712,6 +728,7 @@ function JsonResultView({ value }: { value: JsonValue }) {
           ) : (
             <Editor
               height="100%"
+              theme={getMonacoThemeName(editorColorScheme)}
               defaultLanguage="json"
               value={rawJson}
               onMount={handleMount}
@@ -780,8 +797,8 @@ function GraphResultView({ graph }: { graph?: GraphResultData }) {
 
   if (!graph || graph.nodes.length === 0) {
     return (
-      <section className="flex h-full items-center justify-center bg-[#09111a]">
-        <p className="max-w-md text-center text-sm text-slate-500">
+      <section className="db-table-shell flex h-full items-center justify-center">
+        <p className="db-text-muted max-w-md text-center text-sm">
           No graph entities were found in this result set, so the graph view is unavailable.
         </p>
       </section>
@@ -834,21 +851,21 @@ function GraphResultView({ graph }: { graph?: GraphResultData }) {
   }
 
   return (
-    <section className="grid h-full min-h-0 bg-[#09111a] xl:grid-cols-[minmax(0,1fr)_320px]">
-      <div className="min-h-0 overflow-hidden border-b border-slate-900 xl:border-b-0 xl:border-r xl:border-r-slate-900">
-        <div className="flex items-center justify-between border-b border-slate-900 bg-[#0b121d] px-4 py-3">
+    <section className="db-table-shell grid h-full min-h-0 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="min-h-0 overflow-hidden border-b border-[color:var(--db-border-strong)] xl:border-b-0 xl:border-r">
+        <div className="db-panel-soft flex items-center justify-between border-b px-4 py-3">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">
+            <p className="db-text-muted text-xs font-semibold uppercase tracking-[0.22em]">
               Graph view
             </p>
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="db-text-secondary mt-1 text-xs">
               Drag to pan, scroll to zoom, click a node or relationship for details.
             </p>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
-              className="rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300 transition hover:border-slate-500 hover:text-white"
+              className="db-pill rounded-full px-3 py-1 text-xs transition"
               onClick={() =>
                 setViewport((current) => ({
                   ...current,
@@ -860,14 +877,14 @@ function GraphResultView({ graph }: { graph?: GraphResultData }) {
             </button>
             <button
               type="button"
-              className="rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300 transition hover:border-slate-500 hover:text-white"
+              className="db-pill rounded-full px-3 py-1 text-xs transition"
               onClick={() => setViewport({ x: 0, y: 0, scale: 1 })}
             >
               Reset
             </button>
             <button
               type="button"
-              className="rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300 transition hover:border-slate-500 hover:text-white"
+              className="db-pill rounded-full px-3 py-1 text-xs transition"
               onClick={() =>
                 setViewport((current) => ({
                   ...current,
@@ -880,7 +897,7 @@ function GraphResultView({ graph }: { graph?: GraphResultData }) {
           </div>
         </div>
         <svg
-          className="h-full w-full touch-none bg-[radial-gradient(circle_at_top,rgba(125,211,252,0.08),transparent_32%),linear-gradient(180deg,rgba(15,23,36,0.95),rgba(6,11,18,1))]"
+          className="db-graph-canvas h-full w-full touch-none"
           viewBox={`${-GRAPH_VIEWPORT.width / 2} ${-GRAPH_VIEWPORT.height / 2} ${GRAPH_VIEWPORT.width} ${GRAPH_VIEWPORT.height}`}
           onWheel={handleWheel}
           onPointerDown={handlePointerDown}
@@ -915,7 +932,7 @@ function GraphResultView({ graph }: { graph?: GraphResultData }) {
                     y1={start.y}
                     x2={end.x}
                     y2={end.y}
-                    stroke={isSelected ? "#fbbf24" : "#38bdf8"}
+                    stroke={isSelected ? "var(--db-accent)" : "var(--db-info)"}
                     strokeOpacity={isSelected ? 0.95 : 0.55}
                     strokeWidth={isSelected ? 4 : 2.5}
                   />
@@ -923,7 +940,8 @@ function GraphResultView({ graph }: { graph?: GraphResultData }) {
                     x={midX}
                     y={midY - 10}
                     textAnchor="middle"
-                    className="select-none fill-slate-300 text-[11px] uppercase tracking-[0.14em]"
+                    className="select-none text-[11px] uppercase tracking-[0.14em]"
+                    fill="var(--db-text-secondary)"
                   >
                     {edge.type}
                   </text>
@@ -952,22 +970,32 @@ function GraphResultView({ graph }: { graph?: GraphResultData }) {
                 >
                   <circle
                     r={isSelected ? 34 : 28}
-                    fill={isSelected ? "#f59e0b" : "#0f1724"}
+                    fill={
+                      isSelected
+                        ? "color-mix(in srgb, var(--db-accent) 82%, black 8%)"
+                        : "var(--db-panel-soft-bg)"
+                    }
                     fillOpacity={isSelected ? 0.9 : 0.95}
-                    stroke={isSelected ? "#fde68a" : "#7dd3fc"}
+                    stroke={
+                      isSelected
+                        ? "color-mix(in srgb, var(--db-accent) 54%, white 38%)"
+                        : "var(--db-info)"
+                    }
                     strokeWidth={isSelected ? 4 : 2.5}
                   />
                   <text
                     y={-4}
                     textAnchor="middle"
-                    className="pointer-events-none select-none fill-slate-50 text-[12px] font-semibold"
+                    className="pointer-events-none select-none text-[12px] font-semibold"
+                    fill="var(--db-text-primary)"
                   >
                     {label}
                   </text>
                   <text
                     y={14}
                     textAnchor="middle"
-                    className="pointer-events-none select-none fill-slate-400 text-[10px]"
+                    className="pointer-events-none select-none text-[10px]"
+                    fill="var(--db-text-muted)"
                   >
                     {truncateNodeId(node.id)}
                   </text>
@@ -978,8 +1006,8 @@ function GraphResultView({ graph }: { graph?: GraphResultData }) {
         </svg>
       </div>
 
-      <aside className="min-h-0 overflow-auto bg-[#0b111d] p-4">
-        <h3 className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">
+      <aside className="db-panel-soft min-h-0 overflow-auto p-4">
+        <h3 className="db-text-muted text-xs font-semibold uppercase tracking-[0.22em]">
           Inspector
         </h3>
         {selectedNode ? (
@@ -988,13 +1016,13 @@ function GraphResultView({ graph }: { graph?: GraphResultData }) {
           </GraphInspectorCard>
         ) : selectedEdge ? (
           <GraphInspectorCard title={selectedEdge.type} subtitle={`Relationship ${selectedEdge.id}`}>
-            <div className="mb-3 rounded-2xl border border-slate-800 bg-slate-950/70 p-3 text-xs text-slate-400">
+            <div className="db-panel-muted db-text-secondary mb-3 rounded-2xl border p-3 text-xs">
               <div>{selectedEdge.startNodeId} → {selectedEdge.endNodeId}</div>
             </div>
             <JsonTree value={selectedEdge.properties} label="properties" />
           </GraphInspectorCard>
         ) : (
-          <div className="mt-4 rounded-2xl border border-dashed border-slate-800 bg-slate-950/60 p-4 text-sm text-slate-500">
+          <div className="db-panel-muted db-text-muted mt-4 rounded-2xl border border-dashed p-4 text-sm">
             Select a node or relationship to inspect its properties.
           </div>
         )}
@@ -1013,11 +1041,11 @@ function GraphInspectorCard({
   children: ReactNode;
 }) {
   return (
-    <div className="mt-4 rounded-[24px] border border-slate-800 bg-slate-950/75 p-4">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-amber-300/70">
+    <div className="db-panel-muted mt-4 rounded-[24px] border p-4">
+      <p className="db-kicker text-[10px] font-semibold uppercase tracking-[0.18em]">
         {subtitle}
       </p>
-      <h4 className="mt-2 text-lg font-medium text-slate-100">{title}</h4>
+      <h4 className="db-text-primary mt-2 text-lg font-medium">{title}</h4>
       <div className="mt-4">{children}</div>
     </div>
   );
@@ -1025,29 +1053,29 @@ function GraphInspectorCard({
 
 function LogsView({ logs }: { logs: QueryLogEntry[] }) {
   return (
-    <section className="h-full overflow-auto bg-[#09111a] p-5">
+    <section className="db-table-shell h-full overflow-auto p-5">
       <div className="space-y-3">
         {logs.map((entry) => (
           <div
             key={entry.id}
             className={`rounded-2xl border p-4 ${
               entry.tone === "success"
-                ? "border-emerald-500/25 bg-emerald-500/8"
+                ? "db-log-card-success"
                 : entry.tone === "error"
-                  ? "border-rose-500/25 bg-rose-500/8"
-                  : "border-slate-800 bg-slate-950/80"
+                  ? "db-log-card-error"
+                  : "db-log-card-neutral"
             }`}
           >
             <div className="flex flex-wrap items-center gap-3">
               {entry.statementIndex ? (
-                <span className="rounded-full border border-slate-700 px-2 py-0.5 text-[10px] uppercase tracking-[0.16em] text-slate-400">
+                <span className="db-badge rounded-full px-2 py-0.5 text-[10px] uppercase tracking-[0.16em]">
                   Statement {entry.statementIndex}
                 </span>
               ) : null}
-              <span className="text-sm font-medium text-slate-100">{entry.title}</span>
+              <span className="db-text-primary text-sm font-medium">{entry.title}</span>
             </div>
             {entry.message ? (
-              <pre className="mt-3 overflow-auto whitespace-pre-wrap break-words rounded-2xl border border-slate-800 bg-[#0b111d] p-3 text-xs text-slate-300">
+              <pre className="db-code-block mt-3 overflow-auto whitespace-pre-wrap break-words rounded-2xl p-3 text-xs">
                 {entry.message}
               </pre>
             ) : null}
@@ -1066,7 +1094,7 @@ function ResultMeta({
   summary?: { rows?: number; details?: JsonValue };
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-3 text-xs uppercase tracking-[0.2em] text-slate-500">
+    <div className="db-text-muted flex flex-wrap items-center gap-3 text-xs uppercase tracking-[0.2em]">
       <span>{executionTimeMs} ms</span>
       {typeof summary?.rows === "number" ? <span>{summary.rows} rows</span> : null}
     </div>
@@ -1087,11 +1115,11 @@ function CellValue({
       <div
         className={`block min-h-10 w-full px-4 py-3 text-left transition outline-none ${
           isSelected
-            ? "bg-sky-400/18 text-sky-50 shadow-[inset_0_0_0_1px_rgba(186,230,253,0.7)]"
-            : "text-slate-500"
+            ? "db-selection"
+            : "db-text-muted"
         }`}
       >
-        <span className={isSelected ? "text-sky-100/80" : "text-slate-500"}>null</span>
+        <span className={isSelected ? "db-text-primary" : "db-text-muted"}>null</span>
       </div>
     );
   }
@@ -1100,14 +1128,12 @@ function CellValue({
     return (
       <div
         className={`block min-h-10 w-full px-4 py-3 text-left transition outline-none ${
-          isSelected
-            ? "bg-sky-400/18 text-sky-50 shadow-[inset_0_0_0_1px_rgba(186,230,253,0.7)]"
-            : ""
+          isSelected ? "db-selection" : ""
         }`}
       >
         <pre
           className={`max-w-[32rem] whitespace-pre-wrap break-words text-xs ${
-            isSelected ? "text-sky-100" : "text-cyan-200"
+            isSelected ? "db-text-primary" : "db-text-secondary"
           }`}
         >
           {clipboardText}
@@ -1120,8 +1146,8 @@ function CellValue({
     <div
       className={`block min-h-10 w-full px-4 py-3 text-left transition outline-none ${
         isSelected
-          ? "bg-sky-400/18 text-sky-50 shadow-[inset_0_0_0_1px_rgba(186,230,253,0.7)]"
-          : "text-slate-100"
+          ? "db-selection"
+          : "db-text-primary"
       }`}
     >
       <span>{clipboardText}</span>
@@ -1210,16 +1236,16 @@ function TableColumnHeader({
       <div className="flex items-start gap-2">
         <button
           type="button"
-          className="min-w-0 flex-1 text-left transition hover:text-white"
+          className="db-text-secondary min-w-0 flex-1 text-left transition hover:text-[var(--db-text-primary)]"
           onClick={handleSortToggle}
           data-sort-column={column.key}
         >
           <div className="flex items-center gap-2">
-            <span className="font-medium text-slate-200">{column.name}</span>
+            <span className="db-text-primary font-medium">{column.name}</span>
             <SortIndicator direction={sortingState} />
           </div>
           {showType ? (
-            <div className="mt-1 text-[10px] uppercase tracking-[0.16em] text-slate-500">
+            <div className="db-text-muted mt-1 text-[10px] uppercase tracking-[0.16em]">
               {column.dataType}
               {nullableLabel ? ` • ${nullableLabel}` : ""}
             </div>
@@ -1229,8 +1255,8 @@ function TableColumnHeader({
           type="button"
           className={`mt-0.5 shrink-0 rounded-md border px-1.5 py-1 transition ${
             filterOpen || hasFilter
-              ? "border-sky-400/40 bg-sky-400/12 text-sky-100"
-              : "border-slate-700/80 text-slate-500 hover:border-slate-500 hover:text-slate-200"
+              ? "db-info-card"
+              : "db-pill db-text-muted hover:text-[var(--db-text-primary)]"
           }`}
           onClick={(event) => {
             event.stopPropagation();
@@ -1245,18 +1271,18 @@ function TableColumnHeader({
 
       {filterOpen ? (
         <div
-          className="absolute left-0 top-full z-20 mt-2 w-64 rounded-xl border border-slate-700 bg-[#0b111d] p-3 shadow-[0_20px_48px_rgba(0,0,0,0.45)]"
+          className="db-panel absolute left-0 top-full z-20 mt-2 w-64 rounded-xl border p-3 shadow-[0_20px_48px_rgba(0,0,0,0.45)]"
           onClick={(event) => event.stopPropagation()}
         >
           <label
-            className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500"
+            className="db-text-muted block text-[10px] font-semibold uppercase tracking-[0.18em]"
             htmlFor={`filter-${column.key}`}
           >
             Filter {column.name}
           </label>
           <input
             id={`filter-${column.key}`}
-            className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-950/80 px-3 py-2 text-sm text-slate-100 outline-none transition focus:border-sky-400/60"
+            className="db-input mt-2 w-full rounded-lg px-3 py-2 text-sm"
             placeholder={`Contains ${column.name}`}
             autoFocus
             value={filterValue}
@@ -1271,13 +1297,13 @@ function TableColumnHeader({
             data-filter-input={column.key}
           />
           <div className="mt-3 flex items-center justify-between gap-2">
-            <span className="text-[11px] text-slate-500">
+            <span className="db-text-muted text-[11px]">
               Case-insensitive contains filter
             </span>
             {hasFilter ? (
               <button
                 type="button"
-                className="rounded-md border border-slate-700 px-2 py-1 text-[11px] uppercase tracking-[0.14em] text-slate-300 transition hover:border-slate-500 hover:text-white"
+                className="db-pill rounded-md px-2 py-1 text-[11px] uppercase tracking-[0.14em] transition"
                 onClick={() => tableColumn.setFilterValue(undefined)}
               >
                 Clear
@@ -1298,7 +1324,7 @@ function SortIndicator({
   return (
     <span
       className={`inline-flex text-[10px] uppercase tracking-[0.18em] ${
-        direction ? "text-sky-200" : "text-slate-600"
+        direction ? "db-text-secondary" : "db-text-subtle"
       }`}
       aria-hidden="true"
     >
@@ -1349,7 +1375,7 @@ function CopyButtons({
       {csvText ? (
         <button
           type="button"
-          className="rounded-full border border-slate-700 px-3 py-1 text-[11px] uppercase tracking-[0.14em] text-slate-300 transition hover:border-slate-500 hover:text-white"
+          className="db-pill rounded-full px-3 py-1 text-[11px] uppercase tracking-[0.14em] transition"
           onClick={() => void copyAs("csv", csvText)}
         >
           {copied === "csv" ? "Copied" : "Copy CSV"}
@@ -1358,7 +1384,7 @@ function CopyButtons({
       {jsonText ? (
         <button
           type="button"
-          className="rounded-full border border-slate-700 px-3 py-1 text-[11px] uppercase tracking-[0.14em] text-slate-300 transition hover:border-slate-500 hover:text-white"
+          className="db-pill rounded-full px-3 py-1 text-[11px] uppercase tracking-[0.14em] transition"
           onClick={() => void copyAs("json", jsonText)}
         >
           {copied === "json" ? "Copied" : "Copy JSON"}

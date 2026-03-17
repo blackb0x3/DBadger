@@ -50,7 +50,7 @@ export function AppMenu({
     <div className="relative" ref={menuRef}>
       <button
         type="button"
-        className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-800 hover:text-slate-200"
+        className="db-text-secondary flex h-8 w-8 items-center justify-center rounded-lg transition hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-text-primary)]"
         onClick={() => setOpen((prev) => !prev)}
         aria-label="Menu"
       >
@@ -70,8 +70,8 @@ export function AppMenu({
       </button>
 
       {open && (
-        <div className="absolute left-0 top-full z-50 mt-1 w-56 rounded-xl border border-slate-800 bg-[#0c1321] py-1 shadow-[0_16px_48px_rgba(0,0,0,0.5)]">
-          <div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500">
+        <div className="db-menu absolute left-0 top-full z-50 mt-1 w-56 rounded-xl border py-1">
+          <div className="db-text-muted px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.2em]">
             File
           </div>
           <MenuItem label="Open File" shortcut="Ctrl+O" onClick={() => invoke(onOpenFile)} />
@@ -79,12 +79,12 @@ export function AppMenu({
           <MenuItem label="Save As" shortcut="Ctrl+Shift+S" onClick={() => invoke(onSaveAs)} />
           <MenuItem label="Save All" shortcut="Ctrl+Alt+S" onClick={() => invoke(onSaveAll)} />
           <MenuItem label="New Tab" shortcut="Ctrl+T" onClick={() => invoke(onNewTab)} />
-          <div className="my-1 border-t border-slate-800" />
+          <div className="my-1 border-t border-[color:var(--db-border-strong)]" />
           <MenuItem label="Settings" onClick={() => invoke(onSettings)} />
           <MenuItem label="Close DBadger" onClick={() => invoke(onClose)} />
 
-          <div className="my-1 border-t border-slate-800" />
-          <div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500">
+          <div className="my-1 border-t border-[color:var(--db-border-strong)]" />
+          <div className="db-text-muted px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.2em]">
             Run
           </div>
           <MenuItem
@@ -118,13 +118,13 @@ function MenuItem({
   return (
     <button
       type="button"
-      className="flex w-full items-center justify-between px-3 py-1.5 text-left text-sm text-slate-300 transition hover:bg-slate-800/60 hover:text-slate-100 disabled:pointer-events-none disabled:text-slate-600"
+      className="db-text-secondary flex w-full items-center justify-between px-3 py-1.5 text-left text-sm transition hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-text-primary)] disabled:pointer-events-none disabled:text-[var(--db-text-subtle)]"
       onClick={onClick}
       disabled={disabled}
     >
       <span>{label}</span>
       {shortcut && (
-        <span className="ml-4 text-[11px] text-slate-600">{shortcut}</span>
+        <span className="db-text-subtle ml-4 text-[11px]">{shortcut}</span>
       )}
     </button>
   );

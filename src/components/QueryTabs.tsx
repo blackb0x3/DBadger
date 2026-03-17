@@ -2,6 +2,7 @@ import Editor, { type OnMount } from "@monaco-editor/react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { editor } from "monaco-editor";
 
+import { getMonacoThemeName } from "../lib/appearance";
 import { configureMonaco } from "../lib/monaco";
 import {
   databaseLabel,
@@ -9,7 +10,12 @@ import {
   isFileQueryTab,
   isQueryTabDirty,
 } from "../lib/query";
-import type { AppSettings, ConnectionConfig, QueryTab } from "../types";
+import type {
+  AppSettings,
+  ConnectionConfig,
+  EditorColorScheme,
+  QueryTab,
+} from "../types";
 
 interface QueryTabsProps {
   tabs: QueryTab[];
@@ -23,6 +29,7 @@ interface QueryTabsProps {
   onCancel: () => void;
   running: boolean;
   editorSettings: AppSettings["editor"];
+  editorColorScheme: EditorColorScheme;
 }
 
 export function QueryTabs({
@@ -37,6 +44,7 @@ export function QueryTabs({
   onCancel,
   running,
   editorSettings,
+  editorColorScheme,
 }: QueryTabsProps) {
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
   const activeConnection = connections.find(
@@ -49,6 +57,7 @@ export function QueryTabs({
   const previousTabIdRef = useRef<string | undefined>(undefined);
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
+  const editorTheme = getMonacoThemeName(editorColorScheme);
 
   useEffect(() => {
     const editorInstance = editorInstanceRef.current;
@@ -100,7 +109,6 @@ export function QueryTabs({
   const handleMount: OnMount = (editor, monaco) => {
     editorInstanceRef.current = editor;
     configureMonaco(monaco);
-    monaco.editor.setTheme("dbadger-dark");
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
       runActiveQuery(); // eslint-disable-line react-hooks/rules-of-hooks -- useEffectEvent is stable
     });
@@ -139,8 +147,8 @@ export function QueryTabs({
   }
 
   return (
-    <section className="flex h-full flex-col bg-[#101726]">
-      <div className="border-b border-slate-900">
+    <section className="db-panel flex h-full flex-col">
+      <div className="border-b border-[color:var(--db-border-strong)]">
         <div className="flex items-center gap-3 px-4 py-3">
           <select
             className="db-input !w-56 shrink-0"
@@ -174,8 +182,8 @@ export function QueryTabs({
                   key={tab.id}
                   className={`group flex max-w-80 min-w-0 items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition ${
                     tab.id === activeTab?.id
-                      ? "border-amber-300/40 bg-amber-400/10 text-amber-100"
-                      : "border-slate-800 bg-slate-950/80 text-slate-400 hover:border-slate-700 hover:text-slate-200"
+                      ? "db-choice-card-selected db-text-accent"
+                      : "db-choice-card db-text-secondary hover:text-[var(--db-text-primary)]"
                   } ${tabIsEditing ? "" : "cursor-pointer"}`}
                   onClick={() => {
                     if (!tabIsEditing) {
@@ -213,23 +221,23 @@ export function QueryTabs({
                     </span>
                   )}
                   {tabConnection ? (
-                    <span className="hidden rounded-full bg-slate-900 px-2 py-0.5 text-[10px] uppercase tracking-[0.16em] text-slate-500 md:inline-flex">
+                    <span className="db-badge hidden rounded-full px-2 py-0.5 text-[10px] uppercase tracking-[0.16em] md:inline-flex">
                       {databaseLabel(tabConnection.kind)}
                     </span>
                   ) : null}
                   {tabIsFile ? (
-                    <span className="hidden rounded-full bg-slate-900 px-2 py-0.5 text-[10px] uppercase tracking-[0.16em] text-slate-500 lg:inline-flex">
+                    <span className="db-badge hidden rounded-full px-2 py-0.5 text-[10px] uppercase tracking-[0.16em] lg:inline-flex">
                       File
                     </span>
                   ) : (
-                    <span className="hidden rounded-full bg-slate-900 px-2 py-0.5 text-[10px] uppercase tracking-[0.16em] text-slate-500 lg:inline-flex">
+                    <span className="db-badge hidden rounded-full px-2 py-0.5 text-[10px] uppercase tracking-[0.16em] lg:inline-flex">
                       Scratchpad
                     </span>
                   )}
                   {!tabIsEditing ? (
                     <button
                       type="button"
-                      className="shrink-0 text-slate-500 transition group-hover:text-slate-300"
+                      className="db-text-muted shrink-0 transition group-hover:text-[var(--db-text-primary)]"
                       aria-label={`Close ${tab.title}`}
                       onClick={(event) => {
                         event.stopPropagation();
@@ -249,13 +257,13 @@ export function QueryTabs({
           </div>
           <button
             type="button"
-            className="shrink-0 rounded-full border border-slate-800 bg-slate-950/80 px-2.5 py-1.5 text-sm text-slate-400 transition hover:border-slate-700 hover:text-slate-200"
+            className="db-choice-card db-text-secondary shrink-0 rounded-full px-2.5 py-1.5 text-sm transition hover:text-[var(--db-text-primary)]"
             onClick={onAddTab}
             title="New tab"
           >
             +
           </button>
-          <span className="hidden shrink-0 text-[10px] uppercase tracking-[0.16em] text-slate-500 xl:inline">
+          <span className="db-text-muted hidden shrink-0 text-[10px] uppercase tracking-[0.16em] xl:inline">
             {activeTab
               ? `${getLanguageForConnection(activeConnection)} · ${activeTabIsFile ? "File" : "Scratchpad"}`
               : "No tab open"}
@@ -283,7 +291,7 @@ export function QueryTabs({
       <div className="min-h-0 flex-1">
         {activeTab ? (
           <Editor
-            theme="dbadger-dark"
+            theme={editorTheme}
             language={getLanguageForConnection(activeConnection)}
             value={activeTab.query}
             onChange={(value) =>
@@ -309,10 +317,10 @@ export function QueryTabs({
         ) : (
           <div className="flex h-full items-center justify-center px-6 text-center">
             <div>
-              <p className="text-sm font-medium text-slate-200">
+              <p className="db-text-primary text-sm font-medium">
                 No query tabs open
               </p>
-              <p className="mt-2 text-sm text-slate-500">
+              <p className="db-text-muted mt-2 text-sm">
                 Create a new tab or open a query file to start working.
               </p>
             </div>

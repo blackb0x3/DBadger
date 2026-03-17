@@ -27,15 +27,15 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     if (this.state.hasError) {
       return (
         <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
-          <p className="text-sm font-semibold uppercase tracking-[0.2em] text-red-400">
+          <p className="db-text-danger text-sm font-semibold uppercase tracking-[0.2em]">
             Something went wrong
           </p>
-          <p className="max-w-md text-sm text-slate-400">
+          <p className="db-text-secondary max-w-md text-sm">
             {this.state.error?.message || "An unexpected error occurred."}
           </p>
           <button
             type="button"
-            className="rounded-full border border-slate-700 px-4 py-2 text-sm text-slate-300 transition hover:border-slate-500 hover:text-white"
+            className="db-button-secondary"
             onClick={() => this.setState({ hasError: false, error: null })}
           >
             Reload

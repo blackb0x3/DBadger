@@ -9,7 +9,7 @@ export function Field({
 }) {
   return (
     <label className="block">
-      <span className="mb-2 block text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
+      <span className="db-text-muted mb-2 block text-xs font-semibold uppercase tracking-[0.2em]">
         {label}
       </span>
       {children}

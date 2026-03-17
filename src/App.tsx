@@ -15,6 +15,7 @@ import { useConnections } from "./hooks/useConnections";
 import { useProjectWorkspace } from "./hooks/useProjectWorkspace";
 import { useQueryTabs } from "./hooks/useQueryTabs";
 import { useToasts } from "./hooks/useToasts";
+import { APP_THEME_ATTRIBUTE } from "./lib/appearance";
 import { databaseLabel } from "./lib/query";
 
 function App() {
@@ -183,6 +184,13 @@ function App() {
       maxVisibleToasts: settings.notifications.maxVisibleToasts,
     });
   }, [configureToasts, settings.notifications.maxVisibleToasts]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute(
+      APP_THEME_ATTRIBUTE,
+      settings.appearance.appColorScheme,
+    );
+  }, [settings.appearance.appColorScheme]);
 
   useEffect(() => {
     if (settings.workspace.rememberActiveConnection) {
@@ -354,9 +362,9 @@ function App() {
 
   return (
     <>
-      <div className="relative h-full overflow-hidden bg-[radial-gradient(circle_at_top_left,rgba(242,179,111,0.09),transparent_22%),radial-gradient(circle_at_bottom_right,rgba(97,192,255,0.14),transparent_20%),#07101a]">
+      <div className="db-surface-app relative h-full overflow-hidden">
         <div className="flex h-full flex-col">
-          <header className="flex h-10 shrink-0 items-center gap-3 border-b border-slate-900/90 bg-[#08111c]/95 px-3 backdrop-blur-xl">
+          <header className="db-header-bar flex h-10 shrink-0 items-center gap-3 border-b px-3 backdrop-blur-xl">
             <AppMenu
               onOpenFile={openFilePicker}
               onSave={saveActiveTab}
@@ -377,34 +385,34 @@ function App() {
               }}
               running={activeTab ? runningTabIds.has(activeTab.id) : false}
             />
-            <span className="text-xs font-semibold uppercase tracking-[0.28em] text-amber-300/75">
+            <span className="db-kicker text-xs font-semibold uppercase tracking-[0.28em]">
               DBadger
             </span>
             <div className="flex min-w-0 flex-1 items-center justify-center gap-3">
               {activeConnection && (
-                <span className="truncate text-xs text-slate-400">
+                <span className="db-text-secondary truncate text-xs">
                   {activeConnection.name}
-                  <span className="ml-1.5 text-slate-600">
+                  <span className="db-text-subtle ml-1.5">
                     {databaseLabel(activeConnection.kind)}
                   </span>
                 </span>
               )}
               {dirtyFileTabs.length > 0 && (
-                <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+                <span className="rounded-full bg-[color:var(--db-accent-soft-bg)] px-2 py-0.5 text-[10px] font-semibold db-text-accent">
                   {dirtyFileTabs.length} unsaved
                 </span>
               )}
             </div>
             <button
               type="button"
-              className="rounded-lg px-2 py-1 text-xs text-slate-400 transition hover:bg-slate-800 hover:text-slate-200"
+              className="db-text-secondary rounded-lg px-2 py-1 text-xs transition hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-text-primary)]"
               onClick={() => setIsSettingsOpen(true)}
             >
               Settings
             </button>
             <button
               type="button"
-              className="rounded-lg px-2 py-1 text-xs text-slate-400 transition hover:bg-slate-800 hover:text-red-300"
+              className="db-text-secondary rounded-lg px-2 py-1 text-xs transition hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-danger)]"
               onClick={handleControlledClose}
             >
               Close
@@ -413,11 +421,11 @@ function App() {
 
           <div className="min-h-0 flex-1">
             {loadingConnections ? (
-              <div className="flex h-full items-center justify-center border border-slate-900 bg-[#09111a]">
-                <p className="text-sm text-slate-500">Loading connections…</p>
+              <div className="db-frame flex h-full items-center justify-center border">
+                <p className="db-text-muted text-sm">Loading connections…</p>
               </div>
             ) : (
-              <div className="h-full overflow-hidden border border-slate-900 bg-[#09111a] shadow-[0_24px_80px_rgba(0,0,0,0.45)]">
+              <div className="db-frame h-full overflow-hidden border">
                 <ErrorBoundary>
                   <SplitPane
                     direction="horizontal"
@@ -484,6 +492,7 @@ function App() {
                         onCancel={() => activeTab && void cancelQuery(activeTab.id)}
                         running={activeTab ? runningTabIds.has(activeTab.id) : false}
                         editorSettings={settings.editor}
+                        editorColorScheme={settings.appearance.editorColorScheme}
                       />
                       <ErrorBoundary>
                         <ResultsPanel
@@ -571,15 +580,15 @@ function WindowCloseConfirmDialog({
   const verb = dirtyFileCount === 1 ? "has" : "have";
 
   return (
-    <div className="fixed inset-0 z-50 flex bg-slate-950/80 backdrop-blur-sm">
-      <div className="m-auto w-[min(520px,92vw)] rounded-[28px] border border-slate-800 bg-[#0c1321] p-6 shadow-[0_40px_120px_rgba(0,0,0,0.6)]">
-        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-amber-300/70">
+    <div className="db-overlay fixed inset-0 z-50 flex backdrop-blur-sm">
+      <div className="db-panel m-auto w-[min(520px,92vw)] rounded-[28px] border p-6 shadow-[var(--db-shadow-strong)]">
+        <p className="db-kicker text-xs font-semibold uppercase tracking-[0.22em]">
           Unsaved file tabs
         </p>
-        <h2 className="mt-2 font-display text-2xl text-slate-50">
+        <h2 className="db-text-primary mt-2 font-display text-2xl">
           Close DBadger?
         </h2>
-        <p className="mt-3 text-sm leading-6 text-slate-400">
+        <p className="db-text-secondary mt-3 text-sm leading-6">
           {dirtyFileCount} {tabLabel} still {verb} unsaved changes. Save them
           before closing, discard the changes, or cancel and stay in the
           workspace.

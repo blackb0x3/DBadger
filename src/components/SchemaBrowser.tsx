@@ -144,18 +144,18 @@ export function SchemaBrowser({
   }
 
   return (
-    <aside className="flex h-full flex-col border-r border-slate-900 bg-[#0c111b]">
-      <div className="border-b border-slate-900 px-3 py-3">
+    <aside className="db-panel-soft flex h-full flex-col border-r">
+      <div className="border-b border-[color:var(--db-border-strong)] px-3 py-3">
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+            <p className="db-text-muted text-[10px] font-semibold uppercase tracking-[0.18em]">
               Structure
             </p>
-            <h2 className="mt-1 font-display text-lg text-slate-100">Navigator</h2>
+            <h2 className="db-text-primary mt-1 font-display text-lg">Navigator</h2>
           </div>
           <button
             type="button"
-            className="rounded-full border border-slate-700 px-2 py-0.5 text-[4.5px] text-slate-300 transition hover:border-slate-500 hover:text-white"
+            className="db-pill rounded-full px-2 py-0.5 text-[4.5px] transition"
             onClick={onManageConnections}
           >
             Manage
@@ -175,7 +175,7 @@ export function SchemaBrowser({
           />
 
           {connections.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-950/70 p-4 text-sm text-slate-500">
+            <div className="db-panel-muted rounded-2xl border border-dashed p-4 text-sm db-text-muted">
               Add a connection to start browsing schemas.
             </div>
           ) : (
@@ -186,33 +186,35 @@ export function SchemaBrowser({
                 const active = activeConnectionId === connection.id;
 
                 return (
-                  <div key={connection.id} className="overflow-hidden rounded-2xl border border-slate-900 bg-slate-950/60">
+                  <div key={connection.id} className="db-panel-muted overflow-hidden rounded-2xl border">
                     <div className="flex items-center gap-1.5 px-1.5 py-1.5">
                       <button
                         type="button"
                         className={`flex min-w-0 flex-1 items-center gap-2.5 rounded-2xl px-2.5 py-2 text-left transition ${
-                          active ? "bg-amber-400/10" : "hover:bg-slate-900/70"
+                          active
+                            ? "db-tree-button-active"
+                            : "db-tree-button"
                         }`}
                         onClick={() => {
                           onActiveConnectionChange(connection.id);
                           void toggleNode(connection);
                         }}
                       >
-                        <span className="w-3 text-[11px] text-slate-500">
+                        <span className="db-text-muted w-3 text-[11px]">
                           {rootState?.expanded ? "▾" : "▸"}
                         </span>
                         <div className="min-w-0 flex-1">
-                          <div className="truncate text-[13px] font-medium text-slate-100">
+                          <div className="db-text-primary truncate text-[13px] font-medium">
                             {connection.name}
                           </div>
-                          <div className="truncate text-[10px] uppercase tracking-[0.14em] text-slate-500">
+                          <div className="db-text-muted truncate text-[10px] uppercase tracking-[0.14em]">
                             {databaseLabel(connection.kind)}
                           </div>
                         </div>
                       </button>
                       <button
                         type="button"
-                        className="rounded-full border border-slate-700 px-1.5 py-0.5 text-[4px] uppercase tracking-[0.08em] text-slate-300 transition hover:border-slate-500 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                        className="db-pill rounded-full px-1.5 py-0.5 text-[4px] uppercase tracking-[0.08em] transition disabled:cursor-not-allowed disabled:opacity-50"
                         onClick={() => refreshConnection(connection)}
                         disabled={rootState?.loading}
                       >
@@ -220,7 +222,7 @@ export function SchemaBrowser({
                       </button>
                     </div>
                     {rootState?.expanded ? (
-                      <div className="border-t border-slate-900 px-1.5 py-1.5">
+                      <div className="border-t border-[color:var(--db-border-strong)] px-1.5 py-1.5">
                         <TreeChildren
                           connectionId={connection.id}
                           nodes={rootState.children}
@@ -268,7 +270,7 @@ function TreeChildren({
           <div key={key}>
             <button
               type="button"
-              className="flex w-full items-center gap-1.5 rounded-xl px-2 py-1.5 text-left text-[13px] text-slate-300 transition hover:bg-slate-900/80"
+              className="db-tree-button flex w-full items-center gap-1.5 rounded-xl px-2 py-1.5 text-left text-[13px] transition"
               style={{ paddingLeft: `${depth * 12 + 10}px` }}
               onClick={() => {
                 if (!node.leaf) {
@@ -276,7 +278,7 @@ function TreeChildren({
                 }
               }}
             >
-              <span className="w-3 text-[11px] text-slate-600">{node.leaf ? "•" : isExpanded ? "▾" : "▸"}</span>
+              <span className="db-text-subtle w-3 text-[11px]">{node.leaf ? "•" : isExpanded ? "▾" : "▸"}</span>
               <NodeKindBadge kind={node.kind} />
               <span className="truncate">{node.label}</span>
             </button>
@@ -314,7 +316,7 @@ function NodeKindBadge({ kind }: { kind: SchemaNode["kind"] }) {
   };
 
   return (
-    <span className="inline-flex min-w-8 justify-center rounded-full border border-slate-800 px-1.5 py-0.5 text-[9px] uppercase tracking-[0.12em] text-slate-500">
+    <span className="db-badge inline-flex min-w-8 justify-center rounded-full px-1.5 py-0.5 text-[9px] uppercase tracking-[0.12em]">
       {shortLabel[kind]}
     </span>
   );
@@ -330,7 +332,7 @@ function TreeMessage({
   return (
     <div
       className={`px-4 py-2 text-xs ${
-        tone === "error" ? "text-rose-300" : "text-slate-500"
+        tone === "error" ? "db-text-danger" : "db-text-muted"
       }`}
     >
       {message}

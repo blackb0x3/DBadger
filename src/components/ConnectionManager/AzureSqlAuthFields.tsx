@@ -36,7 +36,7 @@ export function AzureSqlAuthFields({
       );
     case "entraDeveloper":
       return (
-        <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-4 text-sm text-slate-400">
+        <div className="db-panel-muted rounded-2xl border p-4 text-sm db-text-secondary">
           Uses your local Microsoft Entra developer session. Sign in first with
           `az login` or `azd auth login`, then test or save the connection.
         </div>
@@ -92,7 +92,7 @@ export function AzureSqlAuthFields({
               placeholder="Optional for user-assigned identity"
             />
           </Field>
-          <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-4 text-sm text-slate-400">
+          <div className="db-panel-muted rounded-2xl border p-4 text-sm db-text-secondary">
             Uses the machine or app host identity. Leave client ID empty for a
             system-assigned managed identity.
           </div>

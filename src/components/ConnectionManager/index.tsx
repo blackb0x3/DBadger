@@ -124,16 +124,16 @@ export function ConnectionManager({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex bg-slate-950/80 backdrop-blur-sm">
-      <div className="m-auto grid h-[min(880px,94vh)] w-[min(1714px,96vw)] grid-cols-[260px_minmax(0,1fr)] overflow-hidden rounded-[28px] border border-slate-800 bg-[#0c1321] shadow-[0_40px_120px_rgba(0,0,0,0.6)]">
-        <aside className="border-r border-slate-800 bg-slate-950/80 p-4">
+    <div className="db-overlay fixed inset-0 z-50 flex backdrop-blur-sm">
+      <div className="db-panel m-auto grid h-[min(880px,94vh)] w-[min(1714px,96vw)] grid-cols-[260px_minmax(0,1fr)] overflow-hidden rounded-[28px] border shadow-[var(--db-shadow-strong)]">
+        <aside className="db-panel-soft border-r p-4">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-sm font-semibold uppercase tracking-[0.22em] text-slate-500">
+            <h2 className="db-text-muted text-sm font-semibold uppercase tracking-[0.22em]">
               Connections
             </h2>
             <button
               type="button"
-              className="rounded-full border border-amber-300/30 px-3 py-1 text-xs text-amber-200 transition hover:border-amber-200"
+              className="db-pill-accent rounded-full px-3 py-1 text-xs transition"
               onClick={() => {
                 setSelectedId("new");
                 setDraft(makeDraft("postgresql"));
@@ -149,16 +149,16 @@ export function ConnectionManager({
                 type="button"
                 className={`w-full rounded-2xl border px-3 py-3 text-left transition ${
                   selectedId === connection.id
-                    ? "border-amber-300/60 bg-amber-400/10"
-                    : "border-slate-800 bg-slate-900/60 hover:border-slate-700"
+                    ? "db-choice-card-selected"
+                    : "db-choice-card"
                 }`}
                 onClick={() => {
                   setSelectedId(connection.id);
                   setDraft(connection);
                 }}
               >
-                <div className="text-sm font-medium text-slate-100">{connection.name}</div>
-                <div className="mt-1 text-xs uppercase tracking-[0.18em] text-slate-500">
+                <div className="db-text-primary text-sm font-medium">{connection.name}</div>
+                <div className="db-text-muted mt-1 text-xs uppercase tracking-[0.18em]">
                   {databaseLabel(connection.kind)}
                 </div>
               </button>
@@ -166,19 +166,19 @@ export function ConnectionManager({
           </div>
         </aside>
         <section className="flex min-h-0 flex-col">
-          <header className="border-b border-slate-800 px-6 py-5">
+          <header className="border-b border-[color:var(--db-border-strong)] px-6 py-5">
             <div className="flex items-center justify-between gap-4">
               <div>
-                <h2 className="font-display text-2xl text-slate-50">
+                <h2 className="db-text-primary font-display text-2xl">
                   {selectedId === "new" ? "Create connection" : draft.name}
                 </h2>
-                <p className="mt-1 text-sm text-slate-400">
+                <p className="db-text-secondary mt-1 text-sm">
                   Each database type keeps its own transport fields while sharing the same local JSON storage.
                 </p>
               </div>
               <button
                 type="button"
-                className="rounded-full border border-slate-700 px-4 py-2 text-sm text-slate-300 transition hover:border-slate-500 hover:text-white"
+                className="db-button-secondary"
                 onClick={onClose}
               >
                 Close
@@ -218,8 +218,8 @@ export function ConnectionManager({
               </div>
               <ConnectionFields draft={draft} onChange={setDraft} />
             </div>
-            <aside className="space-y-4 rounded-[24px] border border-slate-800 bg-slate-950/70 p-5">
-              <h3 className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">
+            <aside className="db-panel-muted space-y-4 rounded-[24px] border p-5">
+              <h3 className="db-text-muted text-xs font-semibold uppercase tracking-[0.22em]">
                 Actions
               </h3>
               <button type="button" className="db-button-primary w-full" disabled={saving} onClick={handleSave}>
@@ -231,7 +231,7 @@ export function ConnectionManager({
               <button type="button" className="db-button-danger w-full" disabled={saving} onClick={handleDelete}>
                 Delete
               </button>
-              <p className="text-sm leading-6 text-slate-400">
+              <p className="db-text-secondary text-sm leading-6">
                 Save, test, and delete feedback now appears as toasts so the
                 form stays focused on connection details.
               </p>

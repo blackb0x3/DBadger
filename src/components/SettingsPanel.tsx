@@ -136,23 +136,23 @@ export function SettingsPanel({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex bg-slate-950/85 backdrop-blur-sm">
-      <div className="m-auto flex h-[min(880px,94vh)] w-[min(1714px,96vw)] flex-col overflow-hidden rounded-[28px] border border-slate-800 bg-[#0c1321] shadow-[0_40px_120px_rgba(0,0,0,0.6)]">
-        <header className="border-b border-slate-800 px-6 py-5">
+    <div className="db-overlay fixed inset-0 z-50 flex backdrop-blur-sm">
+      <div className="db-panel m-auto flex h-[min(880px,94vh)] w-[min(1714px,96vw)] flex-col overflow-hidden rounded-[28px] border shadow-[var(--db-shadow-strong)]">
+        <header className="border-b border-[color:var(--db-border-strong)] px-6 py-5">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-amber-300/70">
+              <p className="db-kicker text-xs font-semibold uppercase tracking-[0.22em]">
                 Preferences
               </p>
-              <h2 className="mt-2 font-display text-2xl text-slate-50">Settings</h2>
-              <p className="mt-1 max-w-3xl text-sm text-slate-400">
+              <h2 className="db-text-primary mt-2 font-display text-2xl">Settings</h2>
+              <p className="db-text-secondary mt-1 max-w-3xl text-sm">
                 Organize DBadger preferences by category and page. Stored locally in
                 `AppConfig/dbadger/settings.json`.
               </p>
             </div>
             <button
               type="button"
-              className="rounded-full border border-slate-700 px-4 py-2 text-sm text-slate-300 transition hover:border-slate-500 hover:text-white"
+              className="db-button-secondary"
               onClick={onClose}
             >
               Close
@@ -161,14 +161,14 @@ export function SettingsPanel({
         </header>
 
         <div className="grid min-h-0 flex-1 grid-cols-[280px_minmax(0,1fr)]">
-          <aside className="flex min-h-0 flex-col border-r border-slate-800 bg-[#0a101b]">
-            <div className="border-b border-slate-800 px-4 py-4">
+          <aside className="db-panel-soft flex min-h-0 flex-col border-r">
+            <div className="border-b border-[color:var(--db-border-strong)] px-4 py-4">
               <label className="block">
-                <span className="mb-2 block text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                <span className="db-text-muted mb-2 block text-[10px] font-semibold uppercase tracking-[0.18em]">
                   Search
                 </span>
                 <div className="relative">
-                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-500">
+                  <span className="db-text-muted pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm">
                     ⌕
                   </span>
                   <input
@@ -197,7 +197,7 @@ export function SettingsPanel({
                   ))}
                 </div>
               ) : (
-                <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-950/60 p-4 text-sm text-slate-500">
+                <div className="db-panel-muted rounded-2xl border border-dashed p-4 text-sm db-text-muted">
                   No settings match your search.
                 </div>
               )}
@@ -225,7 +225,7 @@ export function SettingsPanel({
           </div>
         </div>
 
-        <footer className="flex items-center justify-between gap-4 border-t border-slate-800 bg-slate-950/30 px-6 py-4">
+        <footer className="flex items-center justify-between gap-4 border-t border-[color:var(--db-border-strong)] bg-[color:var(--db-panel-muted-bg)] px-6 py-4">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -243,7 +243,7 @@ export function SettingsPanel({
             >
               Reset Defaults
             </button>
-            <span className="text-sm text-slate-500">
+            <span className="db-text-muted text-sm">
               {hasChanges ? "Unsaved changes" : "No pending changes"}
             </span>
           </div>
@@ -307,21 +307,21 @@ function SettingsTreeItem({
     <div>
       <div
         className={`flex items-center gap-1 rounded-xl px-2 py-1 ${
-          selected ? "bg-amber-400/12" : ""
+          selected ? "bg-[color:var(--db-surface-selected)]" : ""
         }`}
         style={{ paddingLeft: `${depth * 14 + 8}px` }}
       >
         {node.kind === "category" ? (
           <button
             type="button"
-            className="flex h-5 w-5 items-center justify-center rounded-md text-xs text-slate-500 transition hover:bg-slate-800 hover:text-slate-200"
+            className="db-text-muted flex h-5 w-5 items-center justify-center rounded-md text-xs transition hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-text-primary)]"
             aria-label={expanded ? `Collapse ${node.title}` : `Expand ${node.title}`}
             onClick={() => onToggleNode(node.id)}
           >
             {expanded ? "▾" : "▸"}
           </button>
         ) : (
-          <span className="inline-flex h-5 w-5 items-center justify-center text-[10px] text-slate-600">
+          <span className="db-text-subtle inline-flex h-5 w-5 items-center justify-center text-[10px]">
             •
           </span>
         )}
@@ -330,8 +330,8 @@ function SettingsTreeItem({
           type="button"
           className={`min-w-0 flex-1 rounded-lg px-2 py-1 text-left text-sm transition ${
             selected
-              ? "text-slate-100"
-              : "text-slate-300 hover:bg-slate-900/70 hover:text-white"
+              ? "db-text-primary"
+              : "db-text-secondary hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-text-primary)]"
           }`}
           onClick={() => onSelectNode(node.id)}
         >
@@ -367,32 +367,32 @@ function SettingsOverviewView({
 }) {
   return (
     <div>
-      <p className="text-xs font-semibold uppercase tracking-[0.22em] text-amber-300/70">
+      <p className="db-kicker text-xs font-semibold uppercase tracking-[0.22em]">
         Category
       </p>
-      <h3 className="mt-2 font-display text-3xl text-slate-50">{category.title}</h3>
-      <p className="mt-3 max-w-3xl text-base leading-7 text-slate-400">
+      <h3 className="db-text-primary mt-2 font-display text-3xl">{category.title}</h3>
+      <p className="db-text-secondary mt-3 max-w-3xl text-base leading-7">
         {category.description}
       </p>
 
-      <div className="mt-8 overflow-hidden rounded-[24px] border border-slate-800 bg-slate-950/55">
+      <div className="db-panel-muted mt-8 overflow-hidden rounded-[24px] border">
         {category.children.map((child) => (
           <button
             key={child.id}
             type="button"
-            className="grid w-full gap-3 border-b border-slate-800/80 px-5 py-4 text-left transition last:border-b-0 hover:bg-slate-900/45 md:grid-cols-[minmax(180px,240px)_minmax(0,1fr)_auto] md:items-start"
+            className="grid w-full gap-3 border-b border-[color:var(--db-border-strong)] px-5 py-4 text-left transition last:border-b-0 hover:bg-[color:var(--db-surface-hover)] md:grid-cols-[minmax(180px,240px)_minmax(0,1fr)_auto] md:items-start"
             onClick={() => onNavigate(child.id)}
           >
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+              <p className="db-text-muted text-[10px] font-semibold uppercase tracking-[0.18em]">
                 {child.kind === "category" ? "Subcategory" : "Page"}
               </p>
-              <h4 className="mt-1.5 text-base font-medium text-slate-100">{child.title}</h4>
+              <h4 className="db-text-primary mt-1.5 text-base font-medium">{child.title}</h4>
             </div>
-            <p className="text-sm leading-6 text-slate-400">
+            <p className="db-text-secondary text-sm leading-6">
               {child.description}
             </p>
-            <span className="justify-self-end self-center text-slate-500">→</span>
+            <span className="db-text-muted justify-self-end self-center">→</span>
           </button>
         ))}
       </div>
@@ -413,11 +413,11 @@ function SettingsPageView({
 }) {
   return (
     <div>
-      <p className="text-xs font-semibold uppercase tracking-[0.22em] text-amber-300/70">
+      <p className="db-kicker text-xs font-semibold uppercase tracking-[0.22em]">
         Setting Page
       </p>
-      <h3 className="mt-2 font-display text-3xl text-slate-50">{page.title}</h3>
-      <p className="mt-3 max-w-3xl text-base leading-7 text-slate-400">
+      <h3 className="db-text-primary mt-2 font-display text-3xl">{page.title}</h3>
+      <p className="db-text-secondary mt-3 max-w-3xl text-base leading-7">
         {page.description}
       </p>
 
@@ -425,16 +425,16 @@ function SettingsPageView({
         {page.sections.map((section) => (
           <section
             key={section.id}
-            className="rounded-[24px] border border-slate-800 bg-slate-950/55 p-5"
+            className="db-panel-muted rounded-[24px] border p-5"
           >
-            <h4 className="text-lg font-medium text-slate-100">{section.title}</h4>
+            <h4 className="db-text-primary text-lg font-medium">{section.title}</h4>
             {section.description ? (
-              <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">
+              <p className="db-text-secondary mt-2 max-w-3xl text-sm leading-6">
                 {section.description}
               </p>
             ) : null}
 
-            <div className="mt-5 overflow-hidden rounded-[20px] border border-slate-800/90 bg-slate-950/45">
+            <div className="db-panel-soft mt-5 overflow-hidden rounded-[20px] border">
               {section.fields.map((field) => (
                 <SettingsFieldView
                   key={field.id}
@@ -495,11 +495,54 @@ function SettingsChoiceFieldView({
   value: boolean | number | string;
   onChange: (nextValue: boolean | number | string) => void;
 }) {
+  if (field.control === "select") {
+    const selectedOption =
+      field.options.find((option) => option.value === value) ?? field.options[0];
+
+    return (
+      <div className="border-b border-[color:var(--db-border-strong)] px-4 py-4 last:border-b-0">
+        <div className="min-w-0">
+          <label className="block">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.16em] db-text-muted">
+              {field.label}
+            </span>
+            <select
+              className="db-input mt-3"
+              value={String(value)}
+              disabled={saving}
+              onChange={(event) => {
+                const nextOption = field.options.find(
+                  (option) => String(option.value) === event.currentTarget.value,
+                );
+
+                if (nextOption) {
+                  onChange(nextOption.value);
+                }
+              }}
+            >
+              {field.options.map((option) => (
+                <option key={`${field.id}:${String(option.value)}`} value={String(option.value)}>
+                  {option.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="mt-3 text-sm db-text-secondary">
+            {selectedOption?.description ?? field.description}
+          </p>
+          {field.description && selectedOption?.description !== field.description ? (
+            <p className="mt-1 text-xs leading-5 db-text-muted">{field.description}</p>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="border-b border-slate-800/80 px-4 py-4 last:border-b-0">
+    <div className="border-b border-[color:var(--db-border-strong)] px-4 py-4 last:border-b-0">
       <div className="min-w-0">
         {field.description ? (
-          <p className="text-sm text-slate-400">{field.description}</p>
+          <p className="text-sm db-text-secondary">{field.description}</p>
         ) : null}
       </div>
 
@@ -513,8 +556,8 @@ function SettingsChoiceFieldView({
               key={`${field.id}:${String(option.value)}`}
               className={`flex min-w-0 items-start gap-3 rounded-2xl border px-3 py-2.5 text-left transition ${
                 selected
-                  ? "border-amber-300/60 bg-amber-400/10"
-                  : "border-slate-800 bg-slate-900/70 hover:border-slate-700 hover:bg-slate-900/90"
+                  ? "db-choice-card-selected"
+                  : "db-choice-card"
               } ${saving ? "cursor-not-allowed opacity-70" : "cursor-pointer"}`}
             >
               <input
@@ -530,24 +573,24 @@ function SettingsChoiceFieldView({
                 aria-hidden="true"
                 className={`mt-0.5 inline-flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border text-[10px] transition ${
                   selected
-                    ? "border-amber-300/70 bg-amber-300/20 text-amber-100"
-                    : "border-slate-700 text-transparent"
+                    ? "border-[color:var(--db-accent-border)] bg-[color:var(--db-accent-muted-bg)] text-[var(--db-accent-text)]"
+                    : "border-[color:var(--db-border-subtle)] text-transparent"
                 }`}
               >
                 •
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-3">
-                  <div className="truncate text-sm font-medium text-slate-100">
+                  <div className="truncate text-sm font-medium db-text-primary">
                     {option.title}
                   </div>
                   {selected ? (
-                    <span className="rounded-full bg-amber-300/12 px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-amber-100">
+                    <span className="rounded-full bg-[color:var(--db-accent-muted-bg)] px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--db-accent-text)]">
                       Selected
                     </span>
                   ) : null}
                 </div>
-                <p className="mt-1 text-xs leading-5 text-slate-400">
+                <p className="mt-1 text-xs leading-5 db-text-secondary">
                   {option.description}
                 </p>
               </div>
@@ -594,16 +637,16 @@ function SettingsNumberFieldView({
   }
 
   return (
-    <div className="border-b border-slate-800/80 px-4 py-4 last:border-b-0">
+    <div className="border-b border-[color:var(--db-border-strong)] px-4 py-4 last:border-b-0">
       <div className="min-w-0">
         {field.description ? (
-          <p className="text-sm text-slate-400">{field.description}</p>
+          <p className="text-sm db-text-secondary">{field.description}</p>
         ) : null}
       </div>
 
-      <div className="mt-3 w-full max-w-[520px] rounded-2xl border border-slate-800 bg-slate-900/70 px-4 py-3">
+      <div className="mt-3 w-full max-w-[520px] rounded-2xl border db-panel-soft px-4 py-3">
         <label className="block">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
+          <span className="text-[10px] font-semibold uppercase tracking-[0.16em] db-text-muted">
             Integer Value
           </span>
           <input
@@ -619,7 +662,7 @@ function SettingsNumberFieldView({
             onBlur={(event) => commitValue(event.target.value)}
           />
         </label>
-        <p className="mt-2 text-xs leading-5 text-slate-500">
+        <p className="mt-2 text-xs leading-5 db-text-muted">
           Min {field.min.toLocaleString()}, max {field.max.toLocaleString()}, step {field.step}.
         </p>
       </div>

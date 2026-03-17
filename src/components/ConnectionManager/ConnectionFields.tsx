@@ -209,7 +209,7 @@ export function ConnectionFields({
               </select>
             </Field>
           </div>
-          <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-4 text-sm text-slate-400">
+          <div className="db-panel-muted rounded-2xl border p-4 text-sm db-text-secondary">
             Azure SQL connections default to the `dbo` schema in the navigator.
             Switch this to all schemas only when you need to browse additional
             database objects.
