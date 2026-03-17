@@ -90,6 +90,14 @@ function getColumnValues(container: HTMLElement, columnKey: string) {
 let mountedRoot: ReturnType<typeof renderResults> | null = null;
 let writeText: ReturnType<typeof vi.fn>;
 
+function getMountedRoot() {
+  if (!mountedRoot) {
+    throw new Error("Expected mounted root to exist");
+  }
+
+  return mountedRoot;
+}
+
 beforeEach(() => {
   Object.assign(globalThis, {
     IS_REACT_ACT_ENVIRONMENT: true,
@@ -118,35 +126,36 @@ describe("table cell selection and copy", () => {
         { id: 30, value: "Charlie", payload: { status: "c" } },
       ]),
     );
+    const root = getMountedRoot();
 
-    const idHeader = mountedRoot.container.querySelector<HTMLButtonElement>(
+    const idHeader = root.container.querySelector<HTMLButtonElement>(
       'button[data-sort-column="id"]',
     );
 
     expect(idHeader).not.toBeNull();
-    expect(getColumnValues(mountedRoot.container, "id")).toEqual(["10", "2", "30"]);
+    expect(getColumnValues(root.container, "id")).toEqual(["10", "2", "30"]);
 
     act(() => {
       idHeader?.click();
     });
 
-    expect(getColumnValues(mountedRoot.container, "id")).toEqual(["2", "10", "30"]);
+    expect(getColumnValues(root.container, "id")).toEqual(["2", "10", "30"]);
 
     act(() => {
-      mountedRoot.container
+      root.container
         .querySelector<HTMLButtonElement>('button[data-sort-column="id"]')
         ?.click();
     });
 
-    expect(getColumnValues(mountedRoot.container, "id")).toEqual(["30", "10", "2"]);
+    expect(getColumnValues(root.container, "id")).toEqual(["30", "10", "2"]);
 
     act(() => {
-      mountedRoot.container
+      root.container
         .querySelector<HTMLButtonElement>('button[data-sort-column="id"]')
         ?.click();
     });
 
-    expect(getColumnValues(mountedRoot.container, "id")).toEqual(["10", "2", "30"]);
+    expect(getColumnValues(root.container, "id")).toEqual(["10", "2", "30"]);
   });
 
   it("filters rows locally from a header filter input", () => {
@@ -157,8 +166,9 @@ describe("table cell selection and copy", () => {
         { id: 3, value: "Shipyard", payload: { status: "new" } },
       ]),
     );
+    const root = getMountedRoot();
 
-    const filterButton = mountedRoot.container.querySelector<HTMLButtonElement>(
+    const filterButton = root.container.querySelector<HTMLButtonElement>(
       'button[data-filter-button="value"]',
     );
 
@@ -168,7 +178,7 @@ describe("table cell selection and copy", () => {
       filterButton?.click();
     });
 
-    const filterInput = mountedRoot.container.querySelector<HTMLInputElement>(
+    const filterInput = root.container.querySelector<HTMLInputElement>(
       'input[data-filter-input="value"]',
     );
 
@@ -185,7 +195,7 @@ describe("table cell selection and copy", () => {
       }
     });
 
-    expect(getColumnValues(mountedRoot.container, "value")).toEqual([
+    expect(getColumnValues(root.container, "value")).toEqual([
       "Shipping",
       "Shipyard",
     ]);
@@ -198,11 +208,12 @@ describe("table cell selection and copy", () => {
         { id: 2, value: "Beta", payload: { status: "warn" } },
       ]),
     );
+    const root = getMountedRoot();
 
-    const firstCell = mountedRoot.container.querySelector<HTMLTableCellElement>(
+    const firstCell = root.container.querySelector<HTMLTableCellElement>(
       'td[data-row-index="0"][data-column-key="value"]',
     );
-    const secondCell = mountedRoot.container.querySelector<HTMLTableCellElement>(
+    const secondCell = root.container.querySelector<HTMLTableCellElement>(
       'td[data-row-index="1"][data-column-key="value"]',
     );
 
@@ -214,29 +225,29 @@ describe("table cell selection and copy", () => {
     });
 
     expect(
-      mountedRoot.container.querySelector<HTMLElement>(
+      root.container.querySelector<HTMLElement>(
         'td[data-row-index="0"][data-column-key="value"]',
       )?.dataset.selected,
     ).toBe("true");
     expect(
-      mountedRoot.container.querySelector<HTMLElement>(
+      root.container.querySelector<HTMLElement>(
         'td[data-row-index="1"][data-column-key="value"]',
       )?.dataset.selected,
     ).toBe("false");
 
     act(() => {
-      mountedRoot.container
+      root.container
         .querySelector<HTMLElement>('td[data-row-index="1"][data-column-key="value"]')
         ?.click();
     });
 
     expect(
-      mountedRoot.container.querySelector<HTMLElement>(
+      root.container.querySelector<HTMLElement>(
         'td[data-row-index="0"][data-column-key="value"]',
       )?.dataset.selected,
     ).toBe("false");
     expect(
-      mountedRoot.container.querySelector<HTMLElement>(
+      root.container.querySelector<HTMLElement>(
         'td[data-row-index="1"][data-column-key="value"]',
       )?.dataset.selected,
     ).toBe("true");
@@ -246,11 +257,12 @@ describe("table cell selection and copy", () => {
     mountedRoot = renderResults(
       makeResult([{ id: 1, value: "Shipping", payload: { status: "ok" } }]),
     );
+    const root = getMountedRoot();
 
-    const cell = mountedRoot.container.querySelector<HTMLTableCellElement>(
+    const cell = root.container.querySelector<HTMLTableCellElement>(
       'td[data-row-index="0"][data-column-key="value"]',
     );
-    const table = mountedRoot.container.querySelector<HTMLElement>('[aria-label="Result table"]');
+    const table = root.container.querySelector<HTMLElement>('[aria-label="Result table"]');
 
     act(() => {
       cell?.click();
@@ -275,11 +287,12 @@ describe("table cell selection and copy", () => {
     mountedRoot = renderResults(
       makeResult([{ id: 1, value: "Row", payload: { status: "ok", count: 2 } }]),
     );
+    const root = getMountedRoot();
 
-    const cell = mountedRoot.container.querySelector<HTMLTableCellElement>(
+    const cell = root.container.querySelector<HTMLTableCellElement>(
       'td[data-row-index="0"][data-column-key="payload"]',
     );
-    const table = mountedRoot.container.querySelector<HTMLElement>('[aria-label="Result table"]');
+    const table = root.container.querySelector<HTMLElement>('[aria-label="Result table"]');
 
     act(() => {
       cell?.click();
@@ -302,8 +315,9 @@ describe("table cell selection and copy", () => {
     mountedRoot = renderResults(
       makeResult([{ id: 1, value: "Alpha", payload: { status: "ok" } }]),
     );
+    const root = getMountedRoot();
 
-    const cell = mountedRoot.container.querySelector<HTMLTableCellElement>(
+    const cell = root.container.querySelector<HTMLTableCellElement>(
       'td[data-row-index="0"][data-column-key="value"]',
     );
 
@@ -312,16 +326,16 @@ describe("table cell selection and copy", () => {
     });
 
     expect(
-      mountedRoot.container.querySelector<HTMLElement>(
+      root.container.querySelector<HTMLElement>(
         'td[data-row-index="0"][data-column-key="value"]',
       )?.dataset.selected,
     ).toBe("true");
 
-    mountedRoot.rerender(
+    root.rerender(
       makeResult([{ id: 9, value: "Gamma", payload: { status: "new" } }]),
     );
 
-    const nextCell = mountedRoot.container.querySelector<HTMLTableCellElement>(
+    const nextCell = root.container.querySelector<HTMLTableCellElement>(
       'td[data-row-index="0"][data-column-key="value"]',
     );
 
