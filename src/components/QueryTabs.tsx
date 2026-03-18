@@ -1,4 +1,4 @@
-import Editor, { type OnMount } from "@monaco-editor/react";
+import Editor, { type BeforeMount, type OnMount } from "@monaco-editor/react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { editor } from "monaco-editor";
 
@@ -106,9 +106,12 @@ export function QueryTabs({
     onRun(resolveQueryToRun(editorInstanceRef.current, activeTab.query));
   });
 
+  const handleBeforeMount: BeforeMount = (monaco) => {
+    configureMonaco(monaco);
+  };
+
   const handleMount: OnMount = (editor, monaco) => {
     editorInstanceRef.current = editor;
-    configureMonaco(monaco);
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
       runActiveQuery(); // eslint-disable-line react-hooks/rules-of-hooks -- useEffectEvent is stable
     });
@@ -291,6 +294,7 @@ export function QueryTabs({
       <div className="min-h-0 flex-1">
         {activeTab ? (
           <Editor
+            beforeMount={handleBeforeMount}
             theme={editorTheme}
             language={getLanguageForConnection(activeConnection)}
             value={activeTab.query}

@@ -1,4 +1,4 @@
-import Editor, { type OnMount } from "@monaco-editor/react";
+import Editor, { type BeforeMount, type OnMount } from "@monaco-editor/react";
 import {
   getFilteredRowModel,
   flexRender,
@@ -685,8 +685,11 @@ function JsonResultView({
   const [jsonViewMode, setJsonViewMode] = useState<"preview" | "raw">("preview");
   const rawJson = useMemo(() => JSON.stringify(value, null, 2), [value]);
 
-  const handleMount: OnMount = (editor, monaco) => {
+  const handleBeforeMount: BeforeMount = (monaco) => {
     configureMonaco(monaco);
+  };
+
+  const handleMount: OnMount = (editor) => {
     void editor.getAction("editor.action.formatDocument")?.run();
   };
 
@@ -728,6 +731,7 @@ function JsonResultView({
           ) : (
             <Editor
               height="100%"
+              beforeMount={handleBeforeMount}
               theme={getMonacoThemeName(editorColorScheme)}
               defaultLanguage="json"
               value={rawJson}
