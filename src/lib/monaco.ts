@@ -3,6 +3,9 @@ import type { editor } from "monaco-editor";
 
 let didInit = false;
 
+const DARK_JSON_STRING_FOREGROUND = "ce9178";
+const LIGHT_JSON_STRING_FOREGROUND = "0451a5";
+
 const MONACO_THEMES: Record<string, editor.IStandaloneThemeData> = {
   "dbadger-dark": {
     base: "vs-dark",
@@ -10,7 +13,8 @@ const MONACO_THEMES: Record<string, editor.IStandaloneThemeData> = {
     rules: [
       { token: "keyword", foreground: "f2b36f" },
       { token: "identifier", foreground: "cdd9f1" },
-      { token: "string", foreground: "8ccf7e" },
+      { token: "string", foreground: DARK_JSON_STRING_FOREGROUND },
+      { token: "string.sql", foreground: DARK_JSON_STRING_FOREGROUND },
       { token: "number", foreground: "79c7ff" },
       { token: "variable", foreground: "ff8aa0" },
     ],
@@ -30,7 +34,8 @@ const MONACO_THEMES: Record<string, editor.IStandaloneThemeData> = {
     rules: [
       { token: "keyword", foreground: "569cd6" },
       { token: "identifier", foreground: "d4d4d4" },
-      { token: "string", foreground: "ce9178" },
+      { token: "string", foreground: DARK_JSON_STRING_FOREGROUND },
+      { token: "string.sql", foreground: DARK_JSON_STRING_FOREGROUND },
       { token: "number", foreground: "b5cea8" },
       { token: "variable", foreground: "9cdcfe" },
     ],
@@ -50,7 +55,8 @@ const MONACO_THEMES: Record<string, editor.IStandaloneThemeData> = {
     rules: [
       { token: "keyword", foreground: "0000ff" },
       { token: "identifier", foreground: "1f1f1f" },
-      { token: "string", foreground: "a31515" },
+      { token: "string", foreground: LIGHT_JSON_STRING_FOREGROUND },
+      { token: "string.sql", foreground: LIGHT_JSON_STRING_FOREGROUND },
       { token: "number", foreground: "098658" },
       { token: "variable", foreground: "001080" },
     ],
@@ -70,7 +76,8 @@ const MONACO_THEMES: Record<string, editor.IStandaloneThemeData> = {
     rules: [
       { token: "keyword", foreground: "cc7832" },
       { token: "identifier", foreground: "a9b7c6" },
-      { token: "string", foreground: "6a8759" },
+      { token: "string", foreground: DARK_JSON_STRING_FOREGROUND },
+      { token: "string.sql", foreground: DARK_JSON_STRING_FOREGROUND },
       { token: "number", foreground: "6897bb" },
       { token: "variable", foreground: "ffc66d" },
     ],
@@ -90,7 +97,8 @@ const MONACO_THEMES: Record<string, editor.IStandaloneThemeData> = {
     rules: [
       { token: "keyword", foreground: "0033b3" },
       { token: "identifier", foreground: "1f2328" },
-      { token: "string", foreground: "067d17" },
+      { token: "string", foreground: LIGHT_JSON_STRING_FOREGROUND },
+      { token: "string.sql", foreground: LIGHT_JSON_STRING_FOREGROUND },
       { token: "number", foreground: "1750eb" },
       { token: "variable", foreground: "871094" },
     ],
