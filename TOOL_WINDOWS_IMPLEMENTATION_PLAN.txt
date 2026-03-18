@@ -1,0 +1,225 @@
+DBadger Tool Windows Implementation Plan
+
+Goal
+Turn the current hard-coded left navigator panel into a reusable "tool window" system so panels can be docked on the left or right side of the app, shown or hidden from the top-left sandwich menu, and implemented through one shared pattern instead of bespoke layout code.
+
+Why this change is needed
+Today the navigator is not a tool window. It is the fixed primary pane of the main horizontal SplitPane in src/App.tsx, and its width is persisted as layout.navigatorPaneRatio.
+That works for one sidebar, but it does not scale cleanly to multiple dockable panels because:
+- the app shell assumes exactly one left-side panel
+- docking is encoded directly in the top-level layout rather than as panel state
+- the navigator UI, docking, and persistence concerns are coupled
+- adding a new side panel would likely require more one-off layout branches
+
+Current implementation seams
+- src/App.tsx
+  Owns the horizontal SplitPane and mounts SchemaBrowser as the fixed left pane.
+- src/components/SchemaBrowser.tsx
+  Contains navigator presentation plus schema tree state management.
+- src/components/SplitPane.tsx
+  Provides only a two-pane split, with no concept of tool-window stacks or hidden panels.
+- src/types.ts
+  AppSettings.layout only stores navigatorPaneRatio and editorResultsPaneRatio.
+- src/lib/settings.ts
+  Normalizes and persists the fixed layout ratios.
+- src/lib/settingsSchema.ts
+  Exposes navigator width as a startup layout preference.
+
+Recommended target architecture
+Introduce a small tool-window framework with three layers:
+
+1. Tool window definitions
+- Create a registry describing each tool window by id, title, default side, default visibility, min width, and renderer/component.
+- Start with one registered tool window: navigator.
+- Keep this registry static and local for now; no plugin system is needed.
+
+2. Persisted tool window layout state
+- Replace the single-purpose navigator layout setting with a general tool-window state shape.
+- Recommended shape inside AppSettings.layout:
+  toolWindows: {
+    leftDock: {
+      activeId?: string;
+      order: string[];
+      widths: Record<string, number>;
+    };
+    rightDock: {
+      activeId?: string;
+      order: string[];
+      widths: Record<string, number>;
+    };
+    openIds: string[];
+  }
+- Keep editorResultsPaneRatio as-is.
+- Widths should be stored per tool window, not as a single navigator ratio, because left and right docks may each host different tools over time.
+- Prefer storing pixel widths for tool windows instead of ratios. Ratios were acceptable for a single fixed sidebar, but dockable windows behave more predictably with per-panel widths.
+
+3. Shared shell components
+- ToolWindowHost
+  Renders a dock area on one side, chooses the active tool window for that dock, and wraps it in a resizable panel.
+- ToolWindowTabs or ToolWindowSwitcher
+  Renders the visible tool-window buttons for that dock if more than one tool is assigned there.
+- ToolWindowFrame
+  Provides consistent chrome: title, optional actions, close/hide button, shared panel styling.
+- ToolWindowManager hook or reducer
+  Centralizes state transitions:
+  - toggleToolWindow(id)
+  - openToolWindow(id)
+  - closeToolWindow(id)
+  - moveToolWindow(id, side)
+  - setActiveToolWindow(side, id)
+  - commitToolWindowWidth(id, side, width)
+
+Recommended component split
+1. Extract navigator content from docking concerns
+- Keep SchemaBrowser focused on navigator content.
+- Remove assumptions that it always owns the app's outer sidebar chrome if that chrome is moved into ToolWindowFrame.
+- If useful, split into:
+  - NavigatorToolWindow.tsx or SchemaNavigatorToolWindow.tsx
+  - SchemaBrowserContent.tsx
+
+2. Add a new workspace shell composition
+- Replace the current top-level horizontal SplitPane in src/App.tsx with a workspace shell that can render:
+  left tool-window host | editor/results center | right tool-window host
+- The center column should still use the existing vertical SplitPane for editor/results.
+- Each side host should render only when it has an active visible tool window.
+
+3. Extend the sandwich menu
+- Add a "Tool windows" section to src/components/AppMenu.tsx.
+- For the first iteration, include:
+  - Navigator toggle
+  - Move Navigator to Left
+  - Move Navigator to Right
+- Longer term, these actions can be generated from the tool-window registry.
+
+Implementation phases
+
+Phase 1: Introduce tool-window state and registry
+- Add tool-window types in src/types.ts:
+  - ToolWindowId
+  - ToolWindowSide
+  - ToolWindowDockState
+  - ToolWindowLayoutState
+- Extend AppSettings.layout to include tool-window state.
+- Keep navigatorPaneRatio temporarily during migration if that reduces churn, but the target should be to remove it once the new model is live.
+- Add a registry module, for example:
+  - src/lib/toolWindows.ts
+  This should define the navigator tool window and its defaults.
+
+Phase 2: Settings migration and normalization
+- Update src/lib/settings.ts:
+  - DEFAULT_APP_SETTINGS.layout should include default tool-window state
+  - normalizeAppSettings should normalize the new layout structure
+  - add a migration path from version 2 data that only has navigatorPaneRatio
+- Migration rule for existing users:
+  - navigator should default to open on the left dock
+  - navigator width should be derived from existing navigatorPaneRatio
+  - active left tool window should be navigator
+- Consider bumping StoredAppSettings.version from 2 to 3 for clarity.
+- Update tests in src/__tests__/settings.test.ts to cover:
+  - loading version 3 tool-window state
+  - migrating version 2 navigatorPaneRatio into tool-window state
+  - clamping invalid tool-window widths
+  - ignoring unknown tool-window ids
+
+Phase 3: Tool-window shell components
+- Add new components, likely:
+  - src/components/ToolWindowHost.tsx
+  - src/components/ToolWindowFrame.tsx
+  - src/components/ToolWindowTabs.tsx
+- Reuse SplitPane if practical, but it may need extension.
+- Two reasonable implementation options:
+  Option A:
+  Use nested SplitPane components for left/center and center/right layouts.
+  This is lower risk but can get awkward when both side docks are open.
+  Option B:
+  Build a dedicated three-column workspace shell with optional left and right tracks plus resize handles.
+  This is cleaner for long-term tool-window support and is the recommended direction.
+- Recommendation:
+  implement a dedicated shell for tool windows rather than stretching SplitPane past its current two-pane purpose.
+
+Phase 4: Convert navigator into the first tool window
+- Create a dedicated navigator tool-window component that renders the existing project/schema browser content.
+- Move any outer panel chrome that should be shared by all tool windows into ToolWindowFrame.
+- Keep the schema tree loading logic local to the navigator tool window; only layout/docking should become generic.
+- Update src/App.tsx to render the navigator through the tool-window registry instead of mounting SchemaBrowser directly in the root layout.
+
+Phase 5: Menu and interaction wiring
+- Extend src/components/AppMenu.tsx so the sandwich menu can:
+  - toggle navigator visibility
+  - move navigator left/right
+  - focus navigator when it is already open but inactive
+- Optional but worthwhile:
+  - add checked menu state for open tool windows
+  - add keyboard-friendly menu item labels that match future tool-window names
+
+Phase 6: Settings UI cleanup
+- Update src/lib/settingsSchema.ts to replace the navigator-specific width wording with tool-window wording.
+- First pass can keep one simple page for "Navigator default width" if you want minimal UI churn.
+- Better end state:
+  - Layout > Tool windows
+  - controls for default side and startup visibility per built-in tool window
+- This can be deferred if menu-driven control is sufficient for the first release.
+
+Phase 7: Testing and regression coverage
+- Add unit coverage for any new layout reducers/helpers.
+- Add component tests around the shell behavior:
+  - opening and closing navigator
+  - moving navigator from left to right
+  - restoring persisted dock state on load
+  - resizing a visible tool window and persisting width
+  - keeping editor/results layout intact when no tool window is open
+- Existing split-pane tests should remain, but new tests should target tool-window-specific layout logic rather than forcing SplitPane to carry those responsibilities.
+
+Suggested file impact
+- src/App.tsx
+  Replace hard-coded navigator split with tool-window-aware workspace shell.
+- src/components/AppMenu.tsx
+  Add tool-window actions.
+- src/components/SchemaBrowser.tsx
+  Narrow to navigator content or split into content/frame layers.
+- src/components/SplitPane.tsx
+  Possibly unchanged, or only reused for center editor/results.
+- src/types.ts
+  Add tool-window state types.
+- src/lib/settings.ts
+  Add defaults, normalization, migration, and persistence for tool windows.
+- src/lib/settingsSchema.ts
+  Update layout settings copy and paths if required.
+- src/__tests__/settings.test.ts
+  Add migration and normalization tests.
+- New files under src/components and src/lib for tool-window registry and host components.
+
+Key design decisions to settle before implementation
+1. Width units
+- Recommendation: store tool-window widths in pixels, not ratios.
+
+2. One visible tool window per side vs multiple stacked windows
+- Recommendation: one active visible tool window per side for the first release.
+- Keep order arrays so tabbed switching between multiple windows on one side is possible later.
+
+3. Tool window chrome ownership
+- Recommendation: shared frame chrome belongs to ToolWindowFrame, not SchemaBrowser.
+
+4. Migration strategy
+- Recommendation: perform an explicit settings version bump and migrate navigatorPaneRatio into the new tool-window state.
+
+5. Scope of first release
+- Recommendation: support only the navigator as a tool window first, but design registry/state/components so adding the next tool window is mostly configuration plus content.
+
+Main risks
+- Reusing the current two-pane SplitPane too aggressively will create brittle nested layout logic once both left and right docks are supported.
+- If navigator-specific styling and actions stay embedded inside SchemaBrowser, the "generic tool window" abstraction will leak immediately.
+- If the settings model keeps both navigatorPaneRatio and tool-window widths for too long, state drift will become likely.
+
+Pragmatic first milestone
+Ship the smallest vertical slice that proves the architecture:
+- navigator can be hidden and re-opened from the sandwich menu
+- navigator can move between left and right docks
+- its width persists across app restart
+- editor/results behavior is unchanged
+
+Once that works, adding future tool windows should mean:
+- register a new tool window definition
+- provide its content component
+- optionally add menu labels or settings copy
+without rewriting the app shell again.
