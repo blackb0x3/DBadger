@@ -21,6 +21,8 @@ export type QueryResultOutputFormat = "table" | "json" | "graph";
 export type DefaultNewTabConnectionMode = "active" | "none";
 export type ResultsInitialActivePane = "firstResult" | "logs";
 export type ProjectFileFilterMode = "all" | "queryFiles";
+export type ToolWindowId = "navigator";
+export type ToolWindowSide = "left" | "right";
 export type AppColorScheme =
   | "dbadger-dark"
   | "visual-studio-dark"
@@ -136,7 +138,7 @@ export interface AppSettings {
     defaultOutputFormats: Record<DatabaseKind, QueryResultOutputFormat>;
   };
   layout: {
-    navigatorPaneRatio: number;
+    toolWindows: ToolWindowLayoutState;
     editorResultsPaneRatio: number;
   };
   notifications: {
@@ -155,6 +157,18 @@ export interface AppSettings {
     expandedPaths: string[];
   };
   activeProjectRootPath?: string;
+}
+
+export interface ToolWindowDockState {
+  activeId?: ToolWindowId;
+  order: ToolWindowId[];
+  widths: Partial<Record<ToolWindowId, number>>;
+}
+
+export interface ToolWindowLayoutState {
+  leftDock: ToolWindowDockState;
+  rightDock: ToolWindowDockState;
+  openIds: ToolWindowId[];
 }
 
 export type AppSettingsPath =
@@ -176,7 +190,6 @@ export type AppSettingsPath =
   | "results.defaultOutputFormats.mongodb"
   | "results.defaultOutputFormats.neo4j"
   | "results.defaultOutputFormats.azuresql"
-  | "layout.navigatorPaneRatio"
   | "layout.editorResultsPaneRatio"
   | "notifications.maxVisibleToasts"
   | "notifications.successToastDurationMs"
@@ -188,7 +201,7 @@ export type AppSettingsPath =
   | "project.restoreExpandedFolders";
 
 export interface StoredAppSettings {
-  version: 2;
+  version: 3;
   settings: Partial<AppSettings>;
 }
 

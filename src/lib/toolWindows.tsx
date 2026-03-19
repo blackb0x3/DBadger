@@ -1,0 +1,476 @@
+import type { ComponentType, ReactNode } from "react";
+
+import {
+  NavigatorToolWindow,
+  type NavigatorToolWindowProps,
+} from "../components/NavigatorToolWindow";
+import type {
+  ToolWindowDockState,
+  ToolWindowId,
+  ToolWindowLayoutState,
+  ToolWindowSide,
+} from "../types";
+
+const TOOL_WINDOW_IDS = ["navigator"] as const;
+const TOOL_WINDOW_ID_SET = new Set<ToolWindowId>(TOOL_WINDOW_IDS);
+
+const TOOL_WINDOW_MIN_WIDTH = 220;
+const TOOL_WINDOW_MAX_WIDTH = 640;
+const LEGACY_NAVIGATOR_REFERENCE_WIDTH = 1600;
+
+export interface ToolWindowRenderContext {
+  navigator: NavigatorToolWindowProps;
+  onOpenConnectionManager: () => void;
+}
+
+export interface ToolWindowDefinition<Props = Record<string, unknown>> {
+  id: ToolWindowId;
+  title: string;
+  defaultSide: ToolWindowSide;
+  defaultVisible: boolean;
+  minWidth: number;
+  defaultWidth: number;
+  component: ComponentType<Props>;
+  getProps: (context: ToolWindowRenderContext) => Props;
+  getActions?: (context: ToolWindowRenderContext) => ReactNode;
+}
+
+const NAVIGATOR_TOOL_WINDOW: ToolWindowDefinition<NavigatorToolWindowProps> = {
+  id: "navigator",
+  title: "Navigator",
+  defaultSide: "left",
+  defaultVisible: true,
+  minWidth: TOOL_WINDOW_MIN_WIDTH,
+  defaultWidth: 280,
+  component: NavigatorToolWindow,
+  getProps: (context) => context.navigator,
+  getActions: (context) => (
+    <button
+      type="button"
+      className="db-pill rounded-full px-2 py-0.5 text-[4.5px] transition"
+      onClick={context.onOpenConnectionManager}
+    >
+      Manage
+    </button>
+  ),
+};
+
+export const TOOL_WINDOW_REGISTRY: Record<ToolWindowId, ToolWindowDefinition<any>> = {
+  navigator: NAVIGATOR_TOOL_WINDOW,
+};
+
+export function createDefaultToolWindowLayout(): ToolWindowLayoutState {
+  const leftOrder = TOOL_WINDOW_IDS.filter(
+    (id) => TOOL_WINDOW_REGISTRY[id].defaultSide === "left",
+  );
+  const rightOrder = TOOL_WINDOW_IDS.filter(
+    (id) => TOOL_WINDOW_REGISTRY[id].defaultSide === "right",
+  );
+  const openIds = TOOL_WINDOW_IDS.filter(
+    (id) => TOOL_WINDOW_REGISTRY[id].defaultVisible,
+  );
+
+  return {
+    leftDock: {
+      activeId: leftOrder.find((id) => openIds.includes(id)),
+      order: [...leftOrder],
+      widths: normalizeToolWindowWidths({}, leftOrder),
+    },
+    rightDock: {
+      activeId: rightOrder.find((id) => openIds.includes(id)),
+      order: [...rightOrder],
+      widths: normalizeToolWindowWidths({}, rightOrder),
+    },
+    openIds: [...openIds],
+  };
+}
+
+export function migrateLegacyNavigatorPaneRatio(
+  navigatorPaneRatio: unknown,
+): ToolWindowLayoutState {
+  const defaultWidth = NAVIGATOR_TOOL_WINDOW.defaultWidth;
+  const rawWidth =
+    typeof navigatorPaneRatio === "number" && Number.isFinite(navigatorPaneRatio)
+      ? Math.round(navigatorPaneRatio * LEGACY_NAVIGATOR_REFERENCE_WIDTH)
+      : defaultWidth;
+
+  return normalizeToolWindowLayoutState({
+    leftDock: {
+      activeId: "navigator",
+      order: ["navigator"],
+      widths: {
+        navigator: rawWidth,
+      },
+    },
+    rightDock: {
+      order: [],
+      widths: {},
+    },
+    openIds: ["navigator"],
+  });
+}
+
+export function normalizeToolWindowLayoutState(
+  value: unknown,
+): ToolWindowLayoutState {
+  const input = isRecord(value) ? value : {};
+  const defaultLayout = createBareToolWindowLayout();
+  const defaultOpenIds = createDefaultToolWindowLayout().openIds;
+
+  const leftDock = normalizeToolWindowDockState(
+    input.leftDock,
+    defaultLayout.leftDock,
+  );
+  const rightDock = normalizeToolWindowDockState(
+    input.rightDock,
+    defaultLayout.rightDock,
+  );
+
+  const assignedIds = new Set<ToolWindowId>(leftDock.order);
+  const rightOrder = rightDock.order.filter((id) => !assignedIds.has(id));
+  for (const id of rightOrder) {
+    assignedIds.add(id);
+  }
+
+  for (const id of TOOL_WINDOW_IDS) {
+    if (assignedIds.has(id)) {
+      continue;
+    }
+
+    const targetDock =
+      TOOL_WINDOW_REGISTRY[id].defaultSide === "right" ? rightOrder : leftDock.order;
+    targetDock.push(id);
+    assignedIds.add(id);
+  }
+
+  const openIds = Array.isArray(input.openIds)
+    ? normalizeToolWindowIdList(input.openIds)
+    : [...defaultOpenIds];
+
+  const normalizedLeftDock = finalizeToolWindowDockState(leftDock, openIds);
+  const normalizedRightDock = finalizeToolWindowDockState(
+    {
+      ...rightDock,
+      order: rightOrder,
+    },
+    openIds,
+  );
+
+  return {
+    leftDock: normalizedLeftDock,
+    rightDock: normalizedRightDock,
+    openIds,
+  };
+}
+
+export function toggleToolWindow(
+  layout: ToolWindowLayoutState,
+  id: ToolWindowId,
+): ToolWindowLayoutState {
+  return layout.openIds.includes(id)
+    ? closeToolWindow(layout, id)
+    : openToolWindow(layout, id);
+}
+
+export function openToolWindow(
+  layout: ToolWindowLayoutState,
+  id: ToolWindowId,
+): ToolWindowLayoutState {
+  const dockSide = getToolWindowSide(layout, id) ?? TOOL_WINDOW_REGISTRY[id].defaultSide;
+  const next = cloneToolWindowLayout(layout);
+
+  if (!next.openIds.includes(id)) {
+    next.openIds.push(id);
+  }
+
+  ensureToolWindowDocked(next, id, dockSide);
+  getDockState(next, dockSide).activeId = id;
+
+  return normalizeToolWindowLayoutState(next);
+}
+
+export function closeToolWindow(
+  layout: ToolWindowLayoutState,
+  id: ToolWindowId,
+): ToolWindowLayoutState {
+  const next = cloneToolWindowLayout(layout);
+  next.openIds = next.openIds.filter((entry) => entry !== id);
+
+  for (const side of ["left", "right"] as const) {
+    const dock = getDockState(next, side);
+    if (dock.activeId === id) {
+      dock.activeId = dock.order.find((entry) => next.openIds.includes(entry));
+    }
+  }
+
+  return normalizeToolWindowLayoutState(next);
+}
+
+export function moveToolWindow(
+  layout: ToolWindowLayoutState,
+  id: ToolWindowId,
+  side: ToolWindowSide,
+): ToolWindowLayoutState {
+  const next = cloneToolWindowLayout(layout);
+  const currentSide = getToolWindowSide(next, id);
+
+  if (currentSide && currentSide !== side) {
+    const sourceDock = getDockState(next, currentSide);
+    sourceDock.order = sourceDock.order.filter((entry) => entry !== id);
+    if (sourceDock.activeId === id) {
+      sourceDock.activeId = sourceDock.order.find((entry) =>
+        next.openIds.includes(entry),
+      );
+    }
+  }
+
+  ensureToolWindowDocked(next, id, side);
+
+  if (!next.openIds.includes(id)) {
+    next.openIds.push(id);
+  }
+
+  const targetDock = getDockState(next, side);
+  const sourceWidth =
+    currentSide && currentSide !== side
+      ? getDockState(layout, currentSide).widths[id]
+      : undefined;
+
+  if (sourceWidth !== undefined && targetDock.widths[id] === undefined) {
+    targetDock.widths[id] = sourceWidth;
+  }
+
+  targetDock.activeId = id;
+
+  return normalizeToolWindowLayoutState(next);
+}
+
+export function setActiveToolWindow(
+  layout: ToolWindowLayoutState,
+  side: ToolWindowSide,
+  id: ToolWindowId,
+): ToolWindowLayoutState {
+  const dock = getDockState(layout, side);
+
+  if (!dock.order.includes(id) || !layout.openIds.includes(id)) {
+    return layout;
+  }
+
+  return {
+    ...layout,
+    [side === "left" ? "leftDock" : "rightDock"]: {
+      ...dock,
+      activeId: id,
+    },
+  };
+}
+
+export function commitToolWindowWidth(
+  layout: ToolWindowLayoutState,
+  id: ToolWindowId,
+  side: ToolWindowSide,
+  width: number,
+): ToolWindowLayoutState {
+  const dock = getDockState(layout, side);
+
+  if (!dock.order.includes(id)) {
+    return layout;
+  }
+
+  const normalizedWidth = normalizeToolWindowWidth(id, width);
+
+  return {
+    ...layout,
+    [side === "left" ? "leftDock" : "rightDock"]: {
+      ...dock,
+      widths: {
+        ...dock.widths,
+        [id]: normalizedWidth,
+      },
+    },
+  };
+}
+
+export function getToolWindowSide(
+  layout: ToolWindowLayoutState,
+  id: ToolWindowId,
+): ToolWindowSide | undefined {
+  if (layout.leftDock.order.includes(id)) {
+    return "left";
+  }
+
+  if (layout.rightDock.order.includes(id)) {
+    return "right";
+  }
+
+  return undefined;
+}
+
+export function getOpenToolWindowIdsForSide(
+  layout: ToolWindowLayoutState,
+  side: ToolWindowSide,
+): ToolWindowId[] {
+  const dock = getDockState(layout, side);
+  return dock.order.filter((id) => layout.openIds.includes(id));
+}
+
+export function getActiveToolWindowIdForSide(
+  layout: ToolWindowLayoutState,
+  side: ToolWindowSide,
+): ToolWindowId | undefined {
+  const dock = getDockState(layout, side);
+  const visibleIds = getOpenToolWindowIdsForSide(layout, side);
+
+  if (dock.activeId && visibleIds.includes(dock.activeId)) {
+    return dock.activeId;
+  }
+
+  return visibleIds[0];
+}
+
+export function normalizeToolWindowWidth(
+  id: ToolWindowId,
+  value: unknown,
+): number {
+  const definition = TOOL_WINDOW_REGISTRY[id];
+
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return Math.round(
+      Math.min(Math.max(value, definition.minWidth), TOOL_WINDOW_MAX_WIDTH),
+    );
+  }
+
+  return definition.defaultWidth;
+}
+
+function createBareToolWindowLayout(): ToolWindowLayoutState {
+  return {
+    leftDock: {
+      activeId: undefined,
+      order: [],
+      widths: {},
+    },
+    rightDock: {
+      activeId: undefined,
+      order: [],
+      widths: {},
+    },
+    openIds: [],
+  };
+}
+
+function normalizeToolWindowDockState(
+  value: unknown,
+  fallback: ToolWindowDockState,
+): ToolWindowDockState {
+  const input = isRecord(value) ? value : {};
+  const order = Array.isArray(input.order)
+    ? normalizeToolWindowIdList(input.order)
+    : [...fallback.order];
+
+  return {
+    activeId: isToolWindowId(input.activeId) ? input.activeId : undefined,
+    order,
+    widths: normalizeToolWindowWidths(input.widths, order),
+  };
+}
+
+function finalizeToolWindowDockState(
+  dock: ToolWindowDockState,
+  openIds: ToolWindowId[],
+): ToolWindowDockState {
+  const widths: Partial<Record<ToolWindowId, number>> = {};
+
+  for (const id of dock.order) {
+    widths[id] =
+      dock.widths[id] ?? TOOL_WINDOW_REGISTRY[id].defaultWidth;
+  }
+
+  return {
+    activeId:
+      dock.activeId && dock.order.includes(dock.activeId) && openIds.includes(dock.activeId)
+        ? dock.activeId
+        : dock.order.find((id) => openIds.includes(id)),
+    order: [...dock.order],
+    widths,
+  };
+}
+
+function normalizeToolWindowWidths(
+  value: unknown,
+  order: ToolWindowId[],
+): Partial<Record<ToolWindowId, number>> {
+  const input = isRecord(value) ? value : {};
+  const widths: Partial<Record<ToolWindowId, number>> = {};
+
+  for (const id of order) {
+    widths[id] = normalizeToolWindowWidth(id, input[id]);
+  }
+
+  return widths;
+}
+
+function normalizeToolWindowIdList(value: unknown[]): ToolWindowId[] {
+  const seen = new Set<ToolWindowId>();
+  const ids: ToolWindowId[] = [];
+
+  for (const entry of value) {
+    if (!isToolWindowId(entry) || seen.has(entry)) {
+      continue;
+    }
+
+    ids.push(entry);
+    seen.add(entry);
+  }
+
+  return ids;
+}
+
+function ensureToolWindowDocked(
+  layout: ToolWindowLayoutState,
+  id: ToolWindowId,
+  side: ToolWindowSide,
+) {
+  const targetDock = getDockState(layout, side);
+
+  if (!targetDock.order.includes(id)) {
+    targetDock.order.push(id);
+  }
+
+  if (targetDock.widths[id] === undefined) {
+    targetDock.widths[id] = TOOL_WINDOW_REGISTRY[id].defaultWidth;
+  }
+}
+
+function cloneToolWindowLayout(
+  layout: ToolWindowLayoutState,
+): ToolWindowLayoutState {
+  return {
+    leftDock: {
+      activeId: layout.leftDock.activeId,
+      order: [...layout.leftDock.order],
+      widths: { ...layout.leftDock.widths },
+    },
+    rightDock: {
+      activeId: layout.rightDock.activeId,
+      order: [...layout.rightDock.order],
+      widths: { ...layout.rightDock.widths },
+    },
+    openIds: [...layout.openIds],
+  };
+}
+
+function getDockState(
+  layout: ToolWindowLayoutState,
+  side: ToolWindowSide,
+): ToolWindowDockState {
+  return side === "left" ? layout.leftDock : layout.rightDock;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isToolWindowId(value: unknown): value is ToolWindowId {
+  return typeof value === "string" && TOOL_WINDOW_ID_SET.has(value as ToolWindowId);
+}
