@@ -1,9 +1,13 @@
 import type { ComponentType, ReactNode } from "react";
 
 import {
-  NavigatorToolWindow,
-  type NavigatorToolWindowProps,
-} from "../components/NavigatorToolWindow";
+  DatabaseSchemasToolWindow,
+  type DatabaseSchemasToolWindowProps,
+} from "../components/DatabaseSchemasToolWindow";
+import {
+  ProjectFilesToolWindow,
+  type ProjectFilesToolWindowProps,
+} from "../components/ProjectFilesToolWindow";
 import type {
   ToolWindowDockState,
   ToolWindowId,
@@ -11,7 +15,8 @@ import type {
   ToolWindowSide,
 } from "../types";
 
-const TOOL_WINDOW_IDS = ["navigator"] as const;
+const LEGACY_NAVIGATOR_TOOL_WINDOW_ID = "navigator";
+const TOOL_WINDOW_IDS = ["projectFiles", "databaseSchemas"] as const;
 const TOOL_WINDOW_ID_SET = new Set<ToolWindowId>(TOOL_WINDOW_IDS);
 
 const TOOL_WINDOW_MIN_WIDTH = 220;
@@ -19,7 +24,8 @@ const TOOL_WINDOW_MAX_WIDTH = 640;
 const LEGACY_NAVIGATOR_REFERENCE_WIDTH = 1600;
 
 export interface ToolWindowRenderContext {
-  navigator: NavigatorToolWindowProps;
+  projectFiles: ProjectFilesToolWindowProps;
+  databaseSchemas: DatabaseSchemasToolWindowProps;
   onOpenConnectionManager: () => void;
 }
 
@@ -35,15 +41,26 @@ export interface ToolWindowDefinition<Props = Record<string, unknown>> {
   getActions?: (context: ToolWindowRenderContext) => ReactNode;
 }
 
-const NAVIGATOR_TOOL_WINDOW: ToolWindowDefinition<NavigatorToolWindowProps> = {
-  id: "navigator",
-  title: "Navigator",
+const PROJECT_FILES_TOOL_WINDOW: ToolWindowDefinition<ProjectFilesToolWindowProps> = {
+  id: "projectFiles",
+  title: "Project files",
   defaultSide: "left",
   defaultVisible: true,
   minWidth: TOOL_WINDOW_MIN_WIDTH,
   defaultWidth: 280,
-  component: NavigatorToolWindow,
-  getProps: (context) => context.navigator,
+  component: ProjectFilesToolWindow,
+  getProps: (context) => context.projectFiles,
+};
+
+const DATABASE_SCHEMAS_TOOL_WINDOW: ToolWindowDefinition<DatabaseSchemasToolWindowProps> = {
+  id: "databaseSchemas",
+  title: "Database schemas",
+  defaultSide: "left",
+  defaultVisible: true,
+  minWidth: TOOL_WINDOW_MIN_WIDTH,
+  defaultWidth: 320,
+  component: DatabaseSchemasToolWindow,
+  getProps: (context) => context.databaseSchemas,
   getActions: (context) => (
     <button
       type="button"
@@ -56,7 +73,8 @@ const NAVIGATOR_TOOL_WINDOW: ToolWindowDefinition<NavigatorToolWindowProps> = {
 };
 
 export const TOOL_WINDOW_REGISTRY: Record<ToolWindowId, ToolWindowDefinition<any>> = {
-  navigator: NAVIGATOR_TOOL_WINDOW,
+  projectFiles: PROJECT_FILES_TOOL_WINDOW,
+  databaseSchemas: DATABASE_SCHEMAS_TOOL_WINDOW,
 };
 
 export function createDefaultToolWindowLayout(): ToolWindowLayoutState {
@@ -88,7 +106,7 @@ export function createDefaultToolWindowLayout(): ToolWindowLayoutState {
 export function migrateLegacyNavigatorPaneRatio(
   navigatorPaneRatio: unknown,
 ): ToolWindowLayoutState {
-  const defaultWidth = NAVIGATOR_TOOL_WINDOW.defaultWidth;
+  const defaultWidth = PROJECT_FILES_TOOL_WINDOW.defaultWidth;
   const rawWidth =
     typeof navigatorPaneRatio === "number" && Number.isFinite(navigatorPaneRatio)
       ? Math.round(navigatorPaneRatio * LEGACY_NAVIGATOR_REFERENCE_WIDTH)
@@ -96,24 +114,25 @@ export function migrateLegacyNavigatorPaneRatio(
 
   return normalizeToolWindowLayoutState({
     leftDock: {
-      activeId: "navigator",
-      order: ["navigator"],
+      activeId: "projectFiles",
+      order: ["projectFiles", "databaseSchemas"],
       widths: {
-        navigator: rawWidth,
+        projectFiles: rawWidth,
+        databaseSchemas: rawWidth,
       },
     },
     rightDock: {
       order: [],
       widths: {},
     },
-    openIds: ["navigator"],
+    openIds: ["projectFiles", "databaseSchemas"],
   });
 }
 
 export function normalizeToolWindowLayoutState(
   value: unknown,
 ): ToolWindowLayoutState {
-  const input = isRecord(value) ? value : {};
+  const input = migrateLegacyNavigatorToolWindow(value);
   const defaultLayout = createBareToolWindowLayout();
   const defaultOpenIds = createDefaultToolWindowLayout().openIds;
 
@@ -469,6 +488,86 @@ function getDockState(
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+function migrateLegacyNavigatorToolWindow(value: unknown): Record<string, unknown> {
+  const input = isRecord(value) ? value : {};
+
+  const leftDock = migrateLegacyNavigatorDockState(input.leftDock);
+  const rightDock = migrateLegacyNavigatorDockState(input.rightDock);
+  const openIds = Array.isArray(input.openIds)
+    ? expandLegacyNavigatorIds(input.openIds)
+    : input.openIds;
+
+  return {
+    ...input,
+    leftDock,
+    rightDock,
+    openIds,
+  };
+}
+
+function migrateLegacyNavigatorDockState(value: unknown): Record<string, unknown> | unknown {
+  const input = isRecord(value) ? value : value;
+
+  if (!isRecord(input)) {
+    return value;
+  }
+
+  const order = Array.isArray(input.order)
+    ? expandLegacyNavigatorIds(input.order)
+    : input.order;
+  const widths = isRecord(input.widths)
+    ? expandLegacyNavigatorWidths(input.widths)
+    : input.widths;
+  const activeId =
+    input.activeId === LEGACY_NAVIGATOR_TOOL_WINDOW_ID
+      ? "projectFiles"
+      : input.activeId;
+
+  return {
+    ...input,
+    activeId,
+    order,
+    widths,
+  };
+}
+
+function expandLegacyNavigatorIds(ids: unknown[]): unknown[] {
+  const expanded: unknown[] = [];
+
+  for (const id of ids) {
+    if (id === LEGACY_NAVIGATOR_TOOL_WINDOW_ID) {
+      expanded.push("projectFiles", "databaseSchemas");
+      continue;
+    }
+
+    expanded.push(id);
+  }
+
+  return expanded;
+}
+
+function expandLegacyNavigatorWidths(
+  widths: Record<string, unknown>,
+): Record<string, unknown> {
+  if (!(LEGACY_NAVIGATOR_TOOL_WINDOW_ID in widths)) {
+    return widths;
+  }
+
+  const legacyWidth = widths[LEGACY_NAVIGATOR_TOOL_WINDOW_ID];
+  const nextWidths = { ...widths };
+  delete nextWidths[LEGACY_NAVIGATOR_TOOL_WINDOW_ID];
+
+  if (!("projectFiles" in nextWidths)) {
+    nextWidths.projectFiles = legacyWidth;
+  }
+
+  if (!("databaseSchemas" in nextWidths)) {
+    nextWidths.databaseSchemas = legacyWidth;
+  }
+
+  return nextWidths;
 }
 
 function isToolWindowId(value: unknown): value is ToolWindowId {

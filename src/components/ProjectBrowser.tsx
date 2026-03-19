@@ -1,7 +1,7 @@
 import type { ProjectTreeNodeState } from "../hooks/useProjectWorkspace";
 import type { ProjectEntry, WorkspaceProject } from "../types";
 
-interface ProjectBrowserProps {
+export interface ProjectBrowserProps {
   project?: WorkspaceProject;
   treeState: Record<string, ProjectTreeNodeState>;
   onOpenProject: () => void;

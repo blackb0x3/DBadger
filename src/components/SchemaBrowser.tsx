@@ -1,7 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
-import { ProjectBrowser } from "./ProjectBrowser";
-import type { ProjectTreeNodeState } from "../hooks/useProjectWorkspace";
 import {
   makeSchemaNodeKey,
   reconcileTreeState,
@@ -13,22 +11,13 @@ import { databaseLabel } from "../lib/query";
 import {
   extractErrorMessage,
   type ConnectionConfig,
-  type ProjectEntry,
   type SchemaNode,
-  type WorkspaceProject,
 } from "../types";
 
-interface SchemaBrowserProps {
-  project?: WorkspaceProject;
-  projectTreeState: Record<string, ProjectTreeNodeState>;
+export interface SchemaBrowserProps {
   connections: ConnectionConfig[];
   activeConnectionId?: string;
   onActiveConnectionChange: (connectionId: string) => void;
-  onOpenProject: () => void;
-  onCloseProject: () => void;
-  onRefreshProject: () => void;
-  onToggleProjectNode: (node?: ProjectEntry) => void;
-  onOpenProjectFile: (path: string) => void;
   loadChildren: (
     connection: ConnectionConfig,
     node?: SchemaNode,
@@ -36,16 +25,9 @@ interface SchemaBrowserProps {
 }
 
 export function SchemaBrowser({
-  project,
-  projectTreeState,
   connections,
   activeConnectionId,
   onActiveConnectionChange,
-  onOpenProject,
-  onCloseProject,
-  onRefreshProject,
-  onToggleProjectNode,
-  onOpenProjectFile,
   loadChildren,
 }: SchemaBrowserProps) {
   const [treeState, setTreeState] = useState<SchemaTreeState>({});
@@ -143,84 +125,72 @@ export function SchemaBrowser({
 
   return (
     <div className="min-h-0 flex-1 overflow-auto px-2 py-2">
-      <div className="space-y-3">
-        <ProjectBrowser
-          project={project}
-          treeState={projectTreeState}
-          onOpenProject={onOpenProject}
-          onCloseProject={onCloseProject}
-          onRefreshProject={onRefreshProject}
-          onToggleNode={onToggleProjectNode}
-          onOpenFile={onOpenProjectFile}
-        />
+      {connections.length === 0 ? (
+        <div className="db-panel-muted rounded-2xl border border-dashed p-4 text-sm db-text-muted">
+          Add a connection to start browsing schemas.
+        </div>
+      ) : (
+        <div className="space-y-1.5">
+          {connections.map((connection) => {
+            const rootKey = makeNodeKey(connection.id);
+            const rootState = treeState[rootKey];
+            const active = activeConnectionId === connection.id;
 
-        {connections.length === 0 ? (
-          <div className="db-panel-muted rounded-2xl border border-dashed p-4 text-sm db-text-muted">
-            Add a connection to start browsing schemas.
-          </div>
-        ) : (
-          <div className="space-y-1.5">
-            {connections.map((connection) => {
-              const rootKey = makeNodeKey(connection.id);
-              const rootState = treeState[rootKey];
-              const active = activeConnectionId === connection.id;
-
-              return (
-                <div key={connection.id} className="db-panel-muted overflow-hidden rounded-2xl border">
-                  <div className="flex items-center gap-1.5 px-1.5 py-1.5">
-                    <button
-                      type="button"
-                      className={`flex min-w-0 flex-1 items-center gap-2.5 rounded-2xl px-2.5 py-2 text-left transition ${
-                        active
-                          ? "db-tree-button-active"
-                          : "db-tree-button"
-                      }`}
-                      onClick={() => {
-                        onActiveConnectionChange(connection.id);
-                        void toggleNode(connection);
-                      }}
-                    >
-                      <span className="db-text-muted w-3 text-[11px]">
-                        {rootState?.expanded ? "▾" : "▸"}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="db-text-primary truncate text-[13px] font-medium">
-                          {connection.name}
-                        </div>
-                        <div className="db-text-muted truncate text-[10px] uppercase tracking-[0.14em]">
-                          {databaseLabel(connection.kind)}
-                        </div>
+            return (
+              <div key={connection.id} className="db-panel-muted overflow-hidden rounded-2xl border">
+                <div className="flex items-center gap-1.5 px-1.5 py-1.5">
+                  <button
+                    type="button"
+                    className={`flex min-w-0 flex-1 items-center gap-2.5 rounded-2xl px-2.5 py-2 text-left transition ${
+                      active
+                        ? "db-tree-button-active"
+                        : "db-tree-button"
+                    }`}
+                    onClick={() => {
+                      onActiveConnectionChange(connection.id);
+                      void toggleNode(connection);
+                    }}
+                  >
+                    <span className="db-text-muted w-3 text-[11px]">
+                      {rootState?.expanded ? "▾" : "▸"}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="db-text-primary truncate text-[13px] font-medium">
+                        {connection.name}
                       </div>
-                    </button>
-                    <button
-                      type="button"
-                      className="db-pill rounded-full px-1.5 py-0.5 text-[4px] uppercase tracking-[0.08em] transition disabled:cursor-not-allowed disabled:opacity-50"
-                      onClick={() => refreshConnection(connection)}
-                      disabled={rootState?.loading}
-                    >
-                      {rootState?.loading ? "Loading" : "Refresh"}
-                    </button>
-                  </div>
-                  {rootState?.expanded ? (
-                    <div className="border-t border-[color:var(--db-border-strong)] px-1.5 py-1.5">
-                      <TreeChildren
-                        connectionId={connection.id}
-                        nodes={rootState.children}
-                        treeState={treeState}
-                        onToggle={(node) => void toggleNode(connection, node)}
-                      />
-                      {rootState.loading ? <TreeMessage message="Loading…" /> : null}
-                      {rootState.error ? (
-                        <TreeMessage message={rootState.error} tone="error" />
-                      ) : null}
+                      <div className="db-text-muted truncate text-[10px] uppercase tracking-[0.14em]">
+                        {databaseLabel(connection.kind)}
+                      </div>
                     </div>
-                  ) : null}
+                  </button>
+                  <button
+                    type="button"
+                    className="db-pill rounded-full px-1.5 py-0.5 text-[4px] uppercase tracking-[0.08em] transition disabled:cursor-not-allowed disabled:opacity-50"
+                    onClick={() => refreshConnection(connection)}
+                    disabled={rootState?.loading}
+                  >
+                    {rootState?.loading ? "Loading" : "Refresh"}
+                  </button>
                 </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+                {rootState?.expanded ? (
+                  <div className="border-t border-[color:var(--db-border-strong)] px-1.5 py-1.5">
+                    <TreeChildren
+                      connectionId={connection.id}
+                      nodes={rootState.children}
+                      treeState={treeState}
+                      onToggle={(node) => void toggleNode(connection, node)}
+                    />
+                    {rootState.loading ? <TreeMessage message="Loading…" /> : null}
+                    {rootState.error ? (
+                      <TreeMessage message={rootState.error} tone="error" />
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

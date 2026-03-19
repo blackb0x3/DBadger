@@ -21,7 +21,7 @@ export type QueryResultOutputFormat = "table" | "json" | "graph";
 export type DefaultNewTabConnectionMode = "active" | "none";
 export type ResultsInitialActivePane = "firstResult" | "logs";
 export type ProjectFileFilterMode = "all" | "queryFiles";
-export type ToolWindowId = "navigator";
+export type ToolWindowId = "projectFiles" | "databaseSchemas";
 export type ToolWindowSide = "left" | "right";
 export type AppColorScheme =
   | "dbadger-dark"
