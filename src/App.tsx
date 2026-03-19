@@ -6,7 +6,6 @@ import { ConnectionManager } from "./components/ConnectionManager";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { QueryTabs } from "./components/QueryTabs";
 import { ResultsPanel } from "./components/ResultsPanel";
-import { SchemaBrowser } from "./components/SchemaBrowser";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { SplitPane } from "./components/SplitPane";
 import { ToastViewport } from "./components/ToastViewport";
@@ -14,9 +13,15 @@ import { useAppSettings } from "./hooks/useAppSettings";
 import { useConnections } from "./hooks/useConnections";
 import { useProjectWorkspace } from "./hooks/useProjectWorkspace";
 import { useQueryTabs } from "./hooks/useQueryTabs";
+import { useToolWindowManager } from "./hooks/useToolWindowManager";
 import { useToasts } from "./hooks/useToasts";
 import { APP_THEME_ATTRIBUTE } from "./lib/appearance";
 import { databaseLabel } from "./lib/query";
+import {
+  getToolWindowSide,
+  type ToolWindowRenderContext,
+} from "./lib/toolWindows";
+import { ToolWindowHost } from "./components/ToolWindowHost";
 
 function App() {
   const [isConnectionManagerOpen, setIsConnectionManagerOpen] = useState(false);
@@ -102,6 +107,46 @@ function App() {
     pushToast,
     isModalOpen,
   );
+
+  const handleToolWindowsChange = useCallback(
+    (toolWindows: typeof settings.layout.toolWindows) => {
+      handleUpdateSettings({
+        layout: {
+          toolWindows,
+        },
+      });
+    },
+    [handleUpdateSettings],
+  );
+
+  const {
+    toggleToolWindow,
+    closeToolWindow,
+    moveToolWindow,
+    setActiveToolWindow,
+    commitToolWindowWidth,
+  } = useToolWindowManager(settings.layout.toolWindows, handleToolWindowsChange);
+
+  const navigatorOpen = settings.layout.toolWindows.openIds.includes("navigator");
+  const navigatorSide =
+    getToolWindowSide(settings.layout.toolWindows, "navigator") ?? "left";
+
+  const toolWindowContext: ToolWindowRenderContext = {
+    navigator: {
+      project: activeProject,
+      projectTreeState,
+      connections,
+      activeConnectionId,
+      onActiveConnectionChange: setActiveConnectionId,
+      onOpenProject: openProject,
+      onCloseProject: closeProject,
+      onRefreshProject: refreshProject,
+      onToggleProjectNode: toggleProjectNode,
+      onOpenProjectFile: openFile,
+      loadChildren: handleLoadSchema,
+    },
+    onOpenConnectionManager: () => setIsConnectionManagerOpen(true),
+  };
 
   const initializeApp = useEffectEvent(async () => {
     const [connectionsResult, settingsResult] = await Promise.allSettled([
@@ -364,7 +409,7 @@ function App() {
     <>
       <div className="db-surface-app relative h-full overflow-hidden">
         <div className="flex h-full flex-col">
-          <header className="db-header-bar flex h-10 shrink-0 items-center gap-3 border-b px-3 backdrop-blur-xl">
+          <header className="db-header-bar relative z-10 flex h-10 shrink-0 items-center gap-3 border-b px-3 backdrop-blur-xl">
             <AppMenu
               onOpenFile={openFilePicker}
               onSave={saveActiveTab}
@@ -384,6 +429,10 @@ function App() {
                 }
               }}
               running={activeTab ? runningTabIds.has(activeTab.id) : false}
+              navigatorOpen={navigatorOpen}
+              navigatorSide={navigatorSide}
+              onToggleNavigator={() => toggleToolWindow("navigator")}
+              onMoveNavigator={(side) => moveToolWindow("navigator", side)}
             />
             <span className="db-kicker text-xs font-semibold uppercase tracking-[0.28em]">
               DBadger
@@ -427,95 +476,111 @@ function App() {
             ) : (
               <div className="db-frame h-full overflow-hidden border">
                 <ErrorBoundary>
-                  <SplitPane
-                    direction="horizontal"
-                    defaultRatio={settings.layout.navigatorPaneRatio}
-                    minPrimary={220}
-                    minSecondary={520}
-                    onRatioCommit={(navigatorPaneRatio) => {
-                      if (
-                        Math.abs(
-                          settings.layout.navigatorPaneRatio - navigatorPaneRatio,
-                        ) < 0.005
-                      ) {
-                        return;
-                      }
+                  <div className="flex h-full min-w-0">
+                    <ToolWindowHost
+                      side="left"
+                      layout={settings.layout.toolWindows}
+                      context={toolWindowContext}
+                      onClose={closeToolWindow}
+                      onSelect={setActiveToolWindow}
+                      onWidthCommit={(id, side, width) => {
+                        const dock =
+                          side === "left"
+                            ? settings.layout.toolWindows.leftDock
+                            : settings.layout.toolWindows.rightDock;
+                        const currentWidth = dock.widths[id];
 
-                      handleUpdateSettings({
-                        layout: { navigatorPaneRatio },
-                      });
-                    }}
-                  >
-                    <SchemaBrowser
-                      project={activeProject}
-                      projectTreeState={projectTreeState}
-                      connections={connections}
-                      activeConnectionId={activeConnectionId}
-                      onActiveConnectionChange={setActiveConnectionId}
-                      onOpenProject={openProject}
-                      onCloseProject={closeProject}
-                      onRefreshProject={refreshProject}
-                      onToggleProjectNode={toggleProjectNode}
-                      onOpenProjectFile={openFile}
-                      onManageConnections={() => setIsConnectionManagerOpen(true)}
-                      loadChildren={handleLoadSchema}
-                    />
-                    <SplitPane
-                      direction="vertical"
-                      defaultRatio={settings.layout.editorResultsPaneRatio}
-                      minPrimary={300}
-                      minSecondary={220}
-                      onRatioCommit={(editorResultsPaneRatio) => {
                         if (
-                          Math.abs(
-                            settings.layout.editorResultsPaneRatio -
-                              editorResultsPaneRatio,
-                          ) < 0.005
+                          currentWidth !== undefined &&
+                          Math.abs(currentWidth - width) < 4
                         ) {
                           return;
                         }
 
-                        handleUpdateSettings({
-                          layout: { editorResultsPaneRatio },
-                        });
+                        commitToolWindowWidth(id, side, width);
                       }}
-                    >
-                      <QueryTabs
-                        tabs={tabs}
-                        activeTabId={activeTabId}
-                        connections={connections}
-                        onSelectTab={setActiveTabId}
-                        onAddTab={addTab}
-                        onCloseTab={closeTab}
-                        onUpdateTab={updateTab}
-                        onRun={runQuery}
-                        onCancel={() => activeTab && void cancelQuery(activeTab.id)}
-                        running={activeTab ? runningTabIds.has(activeTab.id) : false}
-                        editorSettings={settings.editor}
-                        editorColorScheme={settings.appearance.editorColorScheme}
-                      />
-                      <ErrorBoundary>
-                        <ResultsPanel
-                          result={activeTab ? resultsByTab[activeTab.id]?.execution : undefined}
-                          databaseKind={activeTab ? resultsByTab[activeTab.id]?.databaseKind : undefined}
-                          error={activeTab ? errorsByTab[activeTab.id] : undefined}
-                          running={activeTab ? runningTabIds.has(activeTab.id) : false}
-                          showColumnTypes={settings.results.showColumnTypes}
-                          settings={settings}
-                          onRememberDefaultOutputFormat={(databaseKind, format) =>
-                            handleUpdateSettings({
-                              results: {
-                                defaultOutputFormats: {
-                                  [databaseKind]: format,
-                                },
-                              },
-                            })
+                    />
+                    <div className="min-h-0 min-w-0 flex-1">
+                      <SplitPane
+                        direction="vertical"
+                        defaultRatio={settings.layout.editorResultsPaneRatio}
+                        minPrimary={300}
+                        minSecondary={220}
+                        onRatioCommit={(editorResultsPaneRatio) => {
+                          if (
+                            Math.abs(
+                              settings.layout.editorResultsPaneRatio -
+                                editorResultsPaneRatio,
+                            ) < 0.005
+                          ) {
+                            return;
                           }
-                          onCancel={activeTab ? () => void cancelQuery(activeTab.id) : undefined}
+
+                          handleUpdateSettings({
+                            layout: { editorResultsPaneRatio },
+                          });
+                        }}
+                      >
+                        <QueryTabs
+                          tabs={tabs}
+                          activeTabId={activeTabId}
+                          connections={connections}
+                          onSelectTab={setActiveTabId}
+                          onAddTab={addTab}
+                          onCloseTab={closeTab}
+                          onUpdateTab={updateTab}
+                          onRun={runQuery}
+                          onCancel={() => activeTab && void cancelQuery(activeTab.id)}
+                          running={activeTab ? runningTabIds.has(activeTab.id) : false}
+                          editorSettings={settings.editor}
+                          editorColorScheme={settings.appearance.editorColorScheme}
                         />
-                      </ErrorBoundary>
-                    </SplitPane>
-                  </SplitPane>
+                        <ErrorBoundary>
+                          <ResultsPanel
+                            result={activeTab ? resultsByTab[activeTab.id]?.execution : undefined}
+                            databaseKind={activeTab ? resultsByTab[activeTab.id]?.databaseKind : undefined}
+                            error={activeTab ? errorsByTab[activeTab.id] : undefined}
+                            running={activeTab ? runningTabIds.has(activeTab.id) : false}
+                            showColumnTypes={settings.results.showColumnTypes}
+                            settings={settings}
+                            onRememberDefaultOutputFormat={(databaseKind, format) =>
+                              handleUpdateSettings({
+                                results: {
+                                  defaultOutputFormats: {
+                                    [databaseKind]: format,
+                                  },
+                                },
+                              })
+                            }
+                            onCancel={activeTab ? () => void cancelQuery(activeTab.id) : undefined}
+                          />
+                        </ErrorBoundary>
+                      </SplitPane>
+                    </div>
+                    <ToolWindowHost
+                      side="right"
+                      layout={settings.layout.toolWindows}
+                      context={toolWindowContext}
+                      onClose={closeToolWindow}
+                      onSelect={setActiveToolWindow}
+                      onWidthCommit={(id, side, width) => {
+                        const dock =
+                          side === "left"
+                            ? settings.layout.toolWindows.leftDock
+                            : settings.layout.toolWindows.rightDock;
+                        const currentWidth = dock.widths[id];
+
+                        if (
+                          currentWidth !== undefined &&
+                          Math.abs(currentWidth - width) < 4
+                        ) {
+                          return;
+                        }
+
+                        commitToolWindowWidth(id, side, width);
+                      }}
+                    />
+                  </div>
                 </ErrorBoundary>
               </div>
             )}

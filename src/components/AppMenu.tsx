@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
+import type { ToolWindowSide } from "../types";
+
 interface AppMenuProps {
   onOpenFile: () => void;
   onSave: () => Promise<boolean>;
@@ -11,6 +13,10 @@ interface AppMenuProps {
   onRunQuery: () => void;
   onCancelQuery: () => void;
   running: boolean;
+  navigatorOpen: boolean;
+  navigatorSide: ToolWindowSide;
+  onToggleNavigator: () => void;
+  onMoveNavigator: (side: ToolWindowSide) => void;
 }
 
 export function AppMenu({
@@ -24,6 +30,10 @@ export function AppMenu({
   onRunQuery,
   onCancelQuery,
   running,
+  navigatorOpen,
+  navigatorSide,
+  onToggleNavigator,
+  onMoveNavigator,
 }: AppMenuProps) {
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -47,7 +57,7 @@ export function AppMenu({
   }
 
   return (
-    <div className="relative" ref={menuRef}>
+    <div className="relative z-10" ref={menuRef}>
       <button
         type="button"
         className="db-text-secondary flex h-8 w-8 items-center justify-center rounded-lg transition hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-text-primary)]"
@@ -85,6 +95,26 @@ export function AppMenu({
 
           <div className="my-1 border-t border-[color:var(--db-border-strong)]" />
           <div className="db-text-muted px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.2em]">
+            Tool windows
+          </div>
+          <MenuItem
+            label="Navigator"
+            onClick={() => invoke(onToggleNavigator)}
+            checked={navigatorOpen}
+          />
+          <MenuItem
+            label="Move Navigator Left"
+            onClick={() => invoke(() => onMoveNavigator("left"))}
+            disabled={navigatorSide === "left"}
+          />
+          <MenuItem
+            label="Move Navigator Right"
+            onClick={() => invoke(() => onMoveNavigator("right"))}
+            disabled={navigatorSide === "right"}
+          />
+
+          <div className="my-1 border-t border-[color:var(--db-border-strong)]" />
+          <div className="db-text-muted px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.2em]">
             Run
           </div>
           <MenuItem
@@ -109,11 +139,13 @@ function MenuItem({
   shortcut,
   onClick,
   disabled,
+  checked,
 }: {
   label: string;
   shortcut?: string;
   onClick: () => void;
   disabled?: boolean;
+  checked?: boolean;
 }) {
   return (
     <button
@@ -123,9 +155,11 @@ function MenuItem({
       disabled={disabled}
     >
       <span>{label}</span>
-      {shortcut && (
-        <span className="db-text-subtle ml-4 text-[11px]">{shortcut}</span>
-      )}
+      {(shortcut || checked) ? (
+        <span className="db-text-subtle ml-4 text-[11px]">
+          {shortcut ?? (checked ? "✓" : "")}
+        </span>
+      ) : null}
     </button>
   );
 }
