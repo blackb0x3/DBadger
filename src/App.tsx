@@ -127,22 +127,29 @@ function App() {
     commitToolWindowWidth,
   } = useToolWindowManager(settings.layout.toolWindows, handleToolWindowsChange);
 
-  const navigatorOpen = settings.layout.toolWindows.openIds.includes("navigator");
-  const navigatorSide =
-    getToolWindowSide(settings.layout.toolWindows, "navigator") ?? "left";
+  const projectFilesOpen =
+    settings.layout.toolWindows.openIds.includes("projectFiles");
+  const projectFilesSide =
+    getToolWindowSide(settings.layout.toolWindows, "projectFiles") ?? "left";
+  const databaseSchemasOpen =
+    settings.layout.toolWindows.openIds.includes("databaseSchemas");
+  const databaseSchemasSide =
+    getToolWindowSide(settings.layout.toolWindows, "databaseSchemas") ?? "left";
 
   const toolWindowContext: ToolWindowRenderContext = {
-    navigator: {
+    projectFiles: {
       project: activeProject,
-      projectTreeState,
-      connections,
-      activeConnectionId,
-      onActiveConnectionChange: setActiveConnectionId,
+      treeState: projectTreeState,
       onOpenProject: openProject,
       onCloseProject: closeProject,
       onRefreshProject: refreshProject,
-      onToggleProjectNode: toggleProjectNode,
-      onOpenProjectFile: openFile,
+      onToggleNode: toggleProjectNode,
+      onOpenFile: openFile,
+    },
+    databaseSchemas: {
+      connections,
+      activeConnectionId,
+      onActiveConnectionChange: setActiveConnectionId,
       loadChildren: handleLoadSchema,
     },
     onOpenConnectionManager: () => setIsConnectionManagerOpen(true),
@@ -429,10 +436,16 @@ function App() {
                 }
               }}
               running={activeTab ? runningTabIds.has(activeTab.id) : false}
-              navigatorOpen={navigatorOpen}
-              navigatorSide={navigatorSide}
-              onToggleNavigator={() => toggleToolWindow("navigator")}
-              onMoveNavigator={(side) => moveToolWindow("navigator", side)}
+              projectFilesOpen={projectFilesOpen}
+              projectFilesSide={projectFilesSide}
+              onToggleProjectFiles={() => toggleToolWindow("projectFiles")}
+              onMoveProjectFiles={(side) => moveToolWindow("projectFiles", side)}
+              databaseSchemasOpen={databaseSchemasOpen}
+              databaseSchemasSide={databaseSchemasSide}
+              onToggleDatabaseSchemas={() => toggleToolWindow("databaseSchemas")}
+              onMoveDatabaseSchemas={(side) =>
+                moveToolWindow("databaseSchemas", side)
+              }
             />
             <span className="db-kicker text-xs font-semibold uppercase tracking-[0.28em]">
               DBadger

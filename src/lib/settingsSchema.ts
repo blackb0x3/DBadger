@@ -853,7 +853,7 @@ export const SETTINGS_TREE: SettingsTreeNode[] = [
         kind: "category",
         id: "project.browser",
         title: "Browser",
-        description: "Configure the project tree shown in the navigator.",
+        description: "Configure the project tree shown in the Project files tool window.",
         keywords: ["browser", "tree", "hidden files", "query files"],
         children: [
           {

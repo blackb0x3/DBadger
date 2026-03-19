@@ -13,10 +13,14 @@ interface AppMenuProps {
   onRunQuery: () => void;
   onCancelQuery: () => void;
   running: boolean;
-  navigatorOpen: boolean;
-  navigatorSide: ToolWindowSide;
-  onToggleNavigator: () => void;
-  onMoveNavigator: (side: ToolWindowSide) => void;
+  projectFilesOpen: boolean;
+  projectFilesSide: ToolWindowSide;
+  onToggleProjectFiles: () => void;
+  onMoveProjectFiles: (side: ToolWindowSide) => void;
+  databaseSchemasOpen: boolean;
+  databaseSchemasSide: ToolWindowSide;
+  onToggleDatabaseSchemas: () => void;
+  onMoveDatabaseSchemas: (side: ToolWindowSide) => void;
 }
 
 export function AppMenu({
@@ -30,10 +34,14 @@ export function AppMenu({
   onRunQuery,
   onCancelQuery,
   running,
-  navigatorOpen,
-  navigatorSide,
-  onToggleNavigator,
-  onMoveNavigator,
+  projectFilesOpen,
+  projectFilesSide,
+  onToggleProjectFiles,
+  onMoveProjectFiles,
+  databaseSchemasOpen,
+  databaseSchemasSide,
+  onToggleDatabaseSchemas,
+  onMoveDatabaseSchemas,
 }: AppMenuProps) {
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -98,19 +106,34 @@ export function AppMenu({
             Tool windows
           </div>
           <MenuItem
-            label="Navigator"
-            onClick={() => invoke(onToggleNavigator)}
-            checked={navigatorOpen}
+            label="Project Files"
+            onClick={() => invoke(onToggleProjectFiles)}
+            checked={projectFilesOpen}
           />
           <MenuItem
-            label="Move Navigator Left"
-            onClick={() => invoke(() => onMoveNavigator("left"))}
-            disabled={navigatorSide === "left"}
+            label="Move Project Files Left"
+            onClick={() => invoke(() => onMoveProjectFiles("left"))}
+            disabled={projectFilesSide === "left"}
           />
           <MenuItem
-            label="Move Navigator Right"
-            onClick={() => invoke(() => onMoveNavigator("right"))}
-            disabled={navigatorSide === "right"}
+            label="Move Project Files Right"
+            onClick={() => invoke(() => onMoveProjectFiles("right"))}
+            disabled={projectFilesSide === "right"}
+          />
+          <MenuItem
+            label="Database Schemas"
+            onClick={() => invoke(onToggleDatabaseSchemas)}
+            checked={databaseSchemasOpen}
+          />
+          <MenuItem
+            label="Move Database Schemas Left"
+            onClick={() => invoke(() => onMoveDatabaseSchemas("left"))}
+            disabled={databaseSchemasSide === "left"}
+          />
+          <MenuItem
+            label="Move Database Schemas Right"
+            onClick={() => invoke(() => onMoveDatabaseSchemas("right"))}
+            disabled={databaseSchemasSide === "right"}
           />
 
           <div className="my-1 border-t border-[color:var(--db-border-strong)]" />

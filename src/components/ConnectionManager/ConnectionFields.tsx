@@ -192,7 +192,7 @@ export function ConnectionFields({
                 <option value="true">Trust any cert</option>
               </select>
             </Field>
-            <Field label="Schema navigator">
+            <Field label="Schema browser">
               <select
                 className="db-input"
                 value={draft.schemaVisibility}
@@ -210,7 +210,7 @@ export function ConnectionFields({
             </Field>
           </div>
           <div className="db-panel-muted rounded-2xl border p-4 text-sm db-text-secondary">
-            Azure SQL connections default to the `dbo` schema in the navigator.
+            Azure SQL connections default to the `dbo` schema in the database schemas window.
             Switch this to all schemas only when you need to browse additional
             database objects.
           </div>
