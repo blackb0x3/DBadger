@@ -82,7 +82,7 @@ describe("settings schema", () => {
   });
 
   it("collects category ids across the entire tree", () => {
-    expect(collectCategoryIds(SETTINGS_TREE)).toContain("layout.navigator");
+    expect(collectCategoryIds(SETTINGS_TREE)).toContain("layout.editor-results");
   });
 
   it("defines appearance selectors as dropdown-backed choice fields", () => {

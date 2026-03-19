@@ -657,58 +657,9 @@ export const SETTINGS_TREE: SettingsTreeNode[] = [
     id: "layout",
     title: "Layout",
     description:
-      "Tune how the workspace is arranged, including the navigator panel width.",
-    keywords: ["layout", "navigator", "sidebar", "panel width"],
+      "Tune how the workspace is arranged, including the editor and results split.",
+    keywords: ["layout", "editor", "results", "split"],
     children: [
-      {
-        kind: "category",
-        id: "layout.navigator",
-        title: "Navigator",
-        description: "Control the footprint of the project and schema navigator.",
-        keywords: ["navigator", "sidebar", "width", "left panel"],
-        children: [
-          {
-            kind: "page",
-            id: "layout.navigator.width",
-            title: "Panel width",
-            description:
-              "Choose the default startup width for the left navigator pane. Dragging the splitter still persists the exact width you leave it at.",
-            keywords: ["panel width", "splitter", "ratio", "sidebar width"],
-            sections: [
-              {
-                id: "layout.navigator.width.presets",
-                title: "Startup width",
-                description: "Select a preset startup width for the navigator pane.",
-                fields: [
-                  {
-                    kind: "choice",
-                    id: "layout.navigator.width.presets.value",
-                    label: "Navigator width",
-                    path: "layout.navigatorPaneRatio",
-                    options: [
-                      {
-                        value: 0.175,
-                        title: "Compact",
-                        description: "Favors the editor and results area.",
-                      },
-                      {
-                        value: 0.2,
-                        title: "Balanced",
-                        description: "Leaves a bit more room for project and schema names.",
-                      },
-                      {
-                        value: 0.22,
-                        title: "Comfortable",
-                        description: "Gives the navigator more breathing room on startup.",
-                      },
-                    ],
-                  },
-                ],
-              },
-            ],
-          },
-        ],
-      },
       {
         kind: "category",
         id: "layout.editor-results",

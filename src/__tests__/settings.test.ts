@@ -25,15 +25,17 @@ describe("loadAppSettings", () => {
 
   it("returns defaults when file does not exist", async () => {
     mockExists.mockResolvedValue(false);
+
     const result = await loadAppSettings();
+
     expect(result).toEqual(DEFAULT_APP_SETTINGS);
   });
 
-  it("parses valid nested settings", async () => {
+  it("parses valid version 3 settings with tool-window layout", async () => {
     mockExists.mockResolvedValue(true);
     mockReadTextFile.mockResolvedValue(
       JSON.stringify({
-        version: 2,
+        version: 3,
         settings: {
           workspace: {
             tabSwitchingMode: "lastViewed",
@@ -73,7 +75,19 @@ describe("loadAppSettings", () => {
             },
           },
           layout: {
-            navigatorPaneRatio: 0.24,
+            toolWindows: {
+              leftDock: {
+                order: [],
+              },
+              rightDock: {
+                activeId: "navigator",
+                order: ["navigator"],
+                widths: {
+                  navigator: 420,
+                },
+              },
+              openIds: ["navigator"],
+            },
             editorResultsPaneRatio: 0.62,
           },
           notifications: {
@@ -130,7 +144,21 @@ describe("loadAppSettings", () => {
       neo4j: "graph",
       azuresql: "json",
     });
-    expect(result.layout.navigatorPaneRatio).toBe(0.24);
+    expect(result.layout.toolWindows).toEqual({
+      leftDock: {
+        activeId: undefined,
+        order: [],
+        widths: {},
+      },
+      rightDock: {
+        activeId: "navigator",
+        order: ["navigator"],
+        widths: {
+          navigator: 420,
+        },
+      },
+      openIds: ["navigator"],
+    });
     expect(result.layout.editorResultsPaneRatio).toBe(0.62);
     expect(result.notifications).toEqual({
       maxVisibleToasts: 3,
@@ -148,6 +176,44 @@ describe("loadAppSettings", () => {
       expandedPaths: ["/tmp/project/queries"],
     });
     expect(result.activeProjectRootPath).toBe("/tmp/project");
+  });
+
+  it("migrates version 2 navigatorPaneRatio into tool-window state", async () => {
+    mockExists.mockResolvedValue(true);
+    mockReadTextFile.mockResolvedValue(
+      JSON.stringify({
+        version: 2,
+        settings: {
+          workspace: {
+            tabSwitchingMode: "lastViewed",
+          },
+          layout: {
+            navigatorPaneRatio: 0.24,
+            editorResultsPaneRatio: 0.62,
+          },
+        },
+      }),
+    );
+
+    const result = await loadAppSettings();
+
+    expect(result.workspace.tabSwitchingMode).toBe("lastViewed");
+    expect(result.layout.toolWindows).toEqual({
+      leftDock: {
+        activeId: "navigator",
+        order: ["navigator"],
+        widths: {
+          navigator: 384,
+        },
+      },
+      rightDock: {
+        activeId: undefined,
+        order: [],
+        widths: {},
+      },
+      openIds: ["navigator"],
+    });
+    expect(result.layout.editorResultsPaneRatio).toBe(0.62);
   });
 
   it("migrates legacy flat settings into the nested shape", async () => {
@@ -172,7 +238,10 @@ describe("loadAppSettings", () => {
     const result = await loadAppSettings();
 
     expect(result.workspace.tabSwitchingMode).toBe("lastViewed");
-    expect(result.workspace.scratchpadSession).toEqual({ tabs: [], activeTabId: undefined });
+    expect(result.workspace.scratchpadSession).toEqual({
+      tabs: [],
+      activeTabId: undefined,
+    });
     expect(result.workspace.restoreSessionOnLaunch).toBe(true);
     expect(result.workspace.rememberActiveConnection).toBe(false);
     expect(result.workspace.defaultNewTabConnectionMode).toBe("active");
@@ -188,7 +257,7 @@ describe("loadAppSettings", () => {
     expect(result.results.rememberLastOutputFormat).toBe(false);
     expect(result.results.defaultOutputFormats.neo4j).toBe("json");
     expect(result.results.defaultOutputFormats.postgresql).toBe("table");
-    expect(result.layout.navigatorPaneRatio).toBe(0.24);
+    expect(result.layout.toolWindows.leftDock.widths.navigator).toBe(384);
     expect(result.layout.editorResultsPaneRatio).toBe(0.56);
     expect(result.notifications).toEqual({
       maxVisibleToasts: 5,
@@ -215,22 +284,25 @@ describe("loadAppSettings", () => {
     );
 
     const result = await loadAppSettings();
+
     expect(result).toEqual(DEFAULT_APP_SETTINGS);
   });
 
   it("throws when JSON is corrupt", async () => {
     mockExists.mockResolvedValue(true);
     mockReadTextFile.mockResolvedValue("not json at all{{{");
+
     await expect(loadAppSettings()).rejects.toThrow();
   });
 
   it("returns defaults when settings is null", async () => {
     mockExists.mockResolvedValue(true);
     mockReadTextFile.mockResolvedValue(
-      JSON.stringify({ version: 2, settings: null }),
+      JSON.stringify({ version: 3, settings: null }),
     );
 
     const result = await loadAppSettings();
+
     expect(result).toEqual(DEFAULT_APP_SETTINGS);
   });
 
@@ -238,7 +310,7 @@ describe("loadAppSettings", () => {
     mockExists.mockResolvedValue(true);
     mockReadTextFile.mockResolvedValue(
       JSON.stringify({
-        version: 2,
+        version: 3,
         settings: {
           editor: { wordWrap: "on" },
         },
@@ -248,7 +320,10 @@ describe("loadAppSettings", () => {
     const result = await loadAppSettings();
 
     expect(result.workspace.tabSwitchingMode).toBe("cycle");
-    expect(result.workspace.scratchpadSession).toEqual({ tabs: [], activeTabId: undefined });
+    expect(result.workspace.scratchpadSession).toEqual({
+      tabs: [],
+      activeTabId: undefined,
+    });
     expect(result.editor.wordWrap).toBe("on");
     expect(result.editor.fontSize).toBe(14);
     expect(result.editor.lineHeight).toBe(22);
@@ -265,7 +340,7 @@ describe("loadAppSettings", () => {
       neo4j: "graph",
       azuresql: "table",
     });
-    expect(result.layout.navigatorPaneRatio).toBe(0.175);
+    expect(result.layout.toolWindows).toEqual(DEFAULT_APP_SETTINGS.layout.toolWindows);
     expect(result.layout.editorResultsPaneRatio).toBe(0.56);
     expect(result.notifications).toEqual({
       maxVisibleToasts: 5,
@@ -288,7 +363,7 @@ describe("loadAppSettings", () => {
     mockExists.mockResolvedValue(true);
     mockReadTextFile.mockResolvedValue(
       JSON.stringify({
-        version: 2,
+        version: 3,
         settings: {
           results: {
             showColumnTypes: "yes",
@@ -298,6 +373,7 @@ describe("loadAppSettings", () => {
     );
 
     const result = await loadAppSettings();
+
     expect(result.results.showColumnTypes).toBe(true);
   });
 
@@ -305,7 +381,7 @@ describe("loadAppSettings", () => {
     mockExists.mockResolvedValue(true);
     mockReadTextFile.mockResolvedValue(
       JSON.stringify({
-        version: 2,
+        version: 3,
         settings: {
           results: {
             rowLimit: -1,
@@ -315,6 +391,7 @@ describe("loadAppSettings", () => {
     );
 
     const result = await loadAppSettings();
+
     expect(result.results.rowLimit).toBe(1000);
   });
 
@@ -322,7 +399,7 @@ describe("loadAppSettings", () => {
     mockExists.mockResolvedValue(true);
     mockReadTextFile.mockResolvedValue(
       JSON.stringify({
-        version: 2,
+        version: 3,
         settings: {
           results: {
             defaultOutputFormats: {
@@ -338,6 +415,7 @@ describe("loadAppSettings", () => {
     );
 
     const result = await loadAppSettings();
+
     expect(result.results.defaultOutputFormats).toEqual({
       postgresql: "graph",
       sqlite: "json",
@@ -347,45 +425,59 @@ describe("loadAppSettings", () => {
     });
   });
 
-  it("clamps navigatorPaneRatio when stored value is too small", async () => {
+  it("clamps invalid tool-window widths and ignores unknown ids", async () => {
     mockExists.mockResolvedValue(true);
     mockReadTextFile.mockResolvedValue(
       JSON.stringify({
-        version: 2,
+        version: 3,
         settings: {
           layout: {
-            navigatorPaneRatio: 0.05,
+            toolWindows: {
+              leftDock: {
+                activeId: "bogus",
+                order: ["navigator", "bogus"],
+                widths: {
+                  navigator: 10,
+                  bogus: 333,
+                },
+              },
+              rightDock: {
+                order: ["bogus"],
+                widths: {
+                  navigator: 999,
+                },
+              },
+              openIds: ["bogus", "navigator"],
+            },
           },
         },
       }),
     );
 
     const result = await loadAppSettings();
-    expect(result.layout.navigatorPaneRatio).toBe(0.175);
-  });
 
-  it("clamps navigatorPaneRatio when stored value is too large", async () => {
-    mockExists.mockResolvedValue(true);
-    mockReadTextFile.mockResolvedValue(
-      JSON.stringify({
-        version: 2,
-        settings: {
-          layout: {
-            navigatorPaneRatio: 0.9,
-          },
+    expect(result.layout.toolWindows).toEqual({
+      leftDock: {
+        activeId: "navigator",
+        order: ["navigator"],
+        widths: {
+          navigator: 220,
         },
-      }),
-    );
-
-    const result = await loadAppSettings();
-    expect(result.layout.navigatorPaneRatio).toBe(0.34);
+      },
+      rightDock: {
+        activeId: undefined,
+        order: [],
+        widths: {},
+      },
+      openIds: ["navigator"],
+    });
   });
 
   it("normalizes malformed scratchpad sessions", async () => {
     mockExists.mockResolvedValue(true);
     mockReadTextFile.mockResolvedValue(
       JSON.stringify({
-        version: 2,
+        version: 3,
         settings: {
           workspace: {
             scratchpadSession: {
@@ -437,7 +529,7 @@ describe("loadAppSettings", () => {
     mockExists.mockResolvedValue(true);
     mockReadTextFile.mockResolvedValue(
       JSON.stringify({
-        version: 2,
+        version: 3,
         settings: {
           editor: {
             fontSize: 99,
@@ -518,6 +610,10 @@ describe("makeResetAppSettings", () => {
       workspace: {
         ...DEFAULT_APP_SETTINGS.workspace,
         activeConnectionId: "connection-1",
+      },
+      layout: {
+        ...DEFAULT_APP_SETTINGS.layout,
+        toolWindows: DEFAULT_APP_SETTINGS.layout.toolWindows,
       },
       project: {
         ...DEFAULT_APP_SETTINGS.project,

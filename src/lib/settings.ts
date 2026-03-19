@@ -10,6 +10,11 @@ import {
   isAppColorScheme,
   isEditorColorScheme,
 } from "./appearance";
+import {
+  createDefaultToolWindowLayout,
+  migrateLegacyNavigatorPaneRatio,
+  normalizeToolWindowLayoutState,
+} from "./toolWindows";
 import type {
   AppSettings,
   AppSettingsPath,
@@ -25,6 +30,7 @@ import type {
   ScratchpadTabSnapshot,
   StoredAppSettings,
   TabSwitchingMode,
+  ToolWindowLayoutState,
 } from "../types";
 
 const STORAGE_DIR = "dbadger";
@@ -58,7 +64,10 @@ export interface AppSettingsPatch {
     rememberLastOutputFormat?: AppSettings["results"]["rememberLastOutputFormat"];
     defaultOutputFormats?: Partial<Record<DatabaseKind, QueryResultOutputFormat>>;
   };
-  layout?: Partial<AppSettings["layout"]>;
+  layout?: {
+    toolWindows?: ToolWindowLayoutState;
+    editorResultsPaneRatio?: AppSettings["layout"]["editorResultsPaneRatio"];
+  };
   notifications?: Partial<AppSettings["notifications"]>;
   appearance?: Partial<AppSettings["appearance"]>;
   project?: Partial<AppSettings["project"]>;
@@ -75,7 +84,11 @@ interface AppSettingsInput {
     rememberLastOutputFormat?: AppSettings["results"]["rememberLastOutputFormat"];
     defaultOutputFormats?: Partial<Record<DatabaseKind, QueryResultOutputFormat>>;
   };
-  layout?: Partial<AppSettings["layout"]>;
+  layout?: {
+    toolWindows?: unknown;
+    editorResultsPaneRatio?: unknown;
+    navigatorPaneRatio?: unknown;
+  };
   notifications?: Partial<AppSettings["notifications"]>;
   appearance?: Partial<AppSettings["appearance"]>;
   project?: Partial<AppSettings["project"]>;
@@ -108,7 +121,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     defaultOutputFormats: { ...DEFAULT_RESULT_OUTPUT_FORMATS },
   },
   layout: {
-    navigatorPaneRatio: 0.175,
+    toolWindows: createDefaultToolWindowLayout(),
     editorResultsPaneRatio: 0.56,
   },
   notifications: {
@@ -130,7 +143,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
 };
 
 const EMPTY_STORE: StoredAppSettings = {
-  version: 2,
+  version: 3,
   settings: DEFAULT_APP_SETTINGS,
 };
 
@@ -157,7 +170,7 @@ export async function loadAppSettings(): Promise<AppSettings> {
 export async function saveAppSettings(settings: AppSettings): Promise<void> {
   await ensureStorageDir();
   const payload: StoredAppSettings = {
-    version: 2,
+    version: 3,
     settings,
   };
 
@@ -229,7 +242,10 @@ export function makeResetAppSettings(context?: {
       ...DEFAULT_APP_SETTINGS.results,
       defaultOutputFormats: { ...DEFAULT_APP_SETTINGS.results.defaultOutputFormats },
     },
-    layout: { ...DEFAULT_APP_SETTINGS.layout },
+    layout: {
+      ...DEFAULT_APP_SETTINGS.layout,
+      toolWindows: createDefaultToolWindowLayout(),
+    },
     notifications: { ...DEFAULT_APP_SETTINGS.notifications },
     appearance: { ...DEFAULT_APP_SETTINGS.appearance },
     project: {
@@ -281,8 +297,6 @@ export function getAppSettingValue(
       return settings.results.defaultOutputFormats.neo4j;
     case "results.defaultOutputFormats.azuresql":
       return settings.results.defaultOutputFormats.azuresql;
-    case "layout.navigatorPaneRatio":
-      return settings.layout.navigatorPaneRatio;
     case "layout.editorResultsPaneRatio":
       return settings.layout.editorResultsPaneRatio;
     case "notifications.maxVisibleToasts":
@@ -424,14 +438,6 @@ export function setAppSettingValue(
       return withDefaultOutputFormat(settings, "neo4j", value);
     case "results.defaultOutputFormats.azuresql":
       return withDefaultOutputFormat(settings, "azuresql", value);
-    case "layout.navigatorPaneRatio":
-      return {
-        ...settings,
-        layout: {
-          ...settings.layout,
-          navigatorPaneRatio: normalizeNavigatorPaneRatio(value),
-        },
-      };
     case "layout.editorResultsPaneRatio":
       return {
         ...settings,
@@ -524,8 +530,12 @@ function normalizeStoredSettings(data: unknown): AppSettings {
   }
 
   const obj = data as Record<string, unknown>;
-  if (obj.version === 2 && typeof obj.settings === "object" && obj.settings !== null) {
+  if (obj.version === 3 && typeof obj.settings === "object" && obj.settings !== null) {
     return normalizeAppSettings(obj.settings as AppSettingsInput);
+  }
+
+  if (obj.version === 2 && typeof obj.settings === "object" && obj.settings !== null) {
+    return normalizeVersion2AppSettings(obj.settings as AppSettingsInput);
   }
 
   if (obj.version === 1 && typeof obj.settings === "object" && obj.settings !== null) {
@@ -533,6 +543,18 @@ function normalizeStoredSettings(data: unknown): AppSettings {
   }
 
   return DEFAULT_APP_SETTINGS;
+}
+
+function normalizeVersion2AppSettings(settings?: AppSettingsInput): AppSettings {
+  return normalizeAppSettings({
+    ...settings,
+    layout: {
+      toolWindows: migrateLegacyNavigatorPaneRatio(
+        settings?.layout?.navigatorPaneRatio,
+      ),
+      editorResultsPaneRatio: settings?.layout?.editorResultsPaneRatio,
+    },
+  });
 }
 
 function normalizeLegacyAppSettings(settings?: LegacyFlatAppSettings): AppSettings {
@@ -561,7 +583,7 @@ function normalizeLegacyAppSettings(settings?: LegacyFlatAppSettings): AppSettin
         | undefined,
     },
     layout: {
-      navigatorPaneRatio: settings?.navigatorPaneRatio as number | undefined,
+      toolWindows: migrateLegacyNavigatorPaneRatio(settings?.navigatorPaneRatio),
       editorResultsPaneRatio: undefined,
     },
     notifications: undefined,
@@ -617,9 +639,7 @@ function normalizeAppSettings(
       ),
     },
     layout: {
-      navigatorPaneRatio: normalizeNavigatorPaneRatio(
-        settings?.layout?.navigatorPaneRatio,
-      ),
+      toolWindows: normalizeToolWindowLayoutState(settings?.layout?.toolWindows),
       editorResultsPaneRatio: normalizeEditorResultsPaneRatio(
         settings?.layout?.editorResultsPaneRatio,
       ),
@@ -737,13 +757,6 @@ function normalizeResultOutputFormat(
   fallback: QueryResultOutputFormat,
 ): QueryResultOutputFormat {
   return value === "table" || value === "json" || value === "graph" ? value : fallback;
-}
-
-function normalizeNavigatorPaneRatio(value: unknown): number {
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return Math.min(Math.max(value, 0.175), 0.34);
-  }
-  return DEFAULT_APP_SETTINGS.layout.navigatorPaneRatio;
 }
 
 function normalizeEditorResultsPaneRatio(value: unknown): number {
