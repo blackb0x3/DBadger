@@ -12,13 +12,14 @@ import {
 } from "../lib/toolWindows";
 
 describe("tool window layout helpers", () => {
-  it("creates the default navigator layout", () => {
+  it("creates the default multi-window layout", () => {
     expect(createDefaultToolWindowLayout()).toEqual({
       leftDock: {
-        activeId: "navigator",
-        order: ["navigator"],
+        activeId: "projectFiles",
+        order: ["projectFiles", "databaseSchemas"],
         widths: {
-          navigator: 280,
+          projectFiles: 280,
+          databaseSchemas: 320,
         },
       },
       rightDock: {
@@ -26,40 +27,44 @@ describe("tool window layout helpers", () => {
         order: [],
         widths: {},
       },
-      openIds: ["navigator"],
+      openIds: ["projectFiles", "databaseSchemas"],
     });
   });
 
-  it("moves navigator to the right dock and keeps it open", () => {
-    const layout = moveToolWindow(createDefaultToolWindowLayout(), "navigator", "right");
+  it("moves the project-files window to the right dock and keeps both open", () => {
+    const layout = moveToolWindow(
+      createDefaultToolWindowLayout(),
+      "projectFiles",
+      "right",
+    );
 
-    expect(getToolWindowSide(layout, "navigator")).toBe("right");
-    expect(getActiveToolWindowIdForSide(layout, "right")).toBe("navigator");
-    expect(layout.openIds).toEqual(["navigator"]);
-    expect(layout.rightDock.widths.navigator).toBe(280);
+    expect(getToolWindowSide(layout, "projectFiles")).toBe("right");
+    expect(getActiveToolWindowIdForSide(layout, "right")).toBe("projectFiles");
+    expect(layout.openIds).toEqual(["projectFiles", "databaseSchemas"]);
+    expect(layout.rightDock.widths.projectFiles).toBe(280);
   });
 
   it("reopens a closed tool window on its dock", () => {
-    const hidden = toggleToolWindow(createDefaultToolWindowLayout(), "navigator");
-    const reopened = openToolWindow(hidden, "navigator");
+    const hidden = toggleToolWindow(createDefaultToolWindowLayout(), "databaseSchemas");
+    const reopened = openToolWindow(hidden, "databaseSchemas");
 
-    expect(hidden.openIds).toEqual([]);
-    expect(reopened.openIds).toEqual(["navigator"]);
-    expect(getActiveToolWindowIdForSide(reopened, "left")).toBe("navigator");
+    expect(hidden.openIds).toEqual(["projectFiles"]);
+    expect(reopened.openIds).toEqual(["projectFiles", "databaseSchemas"]);
+    expect(getActiveToolWindowIdForSide(reopened, "left")).toBe("databaseSchemas");
   });
 
   it("persists committed widths in pixels", () => {
     const layout = commitToolWindowWidth(
       createDefaultToolWindowLayout(),
-      "navigator",
+      "databaseSchemas",
       "left",
       412,
     );
 
-    expect(layout.leftDock.widths.navigator).toBe(412);
+    expect(layout.leftDock.widths.databaseSchemas).toBe(412);
   });
 
-  it("normalizes invalid state and ignores unknown ids", () => {
+  it("migrates legacy navigator state and ignores unknown ids", () => {
     const layout = normalizeToolWindowLayoutState({
       leftDock: {
         activeId: "missing",
@@ -75,9 +80,10 @@ describe("tool window layout helpers", () => {
     expect(layout).toEqual({
       leftDock: {
         activeId: undefined,
-        order: ["navigator"],
+        order: ["projectFiles", "databaseSchemas"],
         widths: {
-          navigator: 640,
+          projectFiles: 640,
+          databaseSchemas: 640,
         },
       },
       rightDock: {

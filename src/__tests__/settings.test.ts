@@ -80,13 +80,14 @@ describe("loadAppSettings", () => {
                 order: [],
               },
               rightDock: {
-                activeId: "navigator",
-                order: ["navigator"],
+                activeId: "projectFiles",
+                order: ["projectFiles", "databaseSchemas"],
                 widths: {
-                  navigator: 420,
+                  projectFiles: 420,
+                  databaseSchemas: 420,
                 },
               },
-              openIds: ["navigator"],
+              openIds: ["projectFiles", "databaseSchemas"],
             },
             editorResultsPaneRatio: 0.62,
           },
@@ -151,13 +152,14 @@ describe("loadAppSettings", () => {
         widths: {},
       },
       rightDock: {
-        activeId: "navigator",
-        order: ["navigator"],
+        activeId: "projectFiles",
+        order: ["projectFiles", "databaseSchemas"],
         widths: {
-          navigator: 420,
+          projectFiles: 420,
+          databaseSchemas: 420,
         },
       },
-      openIds: ["navigator"],
+      openIds: ["projectFiles", "databaseSchemas"],
     });
     expect(result.layout.editorResultsPaneRatio).toBe(0.62);
     expect(result.notifications).toEqual({
@@ -200,10 +202,11 @@ describe("loadAppSettings", () => {
     expect(result.workspace.tabSwitchingMode).toBe("lastViewed");
     expect(result.layout.toolWindows).toEqual({
       leftDock: {
-        activeId: "navigator",
-        order: ["navigator"],
+        activeId: "projectFiles",
+        order: ["projectFiles", "databaseSchemas"],
         widths: {
-          navigator: 384,
+          projectFiles: 384,
+          databaseSchemas: 384,
         },
       },
       rightDock: {
@@ -211,7 +214,7 @@ describe("loadAppSettings", () => {
         order: [],
         widths: {},
       },
-      openIds: ["navigator"],
+      openIds: ["projectFiles", "databaseSchemas"],
     });
     expect(result.layout.editorResultsPaneRatio).toBe(0.62);
   });
@@ -257,7 +260,8 @@ describe("loadAppSettings", () => {
     expect(result.results.rememberLastOutputFormat).toBe(false);
     expect(result.results.defaultOutputFormats.neo4j).toBe("json");
     expect(result.results.defaultOutputFormats.postgresql).toBe("table");
-    expect(result.layout.toolWindows.leftDock.widths.navigator).toBe(384);
+    expect(result.layout.toolWindows.leftDock.widths.projectFiles).toBe(384);
+    expect(result.layout.toolWindows.leftDock.widths.databaseSchemas).toBe(384);
     expect(result.layout.editorResultsPaneRatio).toBe(0.56);
     expect(result.notifications).toEqual({
       maxVisibleToasts: 5,
@@ -458,10 +462,11 @@ describe("loadAppSettings", () => {
 
     expect(result.layout.toolWindows).toEqual({
       leftDock: {
-        activeId: "navigator",
-        order: ["navigator"],
+        activeId: "projectFiles",
+        order: ["projectFiles", "databaseSchemas"],
         widths: {
-          navigator: 220,
+          projectFiles: 220,
+          databaseSchemas: 220,
         },
       },
       rightDock: {
@@ -469,7 +474,53 @@ describe("loadAppSettings", () => {
         order: [],
         widths: {},
       },
-      openIds: ["navigator"],
+      openIds: ["projectFiles", "databaseSchemas"],
+    });
+  });
+
+  it("migrates version 3 navigator layouts into the split tool windows", async () => {
+    mockExists.mockResolvedValue(true);
+    mockReadTextFile.mockResolvedValue(
+      JSON.stringify({
+        version: 3,
+        settings: {
+          layout: {
+            toolWindows: {
+              leftDock: {
+                activeId: "navigator",
+                order: ["navigator"],
+                widths: {
+                  navigator: 390,
+                },
+              },
+              rightDock: {
+                order: [],
+                widths: {},
+              },
+              openIds: ["navigator"],
+            },
+          },
+        },
+      }),
+    );
+
+    const result = await loadAppSettings();
+
+    expect(result.layout.toolWindows).toEqual({
+      leftDock: {
+        activeId: "projectFiles",
+        order: ["projectFiles", "databaseSchemas"],
+        widths: {
+          projectFiles: 390,
+          databaseSchemas: 390,
+        },
+      },
+      rightDock: {
+        activeId: undefined,
+        order: [],
+        widths: {},
+      },
+      openIds: ["projectFiles", "databaseSchemas"],
     });
   });
 
