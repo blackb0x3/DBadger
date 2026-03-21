@@ -16,8 +16,25 @@ import { useQueryTabs } from "./hooks/useQueryTabs";
 import { useToolWindowManager } from "./hooks/useToolWindowManager";
 import { useToasts } from "./hooks/useToasts";
 import { APP_THEME_ATTRIBUTE } from "./lib/appearance";
+import {
+  buildAppMenuModel,
+  buildCommandShortcutSections,
+  runAppCommand,
+} from "./lib/commands/registry";
+import type {
+  AppCommandContext,
+  CommandShortcutSection,
+  EditorCommandBridge,
+} from "./lib/commands/types";
 import { databaseLabel } from "./lib/query";
-import { exportAppSettings } from "./lib/settings";
+import {
+  DEFAULT_APP_SETTINGS,
+  exportAppSettings,
+  recordRecentFile,
+  recordRecentProject,
+  removeRecentFile,
+  removeRecentProject,
+} from "./lib/settings";
 import type { ToolWindowLayoutState } from "./types";
 import {
   getToolWindowSide,
@@ -25,11 +42,17 @@ import {
 } from "./lib/toolWindows";
 import { ToolWindowHost } from "./components/ToolWindowHost";
 
+const COMMAND_SHORTCUT_SECTIONS = buildCommandShortcutSections();
+
 function App() {
   const [isAppMenuOpen, setIsAppMenuOpen] = useState(false);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [isConnectionManagerOpen, setIsConnectionManagerOpen] = useState(false);
+  const [isKeyboardShortcutsOpen, setIsKeyboardShortcutsOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [editorCommands, setEditorCommands] = useState<EditorCommandBridge | null>(
+    null,
+  );
   const [windowCloseConfirmMode, setWindowCloseConfirmMode] = useState<
     "confirmClose" | "unsavedChanges" | null
   >(null);
@@ -43,6 +66,7 @@ function App() {
     applySettings,
     saveSettings,
     saveSettingsPatch,
+    handleTransformSettings,
     handleUpdateSettings,
   } = useAppSettings(pushToast);
   const {
@@ -63,6 +87,7 @@ function App() {
     activeProject,
     projectTreeState,
     openProject,
+    openProjectAtPath,
     closeProject,
     refreshProject,
     toggleNode: toggleProjectNode,
@@ -72,6 +97,11 @@ function App() {
       handleUpdateSettings({ activeProjectRootPath: path }),
     onExpandedPathsChange: (expandedPaths) =>
       handleUpdateSettings({ project: { expandedPaths } }),
+    onProjectOpened: (project) =>
+      handleTransformSettings((current) => recordRecentProject(current, {
+        path: project.rootPath,
+        name: project.name,
+      })),
     showHiddenFiles: settings.project.showHiddenFiles,
     fileFilterMode: settings.project.fileFilterMode,
     restoreExpandedFolders: settings.project.restoreExpandedFolders,
@@ -82,9 +112,16 @@ function App() {
     () =>
       isAboutOpen ||
       isConnectionManagerOpen ||
+      isKeyboardShortcutsOpen ||
       isSettingsOpen ||
       windowCloseConfirmMode !== null,
-    [isAboutOpen, isConnectionManagerOpen, isSettingsOpen, windowCloseConfirmMode],
+    [
+      isAboutOpen,
+      isConnectionManagerOpen,
+      isKeyboardShortcutsOpen,
+      isSettingsOpen,
+      windowCloseConfirmMode,
+    ],
   );
 
   const {
@@ -116,6 +153,12 @@ function App() {
     settings,
     pushToast,
     isModalOpen,
+    {
+      onFileOpened: (file) =>
+        handleTransformSettings((current) => recordRecentFile(current, file)),
+      onFileSaved: (file) =>
+        handleTransformSettings((current) => recordRecentFile(current, file)),
+    },
   );
 
   const handleToolWindowsChange = useCallback(
@@ -433,7 +476,9 @@ function App() {
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (isConnectionManagerOpen || isSettingsOpen) return;
+      if (isConnectionManagerOpen || isKeyboardShortcutsOpen || isSettingsOpen) {
+        return;
+      }
 
       if (event.key.toLowerCase() !== "s" || !(event.ctrlKey || event.metaKey)) return;
 
@@ -445,7 +490,7 @@ function App() {
 
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [isConnectionManagerOpen, isSettingsOpen]);
+  }, [isConnectionManagerOpen, isKeyboardShortcutsOpen, isSettingsOpen]);
 
   const handleExportSettings = useCallback(async () => {
     try {
@@ -468,46 +513,166 @@ function App() {
     }
   }, [pushToast, settings]);
 
+  const isActiveTabRunning = activeTab ? runningTabIds.has(activeTab.id) : false;
+
+  function handleCloseActiveTab() {
+    return activeTabId
+      ? closeTab(activeTabId, { nextActiveTabMode: "sequence" })
+      : Promise.resolve(false);
+  }
+
+  function handleRunActiveQuery() {
+    if (!activeTab) {
+      return;
+    }
+
+    runQuery(activeTab.query);
+  }
+
+  function handleCancelActiveQuery() {
+    if (!activeTab) {
+      return;
+    }
+
+    void cancelQuery(activeTab.id);
+  }
+
+  function handleSetEditorFontSize(fontSize: number) {
+    handleUpdateSettings({
+      editor: {
+        fontSize,
+      },
+    });
+  }
+
+  function handleResetEditorFontSize() {
+    handleSetEditorFontSize(DEFAULT_APP_SETTINGS.editor.fontSize);
+  }
+
+  function handleToggleWordWrap() {
+    handleUpdateSettings({
+      editor: {
+        wordWrap: settings.editor.wordWrap === "on" ? "off" : "on",
+      },
+    });
+  }
+
+  function handleToggleMinimap() {
+    handleUpdateSettings({
+      editor: {
+        minimap: !settings.editor.minimap,
+      },
+    });
+  }
+
+  function handleToggleLineNumbers() {
+    handleUpdateSettings({
+      editor: {
+        lineNumbers: !settings.editor.lineNumbers,
+      },
+    });
+  }
+
+  async function handleOpenRecentFile(path: string) {
+    const opened = await openFile(path);
+
+    if (!opened) {
+      handleTransformSettings((current) => removeRecentFile(current, path));
+    }
+  }
+
+  async function handleOpenRecentProject(path: string) {
+    const opened = await openProjectAtPath(path);
+
+    if (!opened) {
+      handleTransformSettings((current) => removeRecentProject(current, path));
+    }
+  }
+
+  async function handleClearRecentFiles() {
+    await saveSettingsPatch({ recentFiles: [] });
+  }
+
+  async function handleClearRecentProjects() {
+    await saveSettingsPatch({ recentProjects: [] });
+  }
+
+  const commandContext: AppCommandContext = {
+    activeTab,
+    activeTabId,
+    tabs,
+    project: activeProject,
+    recentFiles: settings.recentFiles,
+    recentProjects: settings.recentProjects,
+    settings,
+    isQueryRunning: isActiveTabRunning,
+    editor: editorCommands,
+    toolWindows: {
+      projectFiles: {
+        label: "Project Files",
+        open: projectFilesOpen,
+        side: projectFilesSide,
+      },
+      databaseSchemas: {
+        label: "Database Schemas",
+        open: databaseSchemasOpen,
+        side: databaseSchemasSide,
+      },
+    },
+    actions: {
+      file: {
+        newQueryTab: addTab,
+        openFile: openFilePicker,
+        openFolder: openProject,
+        save: saveActiveTab,
+        saveAs: saveActiveTabAs,
+        saveAll: saveAllTabs,
+        closeActiveTab: handleCloseActiveTab,
+        exportSettings: handleExportSettings,
+      },
+      project: {
+        close: closeProject,
+        reload: refreshProject,
+        openRecent: handleOpenRecentProject,
+        clearRecent: handleClearRecentProjects,
+      },
+      recentFiles: {
+        open: handleOpenRecentFile,
+        clear: handleClearRecentFiles,
+      },
+      dialogs: {
+        openConnections: () => setIsConnectionManagerOpen(true),
+        openSettings: () => setIsSettingsOpen(true),
+        openAbout: () => setIsAboutOpen(true),
+        openKeyboardShortcuts: () => setIsKeyboardShortcutsOpen(true),
+        closeApp: handleControlledClose,
+      },
+      run: {
+        runActiveQuery: handleRunActiveQuery,
+        cancelActiveQuery: handleCancelActiveQuery,
+      },
+      toolWindows: {
+        toggle: toggleToolWindow,
+        move: moveToolWindow,
+      },
+      appearance: {
+        setFontSize: handleSetEditorFontSize,
+        resetFontSize: handleResetEditorFontSize,
+        toggleWordWrap: handleToggleWordWrap,
+        toggleMinimap: handleToggleMinimap,
+        toggleLineNumbers: handleToggleLineNumbers,
+      },
+    },
+  };
+
   const appMenu = (
     <AppMenu
       open={isAppMenuOpen}
       onOpenChange={setIsAppMenuOpen}
-      onOpenFile={openFilePicker}
-      onOpenFolder={openProject}
-      onSave={saveActiveTab}
-      onSaveAs={saveActiveTabAs}
-      onSaveAll={saveAllTabs}
-      onExportSettings={handleExportSettings}
-      onNewTab={addTab}
-      onCloseActiveTab={() =>
-        activeTabId
-          ? closeTab(activeTabId, { nextActiveTabMode: "sequence" })
-          : Promise.resolve(false)
-      }
-      hasActiveTab={Boolean(activeTab)}
-      onOpenConnections={() => setIsConnectionManagerOpen(true)}
-      onSettings={() => setIsSettingsOpen(true)}
-      onAbout={() => setIsAboutOpen(true)}
-      onClose={handleControlledClose}
-      onRunQuery={() => {
-        if (activeTab) {
-          runQuery(activeTab.query);
-        }
+      menuTabs={buildAppMenuModel(commandContext)}
+      onSelectCommand={(commandId) => {
+        void runAppCommand(commandId, commandContext);
       }}
-      onCancelQuery={() => {
-        if (activeTab) {
-          void cancelQuery(activeTab.id);
-        }
-      }}
-      running={activeTab ? runningTabIds.has(activeTab.id) : false}
-      projectFilesOpen={projectFilesOpen}
-      projectFilesSide={projectFilesSide}
-      onToggleProjectFiles={() => toggleToolWindow("projectFiles")}
-      onMoveProjectFiles={(side) => moveToolWindow("projectFiles", side)}
-      databaseSchemasOpen={databaseSchemasOpen}
-      databaseSchemasSide={databaseSchemasSide}
-      onToggleDatabaseSchemas={() => toggleToolWindow("databaseSchemas")}
-      onMoveDatabaseSchemas={(side) => moveToolWindow("databaseSchemas", side)}
     />
   );
 
@@ -621,17 +786,18 @@ function App() {
                           onCloseTab={closeTab}
                           onUpdateTab={updateTab}
                           onRun={runQuery}
-                          onCancel={() => activeTab && void cancelQuery(activeTab.id)}
-                          running={activeTab ? runningTabIds.has(activeTab.id) : false}
+                          onCancel={handleCancelActiveQuery}
+                          running={isActiveTabRunning}
                           editorSettings={settings.editor}
                           editorColorScheme={settings.appearance.editorColorScheme}
+                          onEditorBridgeChange={setEditorCommands}
                         />
                         <ErrorBoundary>
                           <ResultsPanel
                             result={activeTab ? resultsByTab[activeTab.id]?.execution : undefined}
                             databaseKind={activeTab ? resultsByTab[activeTab.id]?.databaseKind : undefined}
                             error={activeTab ? errorsByTab[activeTab.id] : undefined}
-                            running={activeTab ? runningTabIds.has(activeTab.id) : false}
+                            running={isActiveTabRunning}
                             showColumnTypes={settings.results.showColumnTypes}
                             showRowNumbers={settings.results.showRowNumbers}
                             settings={settings}
@@ -696,6 +862,11 @@ function App() {
         onClose={() => setIsSettingsOpen(false)}
         onSave={saveSettings}
       />
+      <KeyboardShortcutsDialog
+        open={isKeyboardShortcutsOpen}
+        sections={COMMAND_SHORTCUT_SECTIONS}
+        onClose={() => setIsKeyboardShortcutsOpen(false)}
+      />
       <AboutDialog
         open={isAboutOpen}
         onClose={() => setIsAboutOpen(false)}
@@ -746,6 +917,70 @@ function AboutDialog({
         <p className="db-text-muted mt-4 text-sm">
           Built with Tauri, React, and Monaco.
         </p>
+        <div className="mt-6 flex justify-end">
+          <button
+            type="button"
+            className="db-button-secondary"
+            onClick={onClose}
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function KeyboardShortcutsDialog({
+  open,
+  sections,
+  onClose,
+}: {
+  open: boolean;
+  sections: CommandShortcutSection[];
+  onClose: () => void;
+}) {
+  if (!open) {
+    return null;
+  }
+
+  return (
+    <div className="db-overlay fixed inset-0 z-50 flex backdrop-blur-sm">
+      <div className="db-panel m-auto w-[min(680px,94vw)] rounded-[28px] border p-6 shadow-[var(--db-shadow-strong)]">
+        <p className="db-kicker text-xs font-semibold uppercase tracking-[0.22em]">
+          Help
+        </p>
+        <h2 className="db-text-primary mt-2 font-display text-2xl">
+          Keyboard Shortcuts
+        </h2>
+        <p className="db-text-secondary mt-3 text-sm leading-6">
+          Menu command shortcuts currently available in DBadger.
+        </p>
+        <div className="mt-6 grid max-h-[60vh] gap-4 overflow-auto pr-1 md:grid-cols-2">
+          {sections.map((section) => (
+            <section
+              key={section.id}
+              className="db-panel-soft rounded-2xl border border-[color:var(--db-border-strong)] p-4"
+            >
+              <h3 className="db-text-primary text-sm font-semibold">{section.label}</h3>
+              <div className="mt-3 space-y-2">
+                {section.items.map((item) => (
+                  <div
+                    key={item.commandId}
+                    className="flex items-center justify-between gap-3 text-sm"
+                  >
+                    <span className="db-text-secondary min-w-0 truncate">
+                      {item.label}
+                    </span>
+                    <kbd className="db-badge shrink-0 rounded-full px-2 py-1 text-[10px] uppercase tracking-[0.14em]">
+                      {item.shortcut}
+                    </kbd>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
         <div className="mt-6 flex justify-end">
           <button
             type="button"
