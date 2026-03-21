@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ResultsPanel } from "../components/ResultsPanel";
+import type { ResultsCommandBridge } from "../lib/commands/types";
 import { DEFAULT_APP_SETTINGS } from "../lib/settings";
 import type {
   AppSettings,
@@ -75,6 +76,7 @@ function renderResults(
       databaseKind: DatabaseKind,
       format: QueryResultOutputFormat,
     ) => void;
+    onResultsBridgeChange?: (bridge: ResultsCommandBridge | null) => void;
   },
 ) {
   const container = document.createElement("div");
@@ -94,6 +96,7 @@ function renderResults(
           showRowNumbers={settings.results.showRowNumbers}
           settings={settings}
           onRememberDefaultOutputFormat={options?.onRememberDefaultOutputFormat}
+          onResultsBridgeChange={options?.onResultsBridgeChange}
         />,
       );
     });
@@ -210,6 +213,40 @@ describe("table cell selection and copy", () => {
         (cell) => cell.textContent?.trim() === "#",
       ),
     ).toBe(false);
+  });
+
+  it("reports export-capable bridge state for the active result view", () => {
+    const onResultsBridgeChange = vi.fn();
+    mountedRoot = renderResults(
+      makeLoggedResult([{ id: 1, value: "Alpha", payload: { status: "ok" } }]),
+      {
+        onResultsBridgeChange,
+      },
+    );
+    const root = getMountedRoot();
+
+    const initialBridge =
+      onResultsBridgeChange.mock.calls[onResultsBridgeChange.mock.calls.length - 1]?.[0] as
+      | ResultsCommandBridge
+      | null;
+
+    expect(initialBridge?.getActiveResultLabel()).toBe("Query 1");
+    expect(initialBridge?.canExport("csv")).toBe(true);
+    expect(initialBridge?.canExport("json")).toBe(true);
+
+    const logsButton = Array.from(
+      root.container.querySelectorAll<HTMLButtonElement>("button"),
+    ).find((button) => button.textContent?.trim() === "Logs");
+
+    expect(logsButton).not.toBeUndefined();
+
+    act(() => {
+      logsButton?.click();
+    });
+
+    expect(
+      onResultsBridgeChange.mock.calls[onResultsBridgeChange.mock.calls.length - 1]?.[0],
+    ).toBeNull();
   });
 
   it("filters rows locally from a header filter input", () => {

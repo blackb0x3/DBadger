@@ -1,16 +1,73 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@tauri-apps/plugin-dialog", () => ({
+  save: vi.fn(),
+}));
+
+vi.mock("@tauri-apps/plugin-fs", () => ({
+  writeTextFile: vi.fn(),
+}));
+
+import { save } from "@tauri-apps/plugin-dialog";
+import { writeTextFile } from "@tauri-apps/plugin-fs";
 
 import {
+  exportResultSet,
   escapeCsvField,
   formatCsvValue,
+  getAvailableResultExportFormats,
+  getResultExportPayload,
   toCsv,
   toJsonExport,
 } from "../lib/resultExport";
-import type { SqlResultColumn } from "../types";
+import type { QueryResultSet, SqlResultColumn } from "../types";
+
+const mockSave = vi.mocked(save);
+const mockWriteTextFile = vi.mocked(writeTextFile);
 
 function col(name: string, key?: string): SqlResultColumn {
   return { key: key ?? name, name, dataType: "text" };
 }
+
+function makeTableResultSet(): QueryResultSet {
+  return {
+    id: "result-1",
+    label: "Orders Report",
+    result: {
+      kind: "table",
+      columns: [col("id"), col("value")],
+      rows: [{ id: 1, value: "alpha" }],
+      rowCount: 1,
+    },
+  };
+}
+
+function makeDocumentResultSet(): QueryResultSet {
+  return {
+    id: "result-2",
+    label: "Docs",
+    result: {
+      kind: "documents",
+      documents: ["plain text"],
+      rowCount: 1,
+    },
+  };
+}
+
+function makeMessageResultSet(): QueryResultSet {
+  return {
+    id: "result-3",
+    label: "Status",
+    result: {
+      kind: "message",
+      message: "Updated 3 rows",
+    },
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 describe("escapeCsvField", () => {
   it("returns plain values unchanged", () => {
@@ -116,5 +173,67 @@ describe("toJsonExport", () => {
     const rows = [{ a: null }];
     const result = JSON.parse(toJsonExport(columns, rows));
     expect(result).toEqual([{ a: null }]);
+  });
+});
+
+describe("getResultExportPayload", () => {
+  it("returns csv and json payloads for table results", () => {
+    expect(getResultExportPayload(makeTableResultSet())).toMatchObject({
+      csvText: "id,value\n1,alpha",
+      jsonText: expect.stringContaining('"id": 1'),
+    });
+  });
+
+  it("returns json-only compatible exports for message results", () => {
+    expect(getResultExportPayload(makeMessageResultSet())).toBeNull();
+  });
+});
+
+describe("getAvailableResultExportFormats", () => {
+  it("includes csv and json for table results", () => {
+    expect(getAvailableResultExportFormats(makeTableResultSet())).toEqual(["csv", "json"]);
+  });
+
+  it("includes json for document results", () => {
+    expect(getAvailableResultExportFormats(makeDocumentResultSet())).toEqual(["json"]);
+  });
+
+  it("returns no formats for message results", () => {
+    expect(getAvailableResultExportFormats(makeMessageResultSet())).toEqual([]);
+  });
+});
+
+describe("exportResultSet", () => {
+  it("writes the selected export format to the chosen path", async () => {
+    mockSave.mockResolvedValue("/tmp/orders-report.csv");
+
+    const destination = await exportResultSet(makeTableResultSet(), "csv");
+
+    expect(destination).toBe("/tmp/orders-report.csv");
+    expect(mockSave).toHaveBeenCalledWith({
+      title: "Export Active Results as CSV",
+      defaultPath: "orders-report.csv",
+      filters: [{ name: "CSV", extensions: ["csv"] }],
+    });
+    expect(mockWriteTextFile).toHaveBeenCalledWith(
+      "/tmp/orders-report.csv",
+      "id,value\n1,alpha",
+    );
+  });
+
+  it("returns undefined when the user cancels the save dialog", async () => {
+    mockSave.mockResolvedValue(null);
+
+    const destination = await exportResultSet(makeDocumentResultSet(), "json");
+
+    expect(destination).toBeUndefined();
+    expect(mockWriteTextFile).not.toHaveBeenCalled();
+  });
+
+  it("throws when the requested export format is unavailable", async () => {
+    await expect(exportResultSet(makeDocumentResultSet(), "csv")).rejects.toThrow(
+      "cannot be exported as CSV",
+    );
+    expect(mockSave).not.toHaveBeenCalled();
   });
 });

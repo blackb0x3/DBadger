@@ -39,6 +39,8 @@ import type {
   SqlResultColumn,
 } from "../types";
 import { getMonacoThemeName } from "../lib/appearance";
+import { createResultsCommandBridge } from "../lib/commands/resultsBridge";
+import type { ResultsCommandBridge } from "../lib/commands/types";
 import {
   getAvailableResultOutputFormats,
   getDefaultResultOutputFormat,
@@ -47,7 +49,7 @@ import {
   toTableJsonValue,
 } from "../lib/resultFormats";
 import { configureMonaco } from "../lib/monaco";
-import { toCsv, toJsonExport } from "../lib/resultExport";
+import { getResultExportPayload } from "../lib/resultExport";
 import { JsonTree } from "./JsonTree";
 
 interface ResultsPanelProps {
@@ -63,6 +65,7 @@ interface ResultsPanelProps {
     format: QueryResultOutputFormat,
   ) => void;
   onCancel?: () => void;
+  onResultsBridgeChange?: (bridge: ResultsCommandBridge | null) => void;
 }
 
 const ROW_HEIGHT = 40;
@@ -106,6 +109,7 @@ export function ResultsPanel({
   settings,
   onRememberDefaultOutputFormat,
   onCancel,
+  onResultsBridgeChange,
 }: ResultsPanelProps) {
   const [activeViewId, setActiveViewId] = useState<string>();
   const [labelOverrides, setLabelOverrides] = useState<Record<string, string>>({});
@@ -130,6 +134,35 @@ export function ResultsPanel({
     setActiveViewId(result.resultSets[0]?.id ?? (result.logs.length > 0 ? "logs" : undefined));
     setSelectedFormats({});
   }, [result, settings.results.initialActivePane]);
+
+  const hasLogs = result ? result.logs.length > 0 : false;
+  const activeResultSet =
+    result?.resultSets.find((entry) => entry.id === activeViewId) ?? result?.resultSets[0];
+  const activeView = activeViewId === "logs" && hasLogs ? "logs" : "result";
+
+  useEffect(() => {
+    if (!onResultsBridgeChange) {
+      return;
+    }
+
+    if (!result || running || error || activeView !== "result" || !activeResultSet) {
+      onResultsBridgeChange(null);
+      return;
+    }
+
+    onResultsBridgeChange(
+      createResultsCommandBridge({
+        getActiveResultSet: () => activeResultSet,
+      }),
+    );
+  }, [
+    activeResultSet,
+    activeView,
+    error,
+    onResultsBridgeChange,
+    result,
+    running,
+  ]);
 
   if (running) {
     return (
@@ -172,10 +205,6 @@ export function ResultsPanel({
     );
   }
 
-  const hasLogs = result.logs.length > 0;
-  const activeResultSet =
-    result.resultSets.find((entry) => entry.id === activeViewId) ?? result.resultSets[0];
-  const activeView = activeViewId === "logs" && hasLogs ? "logs" : "result";
   const shouldShowTabs = result.resultSets.length > 1 || hasLogs;
   const availableFormats =
     activeView === "result" && activeResultSet
@@ -1425,25 +1454,6 @@ function getResultSummary(result: QueryResultSetData) {
       return result.summary ?? { rows: result.rowCount };
     case "message":
       return result.summary;
-  }
-}
-
-function getResultExportPayload(resultSet: QueryResultSet): { csvText?: string; jsonText?: string } | null {
-  const tableModel = getResultTableModel(resultSet);
-
-  switch (resultSet.result.kind) {
-    case "table":
-      return {
-        csvText: tableModel ? toCsv(tableModel.columns, tableModel.rows) : undefined,
-        jsonText: toJsonExport(resultSet.result.columns, resultSet.result.rows),
-      };
-    case "documents":
-      return {
-        csvText: tableModel ? toCsv(tableModel.columns, tableModel.rows) : undefined,
-        jsonText: JSON.stringify(resultSet.result.documents, null, 2),
-      };
-    case "message":
-      return null;
   }
 }
 
