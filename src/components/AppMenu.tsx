@@ -1,341 +1,31 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { ToolWindowSide } from "../types";
-
-type MenuTabId = "file" | "edit" | "view" | "run" | "help";
-
-interface MenuActionEntry {
-  kind: "action";
-  id: string;
-  label: string;
-  shortcut?: string;
-  onSelect: () => void | Promise<unknown>;
-  disabled?: boolean;
-  checked?: boolean;
-}
-
-interface MenuSubmenuEntry {
-  kind: "submenu";
-  id: string;
-  label: string;
-  disabled?: boolean;
-  children: MenuSection[];
-}
-
-type MenuEntry = MenuActionEntry | MenuSubmenuEntry;
-
-interface MenuSection {
-  title?: string;
-  items: MenuEntry[];
-}
-
-interface MenuTabDefinition {
-  id: MenuTabId;
-  label: string;
-  sections: MenuSection[];
-}
+import type {
+  MenuSection,
+  MenuSubmenuEntry,
+  MenuTabDefinition,
+  MenuTabId,
+} from "../lib/commands/types";
 
 interface AppMenuProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onOpenFile: () => void;
-  onOpenFolder: () => void;
-  onSave: () => Promise<boolean>;
-  onSaveAs: () => Promise<boolean>;
-  onSaveAll: () => Promise<number>;
-  onExportSettings: () => Promise<void>;
-  onNewTab: () => void;
-  onCloseActiveTab: () => Promise<boolean>;
-  hasActiveTab: boolean;
-  onOpenConnections: () => void;
-  onSettings: () => void;
-  onAbout: () => void;
-  onClose: () => void;
-  onRunQuery: () => void;
-  onCancelQuery: () => void;
-  running: boolean;
-  projectFilesOpen: boolean;
-  projectFilesSide: ToolWindowSide;
-  onToggleProjectFiles: () => void;
-  onMoveProjectFiles: (side: ToolWindowSide) => void;
-  databaseSchemasOpen: boolean;
-  databaseSchemasSide: ToolWindowSide;
-  onToggleDatabaseSchemas: () => void;
-  onMoveDatabaseSchemas: (side: ToolWindowSide) => void;
+  menuTabs: MenuTabDefinition[];
+  onSelectCommand: (commandId: string) => void;
 }
-
-const MENU_TAB_ORDER: MenuTabId[] = ["file", "edit", "view", "run", "help"];
 
 export function AppMenu({
   open,
   onOpenChange,
-  onOpenFile,
-  onOpenFolder,
-  onSave,
-  onSaveAs,
-  onSaveAll,
-  onExportSettings,
-  onNewTab,
-  onCloseActiveTab,
-  hasActiveTab,
-  onOpenConnections,
-  onSettings,
-  onAbout,
-  onClose,
-  onRunQuery,
-  onCancelQuery,
-  running,
-  projectFilesOpen,
-  projectFilesSide,
-  onToggleProjectFiles,
-  onMoveProjectFiles,
-  databaseSchemasOpen,
-  databaseSchemasSide,
-  onToggleDatabaseSchemas,
-  onMoveDatabaseSchemas,
+  menuTabs,
+  onSelectCommand,
 }: AppMenuProps) {
   const [activeTab, setActiveTab] = useState<MenuTabId>("file");
   const [submenuPath, setSubmenuPath] = useState<string[]>([]);
   const menuRef = useRef<HTMLDivElement>(null);
   const tabRefs = useRef(new Map<MenuTabId, HTMLButtonElement>());
   const itemRefs = useRef(new Map<string, HTMLButtonElement>());
-
-  const menuTabs: MenuTabDefinition[] = [
-    {
-      id: "file",
-      label: "File",
-      sections: [
-        {
-          items: [
-            {
-              kind: "action",
-              id: "file-new-query-tab",
-              label: "New Query Tab",
-              shortcut: "Ctrl+T",
-              onSelect: onNewTab,
-            },
-            {
-              kind: "action",
-              id: "file-open-file",
-              label: "Open File",
-              shortcut: "Ctrl+O",
-              onSelect: onOpenFile,
-            },
-            {
-              kind: "action",
-              id: "file-open-folder",
-              label: "Open Folder",
-              onSelect: onOpenFolder,
-            },
-          ],
-        },
-        {
-          items: [
-            {
-              kind: "action",
-              id: "file-save",
-              label: "Save",
-              shortcut: "Ctrl+S",
-              onSelect: onSave,
-              disabled: !hasActiveTab,
-            },
-            {
-              kind: "action",
-              id: "file-save-as",
-              label: "Save As",
-              shortcut: "Ctrl+Shift+S",
-              onSelect: onSaveAs,
-              disabled: !hasActiveTab,
-            },
-            {
-              kind: "action",
-              id: "file-save-all",
-              label: "Save All",
-              onSelect: onSaveAll,
-              disabled: !hasActiveTab,
-            },
-          ],
-        },
-        {
-          items: [
-            {
-              kind: "action",
-              id: "file-open-connections",
-              label: "Data Sources",
-              onSelect: onOpenConnections,
-            },
-            {
-              kind: "action",
-              id: "file-settings",
-              label: "Settings",
-              shortcut: "Ctrl+Alt+S",
-              onSelect: onSettings,
-            },
-          ],
-        },
-        {
-          items: [
-            {
-              kind: "submenu",
-              id: "file-export",
-              label: "Export",
-              children: [
-                {
-                  items: [
-                    {
-                      kind: "action",
-                      id: "file-export-settings",
-                      label: "Settings Snapshot",
-                      onSelect: onExportSettings,
-                    },
-                  ],
-                },
-              ],
-            },
-            {
-              kind: "action",
-              id: "file-exit",
-              label: "Exit",
-              onSelect: onClose,
-            },
-          ],
-        },
-      ],
-    },
-    {
-      id: "edit",
-      label: "Edit",
-      sections: [
-        {
-          items: [
-            {
-              kind: "action",
-              id: "edit-close-current-tab",
-              label: "Close Current Tab",
-              shortcut: "Ctrl+W",
-              onSelect: onCloseActiveTab,
-              disabled: !hasActiveTab,
-            },
-          ],
-        },
-      ],
-    },
-    {
-      id: "view",
-      label: "View",
-      sections: [
-        {
-          items: [
-            {
-              kind: "submenu",
-              id: "view-project-files",
-              label: "Project Files",
-              children: [
-                {
-                  items: [
-                    {
-                      kind: "action",
-                      id: "view-project-files-toggle",
-                      label: "Show Project Files",
-                      onSelect: onToggleProjectFiles,
-                      checked: projectFilesOpen,
-                    },
-                    {
-                      kind: "action",
-                      id: "view-project-files-left",
-                      label: "Move Left",
-                      onSelect: () => onMoveProjectFiles("left"),
-                      disabled: projectFilesSide === "left",
-                    },
-                    {
-                      kind: "action",
-                      id: "view-project-files-right",
-                      label: "Move Right",
-                      onSelect: () => onMoveProjectFiles("right"),
-                      disabled: projectFilesSide === "right",
-                    },
-                  ],
-                },
-              ],
-            },
-            {
-              kind: "submenu",
-              id: "view-database-schemas",
-              label: "Database Schemas",
-              children: [
-                {
-                  items: [
-                    {
-                      kind: "action",
-                      id: "view-database-schemas-toggle",
-                      label: "Show Database Schemas",
-                      onSelect: onToggleDatabaseSchemas,
-                      checked: databaseSchemasOpen,
-                    },
-                    {
-                      kind: "action",
-                      id: "view-database-schemas-left",
-                      label: "Move Left",
-                      onSelect: () => onMoveDatabaseSchemas("left"),
-                      disabled: databaseSchemasSide === "left",
-                    },
-                    {
-                      kind: "action",
-                      id: "view-database-schemas-right",
-                      label: "Move Right",
-                      onSelect: () => onMoveDatabaseSchemas("right"),
-                      disabled: databaseSchemasSide === "right",
-                    },
-                  ],
-                },
-              ],
-            },
-          ],
-        },
-      ],
-    },
-    {
-      id: "run",
-      label: "Run",
-      sections: [
-        {
-          items: [
-            {
-              kind: "action",
-              id: "run-query",
-              label: "Run Query",
-              shortcut: "Ctrl+Enter",
-              onSelect: onRunQuery,
-              disabled: running || !hasActiveTab,
-            },
-            {
-              kind: "action",
-              id: "cancel-query",
-              label: "Cancel Query",
-              onSelect: onCancelQuery,
-              disabled: !running,
-            },
-          ],
-        },
-      ],
-    },
-    {
-      id: "help",
-      label: "Help",
-      sections: [
-        {
-          items: [
-            {
-              kind: "action",
-              id: "help-about",
-              label: "About DBadger",
-              onSelect: onAbout,
-            },
-          ],
-        },
-      ],
-    },
-  ];
+  const menuTabOrder = menuTabs.map((tab) => tab.id);
 
   const tabsById = Object.fromEntries(
     menuTabs.map((tab) => [tab.id, tab]),
@@ -386,9 +76,9 @@ export function AppMenu({
     };
   }, [closeMenu, open]);
 
-  function invoke(action: () => void | Promise<unknown>) {
+  function invoke(commandId: string) {
     closeMenu();
-    void action();
+    onSelectCommand(commandId);
   }
 
   function openMenu(tab: MenuTabId) {
@@ -421,10 +111,10 @@ export function AppMenu({
   }
 
   function switchTab(direction: 1 | -1, focusMenuItem = false) {
-    const currentIndex = MENU_TAB_ORDER.indexOf(activeTab);
+    const currentIndex = menuTabOrder.indexOf(activeTab);
     const nextIndex =
-      (currentIndex + direction + MENU_TAB_ORDER.length) % MENU_TAB_ORDER.length;
-    const nextTab = MENU_TAB_ORDER[nextIndex];
+      (currentIndex + direction + menuTabOrder.length) % menuTabOrder.length;
+    const nextTab = menuTabOrder[nextIndex];
 
     setActiveTab(nextTab);
     setSubmenuPath([]);
@@ -502,15 +192,15 @@ export function AppMenu({
                         break;
                       case "Home":
                         event.preventDefault();
-                        setActiveTab(MENU_TAB_ORDER[0]);
+                        setActiveTab(menuTabOrder[0]);
                         setSubmenuPath([]);
-                        focusTab(MENU_TAB_ORDER[0]);
+                        focusTab(menuTabOrder[0]);
                         break;
                       case "End":
                         event.preventDefault();
-                        setActiveTab(MENU_TAB_ORDER[MENU_TAB_ORDER.length - 1]);
+                        setActiveTab(menuTabOrder[menuTabOrder.length - 1]);
                         setSubmenuPath([]);
-                        focusTab(MENU_TAB_ORDER[MENU_TAB_ORDER.length - 1]);
+                        focusTab(menuTabOrder[menuTabOrder.length - 1]);
                         break;
                       case "ArrowDown":
                       case "Enter":
@@ -578,7 +268,7 @@ function MenuPanel({
   parentTriggerId?: string;
   submenuPath: string[];
   setSubmenuPath: React.Dispatch<React.SetStateAction<string[]>>;
-  onSelect: (action: () => void | Promise<unknown>) => void;
+  onSelect: (commandId: string) => void;
   onSwitchTab: (direction: 1 | -1, focusMenuItem?: boolean) => void;
   onCloseMenu: () => void;
   focusEntry: (entryId: string | undefined) => void;
@@ -684,7 +374,7 @@ function MenuPanel({
                         return;
                       }
 
-                      onSelect(entry.onSelect);
+                      onSelect(entry.commandId);
                     }}
                     onKeyDown={(event) => {
                       switch (event.key) {
@@ -733,7 +423,7 @@ function MenuPanel({
                             break;
                           }
 
-                          onSelect(entry.onSelect);
+                          onSelect(entry.commandId);
                           break;
                         case "Escape":
                           event.preventDefault();

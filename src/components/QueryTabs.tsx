@@ -3,6 +3,11 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { editor } from "monaco-editor";
 
 import { getMonacoThemeName } from "../lib/appearance";
+import {
+  createMonacoEditorBridge,
+  resolveQueryToRun,
+} from "../lib/commands/editorBridge";
+import type { EditorCommandBridge } from "../lib/commands/types";
 import { configureMonaco } from "../lib/monaco";
 import {
   databaseLabel,
@@ -30,6 +35,7 @@ interface QueryTabsProps {
   running: boolean;
   editorSettings: AppSettings["editor"];
   editorColorScheme: EditorColorScheme;
+  onEditorBridgeChange?: (bridge: EditorCommandBridge | null) => void;
 }
 
 export function QueryTabs({
@@ -45,19 +51,30 @@ export function QueryTabs({
   running,
   editorSettings,
   editorColorScheme,
+  onEditorBridgeChange,
 }: QueryTabsProps) {
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
   const activeConnection = connections.find(
     (connection) => connection.id === activeTab?.connectionId,
   );
   const activeTabIsFile = activeTab ? isFileQueryTab(activeTab) : false;
+  const activeTabRef = useRef<QueryTab | undefined>(activeTab);
   const editorInstanceRef = useRef<editor.IStandaloneCodeEditor | null>(null);
+  const onRunRef = useRef(onRun);
   const renameInputRef = useRef<HTMLInputElement | null>(null);
   const viewStateCache = useRef<Map<string, editor.ICodeEditorViewState>>(new Map());
   const previousTabIdRef = useRef<string | undefined>(undefined);
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
   const editorTheme = getMonacoThemeName(editorColorScheme);
+
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
+
+  useEffect(() => {
+    onRunRef.current = onRun;
+  }, [onRun]);
 
   useEffect(() => {
     const editorInstance = editorInstanceRef.current;
@@ -105,6 +122,31 @@ export function QueryTabs({
 
     onRun(resolveQueryToRun(editorInstanceRef.current, activeTab.query));
   });
+
+  useEffect(() => {
+    if (!onEditorBridgeChange) {
+      return;
+    }
+
+    if (!activeTabRef.current) {
+      onEditorBridgeChange(null);
+      return;
+    }
+
+    onEditorBridgeChange(
+      createMonacoEditorBridge({
+        getEditor: () => editorInstanceRef.current,
+        getQuery: () => activeTabRef.current?.query,
+        onRun: (query) => {
+          onRunRef.current(query);
+        },
+      }),
+    );
+
+    return () => {
+      onEditorBridgeChange(null);
+    };
+  }, [activeTab?.id, onEditorBridgeChange]);
 
   const handleBeforeMount: BeforeMount = (monaco) => {
     configureMonaco(monaco);
@@ -337,22 +379,4 @@ export function QueryTabs({
       </div>
     </section>
   );
-}
-
-function resolveQueryToRun(
-  editorInstance: editor.IStandaloneCodeEditor | null,
-  fallbackQuery: string,
-) {
-  const selection = editorInstance?.getSelection();
-  const model = editorInstance?.getModel();
-
-  if (selection && model && !selection.isEmpty()) {
-    const selectedQuery = model.getValueInRange(selection).trim();
-
-    if (selectedQuery.length > 0) {
-      return selectedQuery;
-    }
-  }
-
-  return editorInstance?.getValue() ?? fallbackQuery;
 }
