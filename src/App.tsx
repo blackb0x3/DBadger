@@ -1,4 +1,5 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useEffectEvent, useState } from "react";
 
 import { AppMenu } from "./components/AppMenu";
@@ -12,6 +13,7 @@ import { ToastViewport } from "./components/ToastViewport";
 import { useAppSettings } from "./hooks/useAppSettings";
 import { useConnections } from "./hooks/useConnections";
 import { useProjectWorkspace } from "./hooks/useProjectWorkspace";
+import { useProjectSearch } from "./hooks/useProjectSearch";
 import { useQueryTabs } from "./hooks/useQueryTabs";
 import { useToolWindowManager } from "./hooks/useToolWindowManager";
 import { useToasts } from "./hooks/useToasts";
@@ -25,6 +27,7 @@ import type {
   AppCommandContext,
   CommandShortcutSection,
   EditorCommandBridge,
+  ResultsCommandBridge,
 } from "./lib/commands/types";
 import { databaseLabel } from "./lib/query";
 import {
@@ -43,6 +46,9 @@ import {
 import { ToolWindowHost } from "./components/ToolWindowHost";
 
 const COMMAND_SHORTCUT_SECTIONS = buildCommandShortcutSections();
+const DOCUMENTATION_URL = "https://github.com/blackb0x3/DBadger#readme";
+const GETTING_STARTED_URL = "https://github.com/blackb0x3/DBadger/blob/main/README.md";
+const WHATS_NEW_URL = "https://github.com/blackb0x3/DBadger/releases";
 
 function App() {
   const [isAppMenuOpen, setIsAppMenuOpen] = useState(false);
@@ -53,6 +59,10 @@ function App() {
   const [editorCommands, setEditorCommands] = useState<EditorCommandBridge | null>(
     null,
   );
+  const [resultsCommands, setResultsCommands] = useState<ResultsCommandBridge | null>(
+    null,
+  );
+  const [searchFocusNonce, setSearchFocusNonce] = useState(0);
   const [windowCloseConfirmMode, setWindowCloseConfirmMode] = useState<
     "confirmClose" | "unsavedChanges" | null
   >(null);
@@ -174,6 +184,7 @@ function App() {
 
   const {
     toggleToolWindow,
+    openToolWindow,
     closeToolWindow,
     moveToolWindow,
     setActiveToolWindow,
@@ -184,6 +195,18 @@ function App() {
     handleToolWindowsChange,
   );
 
+  const {
+    searchState,
+    setSearchQuery,
+    setSearchCaseSensitive,
+    runSearch,
+    cancelSearch,
+  } = useProjectSearch({
+    project: activeProject,
+    showHiddenFiles: settings.project.showHiddenFiles,
+    fileFilterMode: settings.project.fileFilterMode,
+  });
+
   const projectFilesOpen =
     settings.layout.toolWindows.openIds.includes("projectFiles");
   const projectFilesSide =
@@ -192,6 +215,10 @@ function App() {
     settings.layout.toolWindows.openIds.includes("databaseSchemas");
   const databaseSchemasSide =
     getToolWindowSide(settings.layout.toolWindows, "databaseSchemas") ?? "left";
+  const searchResultsOpen =
+    settings.layout.toolWindows.openIds.includes("searchResults");
+  const searchResultsSide =
+    getToolWindowSide(settings.layout.toolWindows, "searchResults") ?? "left";
 
   const toolWindowContext: ToolWindowRenderContext = {
     projectFiles: {
@@ -208,6 +235,20 @@ function App() {
       activeConnectionId,
       onActiveConnectionChange: setActiveConnectionId,
       loadChildren: handleLoadSchema,
+    },
+    searchResults: {
+      project: activeProject,
+      searchState,
+      focusNonce: searchFocusNonce,
+      onQueryChange: setSearchQuery,
+      onCaseSensitiveChange: setSearchCaseSensitive,
+      onSearch: () => {
+        void runSearch();
+      },
+      onCancel: cancelSearch,
+      onOpenFile: (path) => {
+        void openFile(path);
+      },
     },
     onOpenConnectionManager: () => setIsConnectionManagerOpen(true),
   };
@@ -474,23 +515,49 @@ function App() {
     void saveActiveTab();
   });
 
+  const handleOpenFindInFiles = useCallback(() => {
+    if (!activeProject) {
+      return;
+    }
+
+    openToolWindow("searchResults");
+    setSearchFocusNonce((current) => current + 1);
+  }, [activeProject, openToolWindow]);
+
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (isConnectionManagerOpen || isKeyboardShortcutsOpen || isSettingsOpen) {
         return;
       }
 
-      if (event.key.toLowerCase() !== "s" || !(event.ctrlKey || event.metaKey)) return;
+      if (!(event.ctrlKey || event.metaKey)) {
+        return;
+      }
 
-      event.preventDefault();
-      if (event.altKey) { handleSaveShortcut("saveAll"); return; }
-      if (event.shiftKey) { handleSaveShortcut("saveAs"); return; }
-      handleSaveShortcut("save");
+      const key = event.key.toLowerCase();
+
+      if (key === "s") {
+        event.preventDefault();
+        if (event.altKey) { handleSaveShortcut("saveAll"); return; }
+        if (event.shiftKey) { handleSaveShortcut("saveAs"); return; }
+        handleSaveShortcut("save");
+        return;
+      }
+
+      if (key === "f" && event.shiftKey && !event.altKey) {
+        event.preventDefault();
+        handleOpenFindInFiles();
+      }
     }
 
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [isConnectionManagerOpen, isKeyboardShortcutsOpen, isSettingsOpen]);
+  }, [
+    handleOpenFindInFiles,
+    isConnectionManagerOpen,
+    isKeyboardShortcutsOpen,
+    isSettingsOpen,
+  ]);
 
   const handleExportSettings = useCallback(async () => {
     try {
@@ -512,6 +579,53 @@ function App() {
       });
     }
   }, [pushToast, settings]);
+
+  const handleExportActiveResults = useCallback(
+    async (format: "csv" | "json") => {
+      if (!resultsCommands) {
+        return;
+      }
+
+      try {
+        const destination = await resultsCommands.export(format);
+
+        if (!destination) {
+          return;
+        }
+
+        const activeLabel = resultsCommands.getActiveResultLabel();
+        const targetLabel = activeLabel ? `"${activeLabel}"` : "the active results";
+
+        pushToast({
+          tone: "success",
+          title: "Results exported",
+          message: `Saved ${targetLabel} as ${format.toUpperCase()} to ${destination}.`,
+        });
+      } catch (error) {
+        pushToast({
+          tone: "error",
+          title: `Could not export ${format.toUpperCase()} results`,
+          message: error instanceof Error ? error.message : "Unable to export results.",
+        });
+      }
+    },
+    [pushToast, resultsCommands],
+  );
+
+  const handleOpenHelpUrl = useCallback(
+    async (label: string, url: string) => {
+      try {
+        await openUrl(url);
+      } catch (error) {
+        pushToast({
+          tone: "error",
+          title: `Could not open ${label}`,
+          message: error instanceof Error ? error.message : `Unable to open ${label}.`,
+        });
+      }
+    },
+    [pushToast],
+  );
 
   const isActiveTabRunning = activeTab ? runningTabIds.has(activeTab.id) : false;
 
@@ -607,6 +721,7 @@ function App() {
     settings,
     isQueryRunning: isActiveTabRunning,
     editor: editorCommands,
+    results: resultsCommands,
     toolWindows: {
       projectFiles: {
         label: "Project Files",
@@ -617,6 +732,11 @@ function App() {
         label: "Database Schemas",
         open: databaseSchemasOpen,
         side: databaseSchemasSide,
+      },
+      searchResults: {
+        label: "Search",
+        open: searchResultsOpen,
+        side: searchResultsSide,
       },
     },
     actions: {
@@ -629,6 +749,7 @@ function App() {
         saveAll: saveAllTabs,
         closeActiveTab: handleCloseActiveTab,
         exportSettings: handleExportSettings,
+        exportActiveResults: handleExportActiveResults,
       },
       project: {
         close: closeProject,
@@ -661,6 +782,15 @@ function App() {
         toggleWordWrap: handleToggleWordWrap,
         toggleMinimap: handleToggleMinimap,
         toggleLineNumbers: handleToggleLineNumbers,
+      },
+      search: {
+        openFindInFiles: handleOpenFindInFiles,
+      },
+      help: {
+        openDocumentation: () => handleOpenHelpUrl("documentation", DOCUMENTATION_URL),
+        openGettingStarted: () =>
+          handleOpenHelpUrl("getting started", GETTING_STARTED_URL),
+        openWhatsNew: () => handleOpenHelpUrl("what's new", WHATS_NEW_URL),
       },
     },
   };
@@ -811,6 +941,7 @@ function App() {
                               })
                             }
                             onCancel={activeTab ? () => void cancelQuery(activeTab.id) : undefined}
+                            onResultsBridgeChange={setResultsCommands}
                           />
                         </ErrorBoundary>
                       </SplitPane>
