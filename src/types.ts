@@ -172,6 +172,8 @@ export interface AppSettings {
     restoreExpandedFolders: boolean;
     expandedPaths: string[];
   };
+  recentFiles: RecentFileEntry[];
+  recentProjects: RecentProjectEntry[];
   activeProjectRootPath?: string;
 }
 
@@ -240,6 +242,18 @@ export type AppSettingsPath =
 export interface StoredAppSettings {
   version: 3;
   settings: Partial<AppSettings>;
+}
+
+export interface RecentFileEntry {
+  path: string;
+  name: string;
+  lastOpenedAt: string;
+}
+
+export interface RecentProjectEntry {
+  path: string;
+  name: string;
+  lastOpenedAt: string;
 }
 
 export interface AppToast {

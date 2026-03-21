@@ -30,6 +30,8 @@ import type {
   ProjectFileFilterMode,
   QueryResultOutputFormat,
   ResultsInitialActivePane,
+  RecentFileEntry,
+  RecentProjectEntry,
   ScratchpadSession,
   ScratchpadTabSnapshot,
   StoredAppSettings,
@@ -42,6 +44,7 @@ import type {
 
 const STORAGE_DIR = "dbadger";
 const SETTINGS_FILE = `${STORAGE_DIR}/settings.json`;
+const MAX_RECENT_ITEMS = 10;
 
 const DEFAULT_RESULT_OUTPUT_FORMATS: Record<DatabaseKind, QueryResultOutputFormat> = {
   postgresql: "table",
@@ -84,6 +87,8 @@ export interface AppSettingsPatch {
   notifications?: Partial<AppSettings["notifications"]>;
   appearance?: Partial<AppSettings["appearance"]>;
   project?: Partial<AppSettings["project"]>;
+  recentFiles?: AppSettings["recentFiles"];
+  recentProjects?: AppSettings["recentProjects"];
   activeProjectRootPath?: string;
 }
 
@@ -107,6 +112,8 @@ interface AppSettingsInput {
   notifications?: Partial<AppSettings["notifications"]>;
   appearance?: Partial<AppSettings["appearance"]>;
   project?: Partial<AppSettings["project"]>;
+  recentFiles?: unknown;
+  recentProjects?: unknown;
   activeProjectRootPath?: string;
 }
 
@@ -165,6 +172,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     restoreExpandedFolders: false,
     expandedPaths: [],
   },
+  recentFiles: [],
+  recentProjects: [],
   activeProjectRootPath: undefined,
 };
 
@@ -283,6 +292,10 @@ export function applyAppSettingsPatch(
       ...patch.project,
       expandedPaths: patch.project?.expandedPaths ?? current.project.expandedPaths,
     },
+    recentFiles:
+      "recentFiles" in patch ? patch.recentFiles ?? [] : current.recentFiles,
+    recentProjects:
+      "recentProjects" in patch ? patch.recentProjects ?? [] : current.recentProjects,
     activeProjectRootPath:
       "activeProjectRootPath" in patch
         ? patch.activeProjectRootPath
@@ -326,7 +339,43 @@ export function makeResetAppSettings(context?: {
       ...DEFAULT_APP_SETTINGS.project,
       expandedPaths: [...(context?.expandedPaths ?? [])],
     },
+    recentFiles: [],
+    recentProjects: [],
     activeProjectRootPath: context?.activeProjectRootPath,
+  };
+}
+
+export function recordRecentFile(
+  settings: AppSettings,
+  file: { path: string; name: string; lastOpenedAt?: string },
+): AppSettings {
+  return {
+    ...settings,
+    recentFiles: recordRecentEntry(settings.recentFiles, file),
+  };
+}
+
+export function recordRecentProject(
+  settings: AppSettings,
+  project: { path: string; name: string; lastOpenedAt?: string },
+): AppSettings {
+  return {
+    ...settings,
+    recentProjects: recordRecentEntry(settings.recentProjects, project),
+  };
+}
+
+export function removeRecentFile(settings: AppSettings, path: string): AppSettings {
+  return {
+    ...settings,
+    recentFiles: settings.recentFiles.filter((entry) => entry.path !== path),
+  };
+}
+
+export function removeRecentProject(settings: AppSettings, path: string): AppSettings {
+  return {
+    ...settings,
+    recentProjects: settings.recentProjects.filter((entry) => entry.path !== path),
   };
 }
 
@@ -939,6 +988,8 @@ function normalizeAppSettings(
       ),
       expandedPaths: normalizeExpandedPaths(settings?.project?.expandedPaths),
     },
+    recentFiles: normalizeRecentFiles(settings?.recentFiles),
+    recentProjects: normalizeRecentProjects(settings?.recentProjects),
     activeProjectRootPath: normalizeProjectRootPath(settings?.activeProjectRootPath),
   };
 }
@@ -1198,6 +1249,90 @@ function normalizeExpandedPaths(value: unknown): string[] {
   );
 
   return Array.from(new Set(paths));
+}
+
+function normalizeRecentFiles(value: unknown): RecentFileEntry[] {
+  return normalizeRecentEntries(value);
+}
+
+function normalizeRecentProjects(value: unknown): RecentProjectEntry[] {
+  return normalizeRecentEntries(value);
+}
+
+function normalizeRecentEntries<T extends { path: string; name: string; lastOpenedAt: string }>(
+  value: unknown,
+): T[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const deduped = new Map<string, T>();
+
+  for (const entry of value) {
+    const normalized = normalizeRecentEntry(entry);
+
+    if (!normalized) {
+      continue;
+    }
+
+    const previous = deduped.get(normalized.path);
+
+    if (
+      !previous ||
+      Date.parse(normalized.lastOpenedAt) >= Date.parse(previous.lastOpenedAt)
+    ) {
+      deduped.set(normalized.path, normalized as T);
+    }
+  }
+
+  return Array.from(deduped.values())
+    .sort((left, right) => Date.parse(right.lastOpenedAt) - Date.parse(left.lastOpenedAt))
+    .slice(0, MAX_RECENT_ITEMS);
+}
+
+function normalizeRecentEntry(value: unknown) {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+
+  const entry = value as Record<string, unknown>;
+  const path = normalizeOptionalNonEmptyString(entry.path);
+  const name = normalizeOptionalNonEmptyString(entry.name);
+  const lastOpenedAt = normalizeRecentTimestamp(entry.lastOpenedAt);
+
+  if (!path || !name || !lastOpenedAt) {
+    return null;
+  }
+
+  return {
+    path,
+    name,
+    lastOpenedAt,
+  };
+}
+
+function normalizeRecentTimestamp(value: unknown) {
+  if (typeof value !== "string" || value.length === 0) {
+    return null;
+  }
+
+  return Number.isNaN(Date.parse(value)) ? null : value;
+}
+
+function recordRecentEntry<T extends { path: string; name: string; lastOpenedAt: string }>(
+  entries: T[],
+  entry: { path: string; name: string; lastOpenedAt?: string },
+): T[] {
+  const nextEntry = {
+    path: entry.path,
+    name: entry.name,
+    lastOpenedAt: entry.lastOpenedAt ?? new Date().toISOString(),
+  } as T;
+
+  return normalizeRecentEntries<T>([
+    nextEntry,
+    ...entries.filter((existingEntry) => existingEntry.path !== entry.path),
+  ]);
 }
 
 function withDefaultOutputFormat(

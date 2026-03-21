@@ -13,6 +13,8 @@ import {
   DEFAULT_APP_SETTINGS,
   loadAppSettings,
   makeResetAppSettings,
+  recordRecentFile,
+  recordRecentProject,
 } from "../lib/settings";
 
 const mockExists = vi.mocked(exists);
@@ -126,6 +128,25 @@ describe("loadAppSettings", () => {
             restoreExpandedFolders: true,
             expandedPaths: ["/tmp/project/queries", "/tmp/project/queries"],
           },
+          recentFiles: [
+            {
+              path: "/tmp/project/queries/orders.sql",
+              name: "orders.sql",
+              lastOpenedAt: "2026-03-21T10:30:00.000Z",
+            },
+            {
+              path: "/tmp/project/queries/orders.sql",
+              name: "orders.sql",
+              lastOpenedAt: "2026-03-21T10:00:00.000Z",
+            },
+          ],
+          recentProjects: [
+            {
+              path: "/tmp/project",
+              name: "project",
+              lastOpenedAt: "2026-03-21T09:00:00.000Z",
+            },
+          ],
           activeProjectRootPath: "/tmp/project",
         },
       }),
@@ -217,6 +238,20 @@ describe("loadAppSettings", () => {
       restoreExpandedFolders: true,
       expandedPaths: ["/tmp/project/queries"],
     });
+    expect(result.recentFiles).toEqual([
+      {
+        path: "/tmp/project/queries/orders.sql",
+        name: "orders.sql",
+        lastOpenedAt: "2026-03-21T10:30:00.000Z",
+      },
+    ]);
+    expect(result.recentProjects).toEqual([
+      {
+        path: "/tmp/project",
+        name: "project",
+        lastOpenedAt: "2026-03-21T09:00:00.000Z",
+      },
+    ]);
     expect(result.activeProjectRootPath).toBe("/tmp/project");
   });
 
@@ -842,5 +877,59 @@ describe("makeResetAppSettings", () => {
       },
       activeProjectRootPath: "/tmp/project",
     });
+  });
+});
+
+describe("recent item settings helpers", () => {
+  it("deduplicates and reorders recent files by recency", () => {
+    const settingsWithHistory = recordRecentFile(
+      recordRecentFile(DEFAULT_APP_SETTINGS, {
+        path: "/tmp/project/queries/orders.sql",
+        name: "orders.sql",
+        lastOpenedAt: "2026-03-21T10:00:00.000Z",
+      }),
+      {
+        path: "/tmp/project/queries/users.sql",
+        name: "users.sql",
+        lastOpenedAt: "2026-03-21T11:00:00.000Z",
+      },
+    );
+
+    const result = recordRecentFile(settingsWithHistory, {
+      path: "/tmp/project/queries/orders.sql",
+      name: "orders.sql",
+      lastOpenedAt: "2026-03-21T12:00:00.000Z",
+    });
+
+    expect(result.recentFiles).toEqual([
+      {
+        path: "/tmp/project/queries/orders.sql",
+        name: "orders.sql",
+        lastOpenedAt: "2026-03-21T12:00:00.000Z",
+      },
+      {
+        path: "/tmp/project/queries/users.sql",
+        name: "users.sql",
+        lastOpenedAt: "2026-03-21T11:00:00.000Z",
+      },
+    ]);
+  });
+
+  it("limits recent projects to ten entries", () => {
+    let settings = DEFAULT_APP_SETTINGS;
+
+    for (let index = 0; index < 12; index += 1) {
+      settings = recordRecentProject(settings, {
+        path: `/tmp/project-${index}`,
+        name: `project-${index}`,
+        lastOpenedAt: `2026-03-21T${String(index).padStart(2, "0")}:00:00.000Z`,
+      });
+    }
+
+    expect(settings.recentProjects).toHaveLength(10);
+    expect(settings.recentProjects[0]?.path).toBe("/tmp/project-11");
+    expect(settings.recentProjects[settings.recentProjects.length - 1]?.path).toBe(
+      "/tmp/project-2",
+    );
   });
 });
