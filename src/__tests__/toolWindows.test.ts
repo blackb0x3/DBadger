@@ -17,10 +17,11 @@ describe("tool window layout helpers", () => {
     expect(createDefaultToolWindowLayout()).toEqual({
       leftDock: {
         activeId: "projectFiles",
-        order: ["projectFiles", "databaseSchemas"],
+        order: ["projectFiles", "databaseSchemas", "searchResults"],
         widths: {
           projectFiles: 280,
           databaseSchemas: 320,
+          searchResults: 340,
         },
       },
       rightDock: {
@@ -81,10 +82,11 @@ describe("tool window layout helpers", () => {
     expect(layout).toEqual({
       leftDock: {
         activeId: undefined,
-        order: ["projectFiles", "databaseSchemas"],
+        order: ["projectFiles", "databaseSchemas", "searchResults"],
         widths: {
           projectFiles: 640,
           databaseSchemas: 640,
+          searchResults: 340,
         },
       },
       rightDock: {
@@ -108,13 +110,18 @@ describe("tool window layout helpers", () => {
           openOnStartup: true,
           defaultSide: "left",
         },
+        searchResults: {
+          openOnStartup: false,
+          defaultSide: "left",
+        },
       }),
     ).toEqual({
       leftDock: {
         activeId: "databaseSchemas",
-        order: ["databaseSchemas"],
+        order: ["databaseSchemas", "searchResults"],
         widths: {
           databaseSchemas: 320,
+          searchResults: 340,
         },
       },
       rightDock: {

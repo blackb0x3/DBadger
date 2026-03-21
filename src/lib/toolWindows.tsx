@@ -8,6 +8,10 @@ import {
   ProjectFilesToolWindow,
   type ProjectFilesToolWindowProps,
 } from "../components/ProjectFilesToolWindow";
+import {
+  SearchResultsToolWindow,
+  type SearchResultsToolWindowProps,
+} from "../components/SearchResultsToolWindow";
 import type {
   ToolWindowDockState,
   ToolWindowDefaults,
@@ -17,7 +21,11 @@ import type {
 } from "../types";
 
 const LEGACY_NAVIGATOR_TOOL_WINDOW_ID = "navigator";
-const TOOL_WINDOW_IDS = ["projectFiles", "databaseSchemas"] as const;
+const TOOL_WINDOW_IDS = [
+  "projectFiles",
+  "databaseSchemas",
+  "searchResults",
+] as const;
 const TOOL_WINDOW_ID_SET = new Set<ToolWindowId>(TOOL_WINDOW_IDS);
 
 const TOOL_WINDOW_MIN_WIDTH = 220;
@@ -27,6 +35,7 @@ const LEGACY_NAVIGATOR_REFERENCE_WIDTH = 1600;
 export interface ToolWindowRenderContext {
   projectFiles: ProjectFilesToolWindowProps;
   databaseSchemas: DatabaseSchemasToolWindowProps;
+  searchResults: SearchResultsToolWindowProps;
   onOpenConnectionManager: () => void;
 }
 
@@ -67,9 +76,19 @@ const DATABASE_SCHEMAS_TOOL_WINDOW: ToolWindowDefinition<DatabaseSchemasToolWind
   ),
 };
 
+const SEARCH_RESULTS_TOOL_WINDOW: ToolWindowDefinition<SearchResultsToolWindowProps> = {
+  id: "searchResults",
+  title: "Search",
+  minWidth: TOOL_WINDOW_MIN_WIDTH,
+  defaultWidth: 340,
+  component: SearchResultsToolWindow,
+  getProps: (context) => context.searchResults,
+};
+
 export const TOOL_WINDOW_REGISTRY: Record<ToolWindowId, ToolWindowDefinition<any>> = {
   projectFiles: PROJECT_FILES_TOOL_WINDOW,
   databaseSchemas: DATABASE_SCHEMAS_TOOL_WINDOW,
+  searchResults: SEARCH_RESULTS_TOOL_WINDOW,
 };
 
 export const DEFAULT_TOOL_WINDOW_DEFAULTS: ToolWindowDefaults = {
@@ -79,6 +98,10 @@ export const DEFAULT_TOOL_WINDOW_DEFAULTS: ToolWindowDefaults = {
   },
   databaseSchemas: {
     openOnStartup: true,
+    defaultSide: "left",
+  },
+  searchResults: {
+    openOnStartup: false,
     defaultSide: "left",
   },
 };
@@ -386,6 +409,10 @@ export function normalizeToolWindowDefaults(value: unknown): ToolWindowDefaults 
     databaseSchemas: normalizeToolWindowDefaultSettings(
       input.databaseSchemas,
       DEFAULT_TOOL_WINDOW_DEFAULTS.databaseSchemas,
+    ),
+    searchResults: normalizeToolWindowDefaultSettings(
+      input.searchResults,
+      DEFAULT_TOOL_WINDOW_DEFAULTS.searchResults,
     ),
   };
 }

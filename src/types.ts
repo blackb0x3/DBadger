@@ -23,10 +23,11 @@ export type EditorRenderWhitespaceMode =
 export type ToastTone = "info" | "success" | "error";
 export type AzureSqlSchemaVisibility = "dboOnly" | "all";
 export type QueryResultOutputFormat = "table" | "json" | "graph";
+export type ResultExportFileFormat = "csv" | "json";
 export type DefaultNewTabConnectionMode = "active" | "none";
 export type ResultsInitialActivePane = "firstResult" | "logs";
 export type ProjectFileFilterMode = "all" | "queryFiles";
-export type ToolWindowId = "projectFiles" | "databaseSchemas";
+export type ToolWindowId = "projectFiles" | "databaseSchemas" | "searchResults";
 export type ToolWindowSide = "left" | "right";
 export type AppColorScheme =
   | "dbadger-dark"
@@ -229,6 +230,8 @@ export type AppSettingsPath =
   | "layout.toolWindowDefaults.projectFiles.defaultSide"
   | "layout.toolWindowDefaults.databaseSchemas.openOnStartup"
   | "layout.toolWindowDefaults.databaseSchemas.defaultSide"
+  | "layout.toolWindowDefaults.searchResults.openOnStartup"
+  | "layout.toolWindowDefaults.searchResults.defaultSide"
   | "layout.editorResultsPaneRatio"
   | "notifications.maxVisibleToasts"
   | "notifications.successToastDurationMs"
@@ -308,6 +311,25 @@ export interface ProjectEntry {
   name: string;
   path: string;
   kind: ProjectEntryKind;
+}
+
+export interface ProjectSearchMatch {
+  lineNumber: number;
+  column: number;
+  lineText: string;
+}
+
+export interface ProjectSearchFileResult {
+  path: string;
+  relativePath: string;
+  matches: ProjectSearchMatch[];
+}
+
+export interface ProjectSearchSummary {
+  files: ProjectSearchFileResult[];
+  scannedFileCount: number;
+  matchedFileCount: number;
+  totalMatchCount: number;
 }
 
 export type QueryTabSource =

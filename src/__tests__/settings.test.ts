@@ -199,8 +199,10 @@ describe("loadAppSettings", () => {
     expect(result.layout.toolWindows).toEqual({
       leftDock: {
         activeId: undefined,
-        order: [],
-        widths: {},
+        order: ["searchResults"],
+        widths: {
+          searchResults: 340,
+        },
       },
       rightDock: {
         activeId: "projectFiles",
@@ -219,6 +221,10 @@ describe("loadAppSettings", () => {
       },
       databaseSchemas: {
         openOnStartup: true,
+        defaultSide: "left",
+      },
+      searchResults: {
+        openOnStartup: false,
         defaultSide: "left",
       },
     });
@@ -280,10 +286,11 @@ describe("loadAppSettings", () => {
     expect(result.layout.toolWindows).toEqual({
       leftDock: {
         activeId: "projectFiles",
-        order: ["projectFiles", "databaseSchemas"],
+        order: ["projectFiles", "databaseSchemas", "searchResults"],
         widths: {
           projectFiles: 384,
           databaseSchemas: 384,
+          searchResults: 340,
         },
       },
       rightDock: {
@@ -606,6 +613,10 @@ describe("loadAppSettings", () => {
         openOnStartup: false,
         defaultSide: "right",
       },
+      searchResults: {
+        openOnStartup: false,
+        defaultSide: "left",
+      },
     });
     expect(result.results.showRowNumbers).toBe(true);
     expect(result.workspace.confirmBeforeClosingDirtyTabs).toBe(true);
@@ -646,10 +657,11 @@ describe("loadAppSettings", () => {
     expect(result.layout.toolWindows).toEqual({
       leftDock: {
         activeId: "projectFiles",
-        order: ["projectFiles", "databaseSchemas"],
+        order: ["projectFiles", "databaseSchemas", "searchResults"],
         widths: {
           projectFiles: 220,
           databaseSchemas: 220,
+          searchResults: 340,
         },
       },
       rightDock: {
@@ -692,10 +704,11 @@ describe("loadAppSettings", () => {
     expect(result.layout.toolWindows).toEqual({
       leftDock: {
         activeId: "projectFiles",
-        order: ["projectFiles", "databaseSchemas"],
+        order: ["projectFiles", "databaseSchemas", "searchResults"],
         widths: {
           projectFiles: 390,
           databaseSchemas: 390,
+          searchResults: 340,
         },
       },
       rightDock: {

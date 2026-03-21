@@ -275,6 +275,10 @@ export function applyAppSettingsPatch(
                 ...current.layout.toolWindowDefaults.databaseSchemas,
                 ...patch.layout.toolWindowDefaults.databaseSchemas,
               },
+              searchResults: {
+                ...current.layout.toolWindowDefaults.searchResults,
+                ...patch.layout.toolWindowDefaults.searchResults,
+              },
             }
           : {}),
       },
@@ -330,6 +334,9 @@ export function makeResetAppSettings(context?: {
         projectFiles: { ...DEFAULT_APP_SETTINGS.layout.toolWindowDefaults.projectFiles },
         databaseSchemas: {
           ...DEFAULT_APP_SETTINGS.layout.toolWindowDefaults.databaseSchemas,
+        },
+        searchResults: {
+          ...DEFAULT_APP_SETTINGS.layout.toolWindowDefaults.searchResults,
         },
       },
     },
@@ -448,6 +455,10 @@ export function getAppSettingValue(
       return settings.layout.toolWindowDefaults.databaseSchemas.openOnStartup;
     case "layout.toolWindowDefaults.databaseSchemas.defaultSide":
       return settings.layout.toolWindowDefaults.databaseSchemas.defaultSide;
+    case "layout.toolWindowDefaults.searchResults.openOnStartup":
+      return settings.layout.toolWindowDefaults.searchResults.openOnStartup;
+    case "layout.toolWindowDefaults.searchResults.defaultSide":
+      return settings.layout.toolWindowDefaults.searchResults.defaultSide;
     case "layout.editorResultsPaneRatio":
       return settings.layout.editorResultsPaneRatio;
     case "notifications.maxVisibleToasts":
@@ -701,6 +712,20 @@ export function setAppSettingValue(
       return withToolWindowDefault(
         settings,
         "databaseSchemas",
+        "defaultSide",
+        normalizeToolWindowDefaultSide(String(value)),
+      );
+    case "layout.toolWindowDefaults.searchResults.openOnStartup":
+      return withToolWindowDefault(
+        settings,
+        "searchResults",
+        "openOnStartup",
+        Boolean(value),
+      );
+    case "layout.toolWindowDefaults.searchResults.defaultSide":
+      return withToolWindowDefault(
+        settings,
+        "searchResults",
         "defaultSide",
         normalizeToolWindowDefaultSide(String(value)),
       );
