@@ -55,6 +55,10 @@ export function useQueryTabs(
   settings: AppSettings,
   pushToast: (toast: Omit<AppToast, "id">) => void,
   isModalOpen: () => boolean,
+  callbacks?: {
+    onFileOpened?: (file: { path: string; name: string }) => void;
+    onFileSaved?: (file: { path: string; name: string }) => void;
+  },
 ) {
   const [tabs, setTabs] = useState<QueryTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string>();
@@ -369,7 +373,11 @@ export function useQueryTabs(
 
     if (existingTab) {
       setActiveTabId(existingTab.id);
-      return;
+      callbacks?.onFileOpened?.({
+        path,
+        name: existingTab.title,
+      });
+      return true;
     }
 
     try {
@@ -382,12 +390,18 @@ export function useQueryTabs(
       });
       setTabs((current) => [...current, nextTab]);
       setActiveTabId(nextTab.id);
+      callbacks?.onFileOpened?.({
+        path: file.path,
+        name: file.name,
+      });
+      return true;
     } catch (error) {
       pushToast({
         tone: "error",
         title: "Could not open file",
         message: extractErrorMessage(error),
       });
+      return false;
     }
   }
 
@@ -553,6 +567,11 @@ export function useQueryTabs(
             : entry,
         ),
       );
+
+      callbacks?.onFileSaved?.({
+        path: savedFile.path,
+        name: savedFile.name,
+      });
 
       if (options?.notifySuccess ?? true) {
         pushToast({

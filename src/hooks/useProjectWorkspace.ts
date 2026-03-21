@@ -1,4 +1,5 @@
 import { basename } from "@tauri-apps/api/path";
+import { exists } from "@tauri-apps/plugin-fs";
 import { useEffect, useEffectEvent, useState } from "react";
 
 import { pickProjectDirectory, readProjectEntries } from "../lib/projectFiles";
@@ -18,6 +19,7 @@ export function useProjectWorkspace(
   options: {
     onProjectPathChange: (path: string | undefined) => void;
     onExpandedPathsChange: (paths: string[]) => void;
+    onProjectOpened?: (project: WorkspaceProject) => void;
     showHiddenFiles: boolean;
     fileFilterMode: ProjectFileFilterMode;
     restoreExpandedFolders: boolean;
@@ -31,6 +33,7 @@ export function useProjectWorkspace(
   const {
     fileFilterMode,
     onExpandedPathsChange,
+    onProjectOpened,
     onProjectPathChange,
     restoreExpandedFolders,
     savedExpandedPaths,
@@ -144,6 +147,29 @@ export function useProjectWorkspace(
         return;
       }
 
+      await openProjectAtPath(project.rootPath, project.name);
+    } catch (error) {
+      pushToast({
+        tone: "error",
+        title: "Could not open project",
+        message: extractErrorMessage(error),
+      });
+    }
+  }
+
+  async function openProjectAtPath(rootPath: string, name?: string) {
+    try {
+      const projectExists = await exists(rootPath);
+
+      if (!projectExists) {
+        throw new Error("The selected project folder could not be found.");
+      }
+
+      const project = {
+        rootPath,
+        name: name ?? (await basename(rootPath)),
+      };
+
       setActiveProject(project);
       setTreeState({
         [project.rootPath]: {
@@ -154,12 +180,15 @@ export function useProjectWorkspace(
         },
       });
       onProjectPathChange(project.rootPath);
+      onProjectOpened?.(project);
+      return true;
     } catch (error) {
       pushToast({
         tone: "error",
         title: "Could not open project",
         message: extractErrorMessage(error),
       });
+      return false;
     }
   }
 
@@ -214,6 +243,12 @@ export function useProjectWorkspace(
 
   async function restoreProject(rootPath: string) {
     try {
+      const projectExists = await exists(rootPath);
+
+      if (!projectExists) {
+        throw new Error("The saved project folder could not be found.");
+      }
+
       setActiveProject({
         rootPath,
         name: await basename(rootPath),
@@ -240,6 +275,7 @@ export function useProjectWorkspace(
     activeProject,
     projectTreeState: treeState,
     openProject,
+    openProjectAtPath,
     closeProject,
     refreshProject,
     toggleNode,
