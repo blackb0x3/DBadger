@@ -13,6 +13,7 @@ export function useAppSettings(pushToast: (toast: Omit<AppToast, "id">) => void)
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
   const [savingSettings, setSavingSettings] = useState(false);
   const settingsRef = useRef(DEFAULT_APP_SETTINGS);
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   async function loadSettings(): Promise<AppSettings> {
     return loadAppSettings();
@@ -43,22 +44,37 @@ export function useAppSettings(pushToast: (toast: Omit<AppToast, "id">) => void)
   }, [pushToast]);
 
   async function saveSettings(nextSettings: AppSettings) {
-    try {
-      await persistSettings(nextSettings);
-      return true;
-    } catch {
-      return false;
-    }
+    return enqueueSettingsUpdate(() => nextSettings);
   }
 
+  const enqueueSettingsUpdate = useCallback(
+    async (updater: (current: AppSettings) => AppSettings) => {
+      const task = saveQueueRef.current.then(async () => {
+        await persistSettings(updater(settingsRef.current));
+      });
+
+      saveQueueRef.current = task.catch(() => undefined);
+
+      try {
+        await task;
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [persistSettings],
+  );
+
   const saveSettingsPatch = useCallback(async (patch: AppSettingsPatch) => {
-    try {
-      await persistSettings(applyAppSettingsPatch(settingsRef.current, patch));
-      return true;
-    } catch {
-      return false;
-    }
-  }, [persistSettings]);
+    return enqueueSettingsUpdate((current) => applyAppSettingsPatch(current, patch));
+  }, [enqueueSettingsUpdate]);
+
+  const saveSettingsTransform = useCallback(
+    async (transform: (current: AppSettings) => AppSettings) => {
+      return enqueueSettingsUpdate(transform);
+    },
+    [enqueueSettingsUpdate],
+  );
 
   const handleUpdateSettings = useCallback((patch: AppSettingsPatch) => {
     void (async () => {
@@ -66,24 +82,34 @@ export function useAppSettings(pushToast: (toast: Omit<AppToast, "id">) => void)
     })();
   }, [saveSettingsPatch]);
 
+  const handleTransformSettings = useCallback(
+    (transform: (current: AppSettings) => AppSettings) => {
+      void (async () => {
+        await saveSettingsTransform(transform);
+      })();
+    },
+    [saveSettingsTransform],
+  );
+
   function handleResetSettings() {
     void (async () => {
-      try {
-        await persistSettings(
-          makeResetAppSettings({
-            activeProjectRootPath: settingsRef.current.activeProjectRootPath,
-            activeConnectionId: settingsRef.current.workspace.activeConnectionId,
-            expandedPaths: settingsRef.current.project.expandedPaths,
-          }),
-        );
+      const saved = await enqueueSettingsUpdate((current) =>
+        makeResetAppSettings({
+          activeProjectRootPath: current.activeProjectRootPath,
+          activeConnectionId: current.workspace.activeConnectionId,
+          expandedPaths: current.project.expandedPaths,
+        }),
+      );
+
+      if (!saved) {
+        return;
+      }
+
         pushToast({
           tone: "success",
           title: "Settings reset",
           message: "Workspace preferences returned to their default values.",
         });
-      } catch {
-        return;
-      }
     })();
   }
 
@@ -94,7 +120,9 @@ export function useAppSettings(pushToast: (toast: Omit<AppToast, "id">) => void)
     applySettings,
     saveSettings,
     saveSettingsPatch,
+    saveSettingsTransform,
     handleUpdateSettings,
+    handleTransformSettings,
     handleResetSettings,
   };
 }
