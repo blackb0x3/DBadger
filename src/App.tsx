@@ -17,6 +17,8 @@ import { useToolWindowManager } from "./hooks/useToolWindowManager";
 import { useToasts } from "./hooks/useToasts";
 import { APP_THEME_ATTRIBUTE } from "./lib/appearance";
 import { databaseLabel } from "./lib/query";
+import { exportAppSettings } from "./lib/settings";
+import type { ToolWindowLayoutState } from "./types";
 import {
   getToolWindowSide,
   type ToolWindowRenderContext,
@@ -24,9 +26,13 @@ import {
 import { ToolWindowHost } from "./components/ToolWindowHost";
 
 function App() {
+  const [isAppMenuOpen, setIsAppMenuOpen] = useState(false);
+  const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [isConnectionManagerOpen, setIsConnectionManagerOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [isWindowCloseConfirmOpen, setIsWindowCloseConfirmOpen] = useState(false);
+  const [windowCloseConfirmMode, setWindowCloseConfirmMode] = useState<
+    "confirmClose" | "unsavedChanges" | null
+  >(null);
   const [closingWindow, setClosingWindow] = useState(false);
 
   const { toasts, pushToast, dismissToast, configureToasts } = useToasts();
@@ -73,8 +79,12 @@ function App() {
   });
 
   const isModalOpen = useCallback(
-    () => isConnectionManagerOpen || isSettingsOpen || isWindowCloseConfirmOpen,
-    [isConnectionManagerOpen, isSettingsOpen, isWindowCloseConfirmOpen],
+    () =>
+      isAboutOpen ||
+      isConnectionManagerOpen ||
+      isSettingsOpen ||
+      windowCloseConfirmMode !== null,
+    [isAboutOpen, isConnectionManagerOpen, isSettingsOpen, windowCloseConfirmMode],
   );
 
   const {
@@ -109,7 +119,7 @@ function App() {
   );
 
   const handleToolWindowsChange = useCallback(
-    (toolWindows: typeof settings.layout.toolWindows) => {
+    (toolWindows: ToolWindowLayoutState) => {
       handleUpdateSettings({
         layout: {
           toolWindows,
@@ -125,7 +135,11 @@ function App() {
     moveToolWindow,
     setActiveToolWindow,
     commitToolWindowWidth,
-  } = useToolWindowManager(settings.layout.toolWindows, handleToolWindowsChange);
+  } = useToolWindowManager(
+    settings.layout.toolWindows,
+    settings.layout.toolWindowDefaults,
+    handleToolWindowsChange,
+  );
 
   const projectFilesOpen =
     settings.layout.toolWindows.openIds.includes("projectFiles");
@@ -177,11 +191,14 @@ function App() {
 
     if (settingsResult.status === "fulfilled") {
       applySettings(settingsResult.value);
-      if (settingsResult.value.workspace.restoreSessionOnLaunch) {
+      if (settingsResult.value.workspace.restoreScratchpadOnLaunch) {
         restoreScratchpadSession(settingsResult.value.workspace.scratchpadSession);
-        if (settingsResult.value.activeProjectRootPath) {
-          void restoreProject(settingsResult.value.activeProjectRootPath);
-        }
+      }
+      if (
+        settingsResult.value.workspace.restoreProjectOnLaunch &&
+        settingsResult.value.activeProjectRootPath
+      ) {
+        void restoreProject(settingsResult.value.activeProjectRootPath);
       }
     } else {
       pushToast({
@@ -315,7 +332,7 @@ function App() {
         return;
       }
 
-      setIsWindowCloseConfirmOpen(false);
+      setWindowCloseConfirmMode(null);
       await finishWindowClose();
     } finally {
       setClosingWindow(false);
@@ -332,7 +349,7 @@ function App() {
         return;
       }
 
-      setIsWindowCloseConfirmOpen(false);
+      setWindowCloseConfirmMode(null);
       await finishWindowClose();
     } finally {
       setClosingWindow(false);
@@ -344,7 +361,7 @@ function App() {
       return;
     }
 
-    setIsWindowCloseConfirmOpen(false);
+    setWindowCloseConfirmMode(null);
   }
 
   async function requestControlledClose() {
@@ -352,7 +369,19 @@ function App() {
       return;
     }
 
-    if (dirtyFileTabs.length === 0) {
+    const hasDirtyFiles = dirtyFileTabs.length > 0;
+
+    if (hasDirtyFiles && settings.workspace.confirmBeforeClosingDirtyTabs) {
+      setWindowCloseConfirmMode("unsavedChanges");
+      return;
+    }
+
+    if (settings.workspace.confirmBeforeClosingWindow) {
+      setWindowCloseConfirmMode("confirmClose");
+      return;
+    }
+
+    if (!hasDirtyFiles) {
       const preserved = await persistScratchpadsBeforeClose();
 
       if (!preserved) {
@@ -363,7 +392,13 @@ function App() {
       return;
     }
 
-    setIsWindowCloseConfirmOpen(true);
+    const preserved = await persistScratchpadsBeforeClose();
+
+    if (!preserved) {
+      return;
+    }
+
+    await finishWindowClose();
   }
 
   const handleWindowCloseRequested = useEffectEvent(async () => {
@@ -412,73 +447,116 @@ function App() {
     return () => window.removeEventListener("keydown", handleKeyDown, true);
   }, [isConnectionManagerOpen, isSettingsOpen]);
 
+  const handleExportSettings = useCallback(async () => {
+    try {
+      const destination = await exportAppSettings(settings);
+      if (!destination) {
+        return;
+      }
+
+      pushToast({
+        tone: "success",
+        title: "Settings exported",
+        message: `Saved a JSON snapshot to ${destination}.`,
+      });
+    } catch (error) {
+      pushToast({
+        tone: "error",
+        title: "Could not export settings",
+        message: error instanceof Error ? error.message : "Unable to export settings.",
+      });
+    }
+  }, [pushToast, settings]);
+
+  const appMenu = (
+    <AppMenu
+      open={isAppMenuOpen}
+      onOpenChange={setIsAppMenuOpen}
+      onOpenFile={openFilePicker}
+      onOpenFolder={openProject}
+      onSave={saveActiveTab}
+      onSaveAs={saveActiveTabAs}
+      onSaveAll={saveAllTabs}
+      onExportSettings={handleExportSettings}
+      onNewTab={addTab}
+      onCloseActiveTab={() =>
+        activeTabId
+          ? closeTab(activeTabId, { nextActiveTabMode: "sequence" })
+          : Promise.resolve(false)
+      }
+      hasActiveTab={Boolean(activeTab)}
+      onOpenConnections={() => setIsConnectionManagerOpen(true)}
+      onSettings={() => setIsSettingsOpen(true)}
+      onAbout={() => setIsAboutOpen(true)}
+      onClose={handleControlledClose}
+      onRunQuery={() => {
+        if (activeTab) {
+          runQuery(activeTab.query);
+        }
+      }}
+      onCancelQuery={() => {
+        if (activeTab) {
+          void cancelQuery(activeTab.id);
+        }
+      }}
+      running={activeTab ? runningTabIds.has(activeTab.id) : false}
+      projectFilesOpen={projectFilesOpen}
+      projectFilesSide={projectFilesSide}
+      onToggleProjectFiles={() => toggleToolWindow("projectFiles")}
+      onMoveProjectFiles={(side) => moveToolWindow("projectFiles", side)}
+      databaseSchemasOpen={databaseSchemasOpen}
+      databaseSchemasSide={databaseSchemasSide}
+      onToggleDatabaseSchemas={() => toggleToolWindow("databaseSchemas")}
+      onMoveDatabaseSchemas={(side) => moveToolWindow("databaseSchemas", side)}
+    />
+  );
+
   return (
     <>
       <div className="db-surface-app relative h-full overflow-hidden">
         <div className="flex h-full flex-col">
           <header className="db-header-bar relative z-10 flex h-10 shrink-0 items-center gap-3 border-b px-3 backdrop-blur-xl">
-            <AppMenu
-              onOpenFile={openFilePicker}
-              onSave={saveActiveTab}
-              onSaveAs={saveActiveTabAs}
-              onSaveAll={saveAllTabs}
-              onNewTab={addTab}
-              onSettings={() => setIsSettingsOpen(true)}
-              onClose={handleControlledClose}
-              onRunQuery={() => {
-                if (activeTab) {
-                  runQuery(activeTab.query);
-                }
-              }}
-              onCancelQuery={() => {
-                if (activeTab) {
-                  void cancelQuery(activeTab.id);
-                }
-              }}
-              running={activeTab ? runningTabIds.has(activeTab.id) : false}
-              projectFilesOpen={projectFilesOpen}
-              projectFilesSide={projectFilesSide}
-              onToggleProjectFiles={() => toggleToolWindow("projectFiles")}
-              onMoveProjectFiles={(side) => moveToolWindow("projectFiles", side)}
-              databaseSchemasOpen={databaseSchemasOpen}
-              databaseSchemasSide={databaseSchemasSide}
-              onToggleDatabaseSchemas={() => toggleToolWindow("databaseSchemas")}
-              onMoveDatabaseSchemas={(side) =>
-                moveToolWindow("databaseSchemas", side)
-              }
-            />
-            <span className="db-kicker text-xs font-semibold uppercase tracking-[0.28em]">
-              DBadger
-            </span>
-            <div className="flex min-w-0 flex-1 items-center justify-center gap-3">
-              {activeConnection && (
-                <span className="db-text-secondary truncate text-xs">
-                  {activeConnection.name}
-                  <span className="db-text-subtle ml-1.5">
-                    {databaseLabel(activeConnection.kind)}
-                  </span>
+            {isAppMenuOpen ? (
+              <div className="flex min-w-0 flex-1 items-center">
+                {appMenu}
+              </div>
+            ) : (
+              <>
+                {appMenu}
+                <span className="db-kicker text-xs font-semibold uppercase tracking-[0.28em]">
+                  DBadger
                 </span>
-              )}
-              {dirtyFileTabs.length > 0 && (
-                <span className="rounded-full bg-[color:var(--db-accent-soft-bg)] px-2 py-0.5 text-[10px] font-semibold db-text-accent">
-                  {dirtyFileTabs.length} unsaved
-                </span>
-              )}
-            </div>
-            <button
-              type="button"
-              className="db-text-secondary rounded-lg px-2 py-1 text-xs transition hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-text-primary)]"
-              onClick={() => setIsSettingsOpen(true)}
-            >
-              Settings
-            </button>
-            <button
-              type="button"
-              className="db-text-secondary rounded-lg px-2 py-1 text-xs transition hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-danger)]"
-              onClick={handleControlledClose}
-            >
-              Close
-            </button>
+                <div className="flex min-w-0 flex-1 items-center justify-center gap-3">
+                  {activeConnection && (
+                    <span className="db-text-secondary truncate text-xs">
+                      {activeConnection.name}
+                      <span className="db-text-subtle ml-1.5">
+                        {databaseLabel(activeConnection.kind)}
+                      </span>
+                    </span>
+                  )}
+                  {dirtyFileTabs.length > 0 && (
+                    <span className="rounded-full bg-[color:var(--db-accent-soft-bg)] px-2 py-0.5 text-[10px] font-semibold db-text-accent">
+                      {dirtyFileTabs.length} unsaved
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="db-text-secondary rounded-lg px-2 py-1 text-xs transition hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-text-primary)]"
+                  onClick={() => setIsSettingsOpen(true)}
+                >
+                  Settings
+                </button>
+                <button
+                  type="button"
+                  className="db-text-secondary rounded-lg px-2 py-1 text-xs transition hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-danger)]"
+                  onClick={handleControlledClose}
+                >
+                  Close
+                </button>
+              </>
+            )}
           </header>
 
           <div className="min-h-0 flex-1">
@@ -555,6 +633,7 @@ function App() {
                             error={activeTab ? errorsByTab[activeTab.id] : undefined}
                             running={activeTab ? runningTabIds.has(activeTab.id) : false}
                             showColumnTypes={settings.results.showColumnTypes}
+                            showRowNumbers={settings.results.showRowNumbers}
                             settings={settings}
                             onRememberDefaultOutputFormat={(databaseKind, format) =>
                               handleUpdateSettings({
@@ -617,8 +696,13 @@ function App() {
         onClose={() => setIsSettingsOpen(false)}
         onSave={saveSettings}
       />
+      <AboutDialog
+        open={isAboutOpen}
+        onClose={() => setIsAboutOpen(false)}
+      />
       <WindowCloseConfirmDialog
-        open={isWindowCloseConfirmOpen}
+        open={windowCloseConfirmMode !== null}
+        mode={windowCloseConfirmMode ?? "confirmClose"}
         dirtyFileCount={dirtyFileTabs.length}
         closing={closingWindow}
         onSave={handleWindowCloseSave}
@@ -635,8 +719,50 @@ function App() {
   );
 }
 
+function AboutDialog({
+  open,
+  onClose,
+}: {
+  open: boolean;
+  onClose: () => void;
+}) {
+  if (!open) {
+    return null;
+  }
+
+  return (
+    <div className="db-overlay fixed inset-0 z-50 flex backdrop-blur-sm">
+      <div className="db-panel m-auto w-[min(520px,92vw)] rounded-[28px] border p-6 shadow-[var(--db-shadow-strong)]">
+        <p className="db-kicker text-xs font-semibold uppercase tracking-[0.22em]">
+          About
+        </p>
+        <h2 className="db-text-primary mt-2 font-display text-2xl">
+          DBadger
+        </h2>
+        <p className="db-text-secondary mt-3 text-sm leading-6">
+          A local-first database workspace for query tabs, project files, and
+          schema browsing.
+        </p>
+        <p className="db-text-muted mt-4 text-sm">
+          Built with Tauri, React, and Monaco.
+        </p>
+        <div className="mt-6 flex justify-end">
+          <button
+            type="button"
+            className="db-button-secondary"
+            onClick={onClose}
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function WindowCloseConfirmDialog({
   open,
+  mode,
   dirtyFileCount,
   closing,
   onSave,
@@ -644,6 +770,7 @@ function WindowCloseConfirmDialog({
   onCancel,
 }: {
   open: boolean;
+  mode: "confirmClose" | "unsavedChanges";
   dirtyFileCount: number;
   closing: boolean;
   onSave: () => void;
@@ -656,20 +783,23 @@ function WindowCloseConfirmDialog({
 
   const tabLabel = dirtyFileCount === 1 ? "file tab" : "file tabs";
   const verb = dirtyFileCount === 1 ? "has" : "have";
+  const isUnsavedChangesMode = mode === "unsavedChanges";
 
   return (
     <div className="db-overlay fixed inset-0 z-50 flex backdrop-blur-sm">
       <div className="db-panel m-auto w-[min(520px,92vw)] rounded-[28px] border p-6 shadow-[var(--db-shadow-strong)]">
         <p className="db-kicker text-xs font-semibold uppercase tracking-[0.22em]">
-          Unsaved file tabs
+          {isUnsavedChangesMode ? "Unsaved file tabs" : "Close window"}
         </p>
         <h2 className="db-text-primary mt-2 font-display text-2xl">
           Close DBadger?
         </h2>
         <p className="db-text-secondary mt-3 text-sm leading-6">
-          {dirtyFileCount} {tabLabel} still {verb} unsaved changes. Save them
-          before closing, discard the changes, or cancel and stay in the
-          workspace.
+          {isUnsavedChangesMode
+            ? `${dirtyFileCount} ${tabLabel} still ${verb} unsaved changes. Save them before closing, discard the changes, or cancel and stay in the workspace.`
+            : dirtyFileCount > 0
+              ? `${dirtyFileCount} ${tabLabel} still ${verb} unsaved changes and will be discarded when the window closes.`
+              : "Close the current DBadger window and keep the current workspace state saved for the next launch."}
         </p>
         <div className="mt-6 flex flex-wrap justify-end gap-3">
           <button
@@ -680,22 +810,35 @@ function WindowCloseConfirmDialog({
           >
             Cancel
           </button>
-          <button
-            type="button"
-            className="db-button-danger"
-            disabled={closing}
-            onClick={onDiscard}
-          >
-            Discard
-          </button>
-          <button
-            type="button"
-            className="db-button-primary"
-            disabled={closing}
-            onClick={onSave}
-          >
-            {closing ? "Saving…" : "Save"}
-          </button>
+          {isUnsavedChangesMode ? (
+            <>
+              <button
+                type="button"
+                className="db-button-danger"
+                disabled={closing}
+                onClick={onDiscard}
+              >
+                Discard
+              </button>
+              <button
+                type="button"
+                className="db-button-primary"
+                disabled={closing}
+                onClick={onSave}
+              >
+                {closing ? "Saving…" : "Save"}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="db-button-primary"
+              disabled={closing}
+              onClick={onDiscard}
+            >
+              {closing ? "Closing…" : "Close"}
+            </button>
+          )}
         </div>
       </div>
     </div>

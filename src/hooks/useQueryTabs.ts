@@ -287,7 +287,11 @@ export function useQueryTabs(
         ? resolveTabIdAfterClose(tabs, tabId)
         : undefined;
 
-    if (tabToClose && isQueryTabDirty(tabToClose)) {
+    if (
+      tabToClose &&
+      isQueryTabDirty(tabToClose) &&
+      settings.workspace.confirmBeforeClosingDirtyTabs
+    ) {
       const closeDecision = await message(
         `Save changes to ${tabToClose.title} before closing?`,
         {
