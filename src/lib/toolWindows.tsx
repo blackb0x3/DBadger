@@ -85,11 +85,11 @@ const SEARCH_RESULTS_TOOL_WINDOW: ToolWindowDefinition<SearchResultsToolWindowPr
   getProps: (context) => context.searchResults,
 };
 
-export const TOOL_WINDOW_REGISTRY: Record<ToolWindowId, ToolWindowDefinition<any>> = {
+export const TOOL_WINDOW_REGISTRY = {
   projectFiles: PROJECT_FILES_TOOL_WINDOW,
   databaseSchemas: DATABASE_SCHEMAS_TOOL_WINDOW,
   searchResults: SEARCH_RESULTS_TOOL_WINDOW,
-};
+} as Record<ToolWindowId, ToolWindowDefinition<Record<string, unknown>>>;
 
 export const DEFAULT_TOOL_WINDOW_DEFAULTS: ToolWindowDefaults = {
   projectFiles: {

@@ -31,6 +31,17 @@ interface ToolWindowHostProps {
   onWidthCommit: (id: ToolWindowId, side: ToolWindowSide, width: number) => void;
 }
 
+interface ActiveToolWindowHostProps {
+  side: ToolWindowSide;
+  layout: ToolWindowLayoutState;
+  context: ToolWindowRenderContext;
+  activeId: ToolWindowId;
+  visibleIds: ToolWindowId[];
+  onClose: (id: ToolWindowId) => void;
+  onSelect: (side: ToolWindowSide, id: ToolWindowId) => void;
+  onWidthCommit: (id: ToolWindowId, side: ToolWindowSide, width: number) => void;
+}
+
 export function ToolWindowHost({
   side,
   layout,
@@ -46,10 +57,33 @@ export function ToolWindowHost({
     return null;
   }
 
-  const activeToolWindowId: ToolWindowId = activeId;
-  const definition = TOOL_WINDOW_REGISTRY[activeToolWindowId];
+  return (
+    <ActiveToolWindowHost
+      side={side}
+      layout={layout}
+      context={context}
+      activeId={activeId}
+      visibleIds={visibleIds}
+      onClose={onClose}
+      onSelect={onSelect}
+      onWidthCommit={onWidthCommit}
+    />
+  );
+}
+
+function ActiveToolWindowHost({
+  side,
+  layout,
+  context,
+  activeId,
+  visibleIds,
+  onClose,
+  onSelect,
+  onWidthCommit,
+}: ActiveToolWindowHostProps) {
+  const definition = TOOL_WINDOW_REGISTRY[activeId];
   const dock = side === "left" ? layout.leftDock : layout.rightDock;
-  const defaultWidth = dock.widths[activeToolWindowId] ?? definition.defaultWidth;
+  const defaultWidth = dock.widths[activeId] ?? definition.defaultWidth;
   const [width, setWidth] = useState(defaultWidth);
   const widthRef = useRef(defaultWidth);
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -69,7 +103,7 @@ export function ToolWindowHost({
       : undefined;
 
     return normalizeToolWindowWidth(
-      activeToolWindowId,
+      activeId,
       maxWidth === undefined ? nextWidth : Math.min(nextWidth, maxWidth),
     );
   }
@@ -93,7 +127,7 @@ export function ToolWindowHost({
     const handlePointerUp = () => {
       window.removeEventListener("pointermove", handlePointerMove); // eslint-disable-line react-hooks/rules-of-hooks -- useEffectEvent is stable
       window.removeEventListener("pointerup", handlePointerUp);
-      onWidthCommit(activeToolWindowId, side, widthRef.current);
+      onWidthCommit(activeId, side, widthRef.current);
     };
 
     window.addEventListener("pointermove", handlePointerMove); // eslint-disable-line react-hooks/rules-of-hooks -- useEffectEvent is stable
@@ -132,7 +166,7 @@ export function ToolWindowHost({
           visibleIds={visibleIds}
           getLabel={(id) => TOOL_WINDOW_REGISTRY[id].title}
           onSelect={(id) => onSelect(side, id)}
-          onClose={() => onClose(activeToolWindowId)}
+          onClose={() => onClose(activeId)}
           actions={definition.getActions?.(context)}
         >
           <Component {...componentProps} />

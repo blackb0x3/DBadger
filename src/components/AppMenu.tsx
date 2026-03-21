@@ -49,7 +49,7 @@ export function AppMenu({
     return () => {
       window.cancelAnimationFrame(focusHandle);
     };
-  }, [open]);
+  }, [open, activeTab]);
 
   useEffect(() => {
     if (!open) {
