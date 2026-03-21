@@ -3,6 +3,7 @@ import type {
   QueryTab,
   RecentFileEntry,
   RecentProjectEntry,
+  ResultExportFileFormat,
   ToolWindowId,
   ToolWindowSide,
   WorkspaceProject,
@@ -24,6 +25,12 @@ export interface EditorCommandBridge {
   runSelectionOrQuery: () => void;
 }
 
+export interface ResultsCommandBridge {
+  canExport: (format: ResultExportFileFormat) => boolean;
+  getActiveResultLabel: () => string | undefined;
+  export: (format: ResultExportFileFormat) => Promise<string | undefined>;
+}
+
 export interface ToolWindowCommandState {
   label: string;
   open: boolean;
@@ -40,6 +47,7 @@ export interface AppCommandContext {
   settings: AppSettings;
   isQueryRunning: boolean;
   editor: EditorCommandBridge | null;
+  results: ResultsCommandBridge | null;
   toolWindows: Record<ToolWindowId, ToolWindowCommandState>;
   actions: {
     file: {
@@ -51,6 +59,7 @@ export interface AppCommandContext {
       saveAll: () => Promise<number>;
       closeActiveTab: () => Promise<boolean>;
       exportSettings: () => Promise<void>;
+      exportActiveResults: (format: ResultExportFileFormat) => Promise<void>;
     };
     project: {
       close: () => void;
@@ -83,6 +92,14 @@ export interface AppCommandContext {
       toggleWordWrap: () => void;
       toggleMinimap: () => void;
       toggleLineNumbers: () => void;
+    };
+    search: {
+      openFindInFiles: () => void;
+    };
+    help: {
+      openDocumentation: () => Promise<void> | void;
+      openGettingStarted: () => Promise<void> | void;
+      openWhatsNew: () => Promise<void> | void;
     };
   };
 }

@@ -44,13 +44,21 @@ interface MenuLayoutTab {
   sections: MenuLayoutSection[];
 }
 
-const TOOL_WINDOW_IDS = ["projectFiles", "databaseSchemas"] as const;
+const TOOL_WINDOW_IDS = [
+  "projectFiles",
+  "databaseSchemas",
+  "searchResults",
+] as const;
 const RECENT_FILE_COMMAND_PREFIX = "file.recentFiles.open::";
 const RECENT_PROJECT_COMMAND_PREFIX = "file.recentProjects.open::";
 const hasEditor = (context: AppCommandContext) =>
   Boolean(context.activeTab && context.editor);
 const hasEditorSelection = (context: AppCommandContext) =>
   Boolean(context.activeTab && context.editor?.hasSelection());
+const canExportResults = (
+  context: AppCommandContext,
+  format: "csv" | "json",
+) => Boolean(context.results?.canExport(format));
 
 const APP_COMMAND_DEFINITIONS: AppCommandDefinition[] = [
   {
@@ -145,6 +153,18 @@ const APP_COMMAND_DEFINITIONS: AppCommandDefinition[] = [
     run: (context) => context.actions.file.exportSettings(),
   },
   {
+    id: "file.exportResultsCsv",
+    label: "Active Results as CSV",
+    isEnabled: (context) => canExportResults(context, "csv"),
+    run: (context) => context.actions.file.exportActiveResults("csv"),
+  },
+  {
+    id: "file.exportResultsJson",
+    label: "Active Results as JSON",
+    isEnabled: (context) => canExportResults(context, "json"),
+    run: (context) => context.actions.file.exportActiveResults("json"),
+  },
+  {
     id: "file.exit",
     label: "Exit",
     run: (context) => {
@@ -233,6 +253,15 @@ const APP_COMMAND_DEFINITIONS: AppCommandDefinition[] = [
     },
   },
   {
+    id: "edit.findInFiles",
+    label: "Find in Files",
+    shortcut: "Ctrl+Shift+F",
+    isEnabled: (context) => Boolean(context.project),
+    run: (context) => {
+      context.actions.search.openFindInFiles();
+    },
+  },
+  {
     id: "edit.closeCurrentTab",
     label: "Close Current Tab",
     shortcut: "Ctrl+W",
@@ -285,6 +314,30 @@ const APP_COMMAND_DEFINITIONS: AppCommandDefinition[] = [
     isEnabled: (context) => context.toolWindows.databaseSchemas.side !== "right",
     run: (context) => {
       context.actions.toolWindows.move("databaseSchemas", "right");
+    },
+  },
+  {
+    id: "view.toolWindow.searchResults.toggle",
+    label: "Show Search",
+    isChecked: (context) => context.toolWindows.searchResults.open,
+    run: (context) => {
+      context.actions.toolWindows.toggle("searchResults");
+    },
+  },
+  {
+    id: "view.toolWindow.searchResults.moveLeft",
+    label: "Move Left",
+    isEnabled: (context) => context.toolWindows.searchResults.side !== "left",
+    run: (context) => {
+      context.actions.toolWindows.move("searchResults", "left");
+    },
+  },
+  {
+    id: "view.toolWindow.searchResults.moveRight",
+    label: "Move Right",
+    isEnabled: (context) => context.toolWindows.searchResults.side !== "right",
+    run: (context) => {
+      context.actions.toolWindows.move("searchResults", "right");
     },
   },
   {
@@ -367,6 +420,21 @@ const APP_COMMAND_DEFINITIONS: AppCommandDefinition[] = [
     },
   },
   {
+    id: "help.documentation",
+    label: "Documentation",
+    run: (context) => context.actions.help.openDocumentation(),
+  },
+  {
+    id: "help.gettingStarted",
+    label: "Getting Started",
+    run: (context) => context.actions.help.openGettingStarted(),
+  },
+  {
+    id: "help.whatsNew",
+    label: "What's New",
+    run: (context) => context.actions.help.openWhatsNew(),
+  },
+  {
     id: "help.keyboardShortcuts",
     label: "Keyboard Shortcuts",
     run: (context) => {
@@ -437,7 +505,11 @@ const MENU_LAYOUT: MenuLayoutTab[] = [
             label: "Export",
             sections: [
               {
-                items: [{ kind: "command", commandId: "file.exportSettings" }],
+                items: [
+                  { kind: "command", commandId: "file.exportSettings" },
+                  { kind: "command", commandId: "file.exportResultsCsv" },
+                  { kind: "command", commandId: "file.exportResultsJson" },
+                ],
               },
             ],
           },
@@ -469,6 +541,7 @@ const MENU_LAYOUT: MenuLayoutTab[] = [
         items: [
           { kind: "command", commandId: "edit.find" },
           { kind: "command", commandId: "edit.replace" },
+          { kind: "command", commandId: "edit.findInFiles" },
         ],
       },
       {
@@ -492,7 +565,11 @@ const MENU_LAYOUT: MenuLayoutTab[] = [
                   kind: "submenu",
                   id: `view.toolWindows.${id}`,
                   label:
-                    id === "projectFiles" ? "Project Files" : "Database Schemas",
+                    id === "projectFiles"
+                      ? "Project Files"
+                      : id === "databaseSchemas"
+                        ? "Database Schemas"
+                        : "Search",
                   sections: [
                     {
                       items: [
@@ -575,6 +652,13 @@ const MENU_LAYOUT: MenuLayoutTab[] = [
     id: "help",
     label: "Help",
     sections: [
+      {
+        items: [
+          { kind: "command", commandId: "help.documentation" },
+          { kind: "command", commandId: "help.gettingStarted" },
+          { kind: "command", commandId: "help.whatsNew" },
+        ],
+      },
       {
         items: [
           { kind: "command", commandId: "help.keyboardShortcuts" },

@@ -10,6 +10,7 @@ import type {
   EditorCommandBridge,
   MenuEntry,
   MenuTabDefinition,
+  ResultsCommandBridge,
 } from "../lib/commands/types";
 import { DEFAULT_APP_SETTINGS } from "../lib/settings";
 import type { QueryTab } from "../types";
@@ -37,6 +38,7 @@ function makeCommandContext(
     settings: DEFAULT_APP_SETTINGS,
     isQueryRunning: false,
     editor: null,
+    results: null,
     toolWindows: {
       projectFiles: {
         label: "Project Files",
@@ -45,6 +47,11 @@ function makeCommandContext(
       },
       databaseSchemas: {
         label: "Database Schemas",
+        open: false,
+        side: "left",
+      },
+      searchResults: {
+        label: "Search",
         open: false,
         side: "left",
       },
@@ -59,6 +66,7 @@ function makeCommandContext(
         saveAll: vi.fn().mockResolvedValue(0),
         closeActiveTab: vi.fn().mockResolvedValue(true),
         exportSettings: vi.fn().mockResolvedValue(undefined),
+        exportActiveResults: vi.fn().mockResolvedValue(undefined),
       },
       project: {
         close: vi.fn(),
@@ -92,6 +100,14 @@ function makeCommandContext(
         toggleMinimap: vi.fn(),
         toggleLineNumbers: vi.fn(),
       },
+      search: {
+        openFindInFiles: vi.fn(),
+      },
+      help: {
+        openDocumentation: vi.fn(),
+        openGettingStarted: vi.fn(),
+        openWhatsNew: vi.fn(),
+      },
     },
     ...overrides,
   };
@@ -112,6 +128,17 @@ function makeEditorBridge(
     find: vi.fn(),
     replace: vi.fn(),
     runSelectionOrQuery: vi.fn(),
+    ...overrides,
+  };
+}
+
+function makeResultsBridge(
+  overrides?: Partial<ResultsCommandBridge>,
+): ResultsCommandBridge {
+  return {
+    canExport: vi.fn().mockReturnValue(false),
+    getActiveResultLabel: vi.fn().mockReturnValue("Query 1"),
+    export: vi.fn().mockResolvedValue("/tmp/query-1.json"),
     ...overrides,
   };
 }
@@ -270,6 +297,30 @@ describe("command registry", () => {
       disabled: false,
       shortcut: "Ctrl+F",
     });
+    expect(findMenuEntry(menu, "edit.findInFiles")).toMatchObject({
+      kind: "action",
+      disabled: true,
+      shortcut: "Ctrl+Shift+F",
+    });
+  });
+
+  it("enables find in files when a project is open and routes it through search actions", async () => {
+    const context = makeCommandContext({
+      project: {
+        rootPath: "/tmp/project-a",
+        name: "project-a",
+      },
+    });
+    const menu = buildAppMenuModel(context);
+
+    expect(findMenuEntry(menu, "edit.findInFiles")).toMatchObject({
+      kind: "action",
+      disabled: false,
+    });
+
+    await runAppCommand("edit.findInFiles", context);
+
+    expect(context.actions.search.openFindInFiles).toHaveBeenCalledTimes(1);
   });
 
   it("builds shortcut sections from command metadata", () => {
@@ -331,6 +382,25 @@ describe("command registry", () => {
     });
   });
 
+  it("enables active-results exports when the results bridge supports them", () => {
+    const menu = buildAppMenuModel(
+      makeCommandContext({
+        results: makeResultsBridge({
+          canExport: vi.fn((format: "csv" | "json") => format === "json"),
+        }),
+      }),
+    );
+
+    expect(findMenuEntry(menu, "file.exportResultsCsv")).toMatchObject({
+      kind: "action",
+      disabled: true,
+    });
+    expect(findMenuEntry(menu, "file.exportResultsJson")).toMatchObject({
+      kind: "action",
+      disabled: false,
+    });
+  });
+
   it("routes dynamic recent-item commands to the matching context actions", async () => {
     const context = makeCommandContext({
       recentFiles: [
@@ -361,5 +431,23 @@ describe("command registry", () => {
     expect(context.actions.project.openRecent).toHaveBeenCalledWith(
       "/tmp/project-a",
     );
+  });
+
+  it("routes results export and help commands through the shared app actions", async () => {
+    const context = makeCommandContext({
+      results: makeResultsBridge({
+        canExport: vi.fn().mockReturnValue(true),
+      }),
+    });
+
+    await runAppCommand("file.exportResultsCsv", context);
+    await runAppCommand("help.documentation", context);
+    await runAppCommand("help.gettingStarted", context);
+    await runAppCommand("help.whatsNew", context);
+
+    expect(context.actions.file.exportActiveResults).toHaveBeenCalledWith("csv");
+    expect(context.actions.help.openDocumentation).toHaveBeenCalledTimes(1);
+    expect(context.actions.help.openGettingStarted).toHaveBeenCalledTimes(1);
+    expect(context.actions.help.openWhatsNew).toHaveBeenCalledTimes(1);
   });
 });
