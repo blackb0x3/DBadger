@@ -9,6 +9,7 @@ import {
   toggleToolWindow as toggleToolWindowState,
 } from "../lib/toolWindows";
 import type {
+  ToolWindowDefaults,
   ToolWindowId,
   ToolWindowLayoutState,
   ToolWindowSide,
@@ -16,23 +17,24 @@ import type {
 
 export function useToolWindowManager(
   toolWindows: ToolWindowLayoutState,
+  toolWindowDefaults: ToolWindowDefaults,
   onChange: (toolWindows: ToolWindowLayoutState) => void,
 ) {
   const toggleToolWindow = useCallback((id: ToolWindowId) => {
-    onChange(toggleToolWindowState(toolWindows, id));
-  }, [onChange, toolWindows]);
+    onChange(toggleToolWindowState(toolWindows, id, toolWindowDefaults));
+  }, [onChange, toolWindowDefaults, toolWindows]);
 
   const openToolWindow = useCallback((id: ToolWindowId) => {
-    onChange(openToolWindowState(toolWindows, id));
-  }, [onChange, toolWindows]);
+    onChange(openToolWindowState(toolWindows, id, toolWindowDefaults));
+  }, [onChange, toolWindowDefaults, toolWindows]);
 
   const closeToolWindow = useCallback((id: ToolWindowId) => {
-    onChange(closeToolWindowState(toolWindows, id));
-  }, [onChange, toolWindows]);
+    onChange(closeToolWindowState(toolWindows, id, toolWindowDefaults));
+  }, [onChange, toolWindowDefaults, toolWindows]);
 
   const moveToolWindow = useCallback((id: ToolWindowId, side: ToolWindowSide) => {
-    onChange(moveToolWindowState(toolWindows, id, side));
-  }, [onChange, toolWindows]);
+    onChange(moveToolWindowState(toolWindows, id, side, toolWindowDefaults));
+  }, [onChange, toolWindowDefaults, toolWindows]);
 
   const setActiveToolWindow = useCallback((side: ToolWindowSide, id: ToolWindowId) => {
     onChange(setActiveToolWindowState(toolWindows, side, id));

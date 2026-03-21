@@ -50,12 +50,21 @@ describe("loadAppSettings", () => {
               activeTabId: "scratch-1",
             },
             restoreSessionOnLaunch: false,
+            restoreProjectOnLaunch: true,
+            restoreScratchpadOnLaunch: false,
+            confirmBeforeClosingDirtyTabs: false,
+            confirmBeforeClosingWindow: false,
             rememberActiveConnection: true,
             defaultNewTabConnectionMode: "none",
             activeConnectionId: "connection-1",
           },
           editor: {
             wordWrap: "on",
+            lineNumbers: false,
+            renderWhitespace: "all",
+            scrollBeyondLastLine: true,
+            tabSize: 2,
+            insertSpaces: false,
             fontSize: 16,
             lineHeight: 26,
             minimap: true,
@@ -63,6 +72,7 @@ describe("loadAppSettings", () => {
           },
           results: {
             showColumnTypes: false,
+            showRowNumbers: false,
             rowLimit: 5000,
             initialActivePane: "logs",
             rememberLastOutputFormat: true,
@@ -88,6 +98,16 @@ describe("loadAppSettings", () => {
                 },
               },
               openIds: ["projectFiles", "databaseSchemas"],
+            },
+            toolWindowDefaults: {
+              projectFiles: {
+                openOnStartup: false,
+                defaultSide: "right",
+              },
+              databaseSchemas: {
+                openOnStartup: true,
+                defaultSide: "left",
+              },
             },
             editorResultsPaneRatio: 0.62,
           },
@@ -125,16 +145,26 @@ describe("loadAppSettings", () => {
       ],
       activeTabId: "scratch-1",
     });
-    expect(result.workspace.restoreSessionOnLaunch).toBe(false);
+    expect(result.workspace.restoreSessionOnLaunch).toBe(true);
+    expect(result.workspace.restoreProjectOnLaunch).toBe(true);
+    expect(result.workspace.restoreScratchpadOnLaunch).toBe(false);
+    expect(result.workspace.confirmBeforeClosingDirtyTabs).toBe(false);
+    expect(result.workspace.confirmBeforeClosingWindow).toBe(false);
     expect(result.workspace.rememberActiveConnection).toBe(true);
     expect(result.workspace.defaultNewTabConnectionMode).toBe("none");
     expect(result.workspace.activeConnectionId).toBe("connection-1");
     expect(result.editor.wordWrap).toBe("on");
+    expect(result.editor.lineNumbers).toBe(false);
+    expect(result.editor.renderWhitespace).toBe("all");
+    expect(result.editor.scrollBeyondLastLine).toBe(true);
+    expect(result.editor.tabSize).toBe(2);
+    expect(result.editor.insertSpaces).toBe(false);
     expect(result.editor.fontSize).toBe(16);
     expect(result.editor.lineHeight).toBe(26);
     expect(result.editor.minimap).toBe(true);
     expect(result.editor.fontLigatures).toBe(false);
     expect(result.results.showColumnTypes).toBe(false);
+    expect(result.results.showRowNumbers).toBe(false);
     expect(result.results.rowLimit).toBe(5000);
     expect(result.results.initialActivePane).toBe("logs");
     expect(result.results.rememberLastOutputFormat).toBe(true);
@@ -160,6 +190,16 @@ describe("loadAppSettings", () => {
         },
       },
       openIds: ["projectFiles", "databaseSchemas"],
+    });
+    expect(result.layout.toolWindowDefaults).toEqual({
+      projectFiles: {
+        openOnStartup: false,
+        defaultSide: "right",
+      },
+      databaseSchemas: {
+        openOnStartup: true,
+        defaultSide: "left",
+      },
     });
     expect(result.layout.editorResultsPaneRatio).toBe(0.62);
     expect(result.notifications).toEqual({
@@ -200,6 +240,8 @@ describe("loadAppSettings", () => {
     const result = await loadAppSettings();
 
     expect(result.workspace.tabSwitchingMode).toBe("lastViewed");
+    expect(result.workspace.restoreProjectOnLaunch).toBe(true);
+    expect(result.workspace.restoreScratchpadOnLaunch).toBe(true);
     expect(result.layout.toolWindows).toEqual({
       leftDock: {
         activeId: "projectFiles",
@@ -216,6 +258,9 @@ describe("loadAppSettings", () => {
       },
       openIds: ["projectFiles", "databaseSchemas"],
     });
+    expect(result.layout.toolWindowDefaults).toEqual(
+      DEFAULT_APP_SETTINGS.layout.toolWindowDefaults,
+    );
     expect(result.layout.editorResultsPaneRatio).toBe(0.62);
   });
 
@@ -246,15 +291,25 @@ describe("loadAppSettings", () => {
       activeTabId: undefined,
     });
     expect(result.workspace.restoreSessionOnLaunch).toBe(true);
+    expect(result.workspace.restoreProjectOnLaunch).toBe(true);
+    expect(result.workspace.restoreScratchpadOnLaunch).toBe(true);
+    expect(result.workspace.confirmBeforeClosingDirtyTabs).toBe(true);
+    expect(result.workspace.confirmBeforeClosingWindow).toBe(true);
     expect(result.workspace.rememberActiveConnection).toBe(false);
     expect(result.workspace.defaultNewTabConnectionMode).toBe("active");
     expect(result.workspace.activeConnectionId).toBeUndefined();
     expect(result.editor.wordWrap).toBe("on");
+    expect(result.editor.lineNumbers).toBe(true);
+    expect(result.editor.renderWhitespace).toBe("selection");
+    expect(result.editor.scrollBeyondLastLine).toBe(false);
+    expect(result.editor.tabSize).toBe(4);
+    expect(result.editor.insertSpaces).toBe(true);
     expect(result.editor.fontSize).toBe(14);
     expect(result.editor.lineHeight).toBe(22);
     expect(result.editor.minimap).toBe(false);
     expect(result.editor.fontLigatures).toBe(true);
     expect(result.results.showColumnTypes).toBe(false);
+    expect(result.results.showRowNumbers).toBe(true);
     expect(result.results.rowLimit).toBe(5000);
     expect(result.results.initialActivePane).toBe("firstResult");
     expect(result.results.rememberLastOutputFormat).toBe(false);
@@ -328,12 +383,22 @@ describe("loadAppSettings", () => {
       tabs: [],
       activeTabId: undefined,
     });
+    expect(result.workspace.restoreProjectOnLaunch).toBe(true);
+    expect(result.workspace.restoreScratchpadOnLaunch).toBe(true);
+    expect(result.workspace.confirmBeforeClosingDirtyTabs).toBe(true);
+    expect(result.workspace.confirmBeforeClosingWindow).toBe(true);
     expect(result.editor.wordWrap).toBe("on");
+    expect(result.editor.lineNumbers).toBe(true);
+    expect(result.editor.renderWhitespace).toBe("selection");
+    expect(result.editor.scrollBeyondLastLine).toBe(false);
+    expect(result.editor.tabSize).toBe(4);
+    expect(result.editor.insertSpaces).toBe(true);
     expect(result.editor.fontSize).toBe(14);
     expect(result.editor.lineHeight).toBe(22);
     expect(result.editor.minimap).toBe(false);
     expect(result.editor.fontLigatures).toBe(true);
     expect(result.results.showColumnTypes).toBe(true);
+    expect(result.results.showRowNumbers).toBe(true);
     expect(result.results.rowLimit).toBe(1000);
     expect(result.results.initialActivePane).toBe("firstResult");
     expect(result.results.rememberLastOutputFormat).toBe(false);
@@ -345,6 +410,9 @@ describe("loadAppSettings", () => {
       azuresql: "table",
     });
     expect(result.layout.toolWindows).toEqual(DEFAULT_APP_SETTINGS.layout.toolWindows);
+    expect(result.layout.toolWindowDefaults).toEqual(
+      DEFAULT_APP_SETTINGS.layout.toolWindowDefaults,
+    );
     expect(result.layout.editorResultsPaneRatio).toBe(0.56);
     expect(result.notifications).toEqual({
       maxVisibleToasts: 5,
@@ -399,6 +467,26 @@ describe("loadAppSettings", () => {
     expect(result.results.rowLimit).toBe(1000);
   });
 
+  it("derives split restore settings from the legacy restoreSessionOnLaunch value", async () => {
+    mockExists.mockResolvedValue(true);
+    mockReadTextFile.mockResolvedValue(
+      JSON.stringify({
+        version: 3,
+        settings: {
+          workspace: {
+            restoreSessionOnLaunch: false,
+          },
+        },
+      }),
+    );
+
+    const result = await loadAppSettings();
+
+    expect(result.workspace.restoreSessionOnLaunch).toBe(false);
+    expect(result.workspace.restoreProjectOnLaunch).toBe(false);
+    expect(result.workspace.restoreScratchpadOnLaunch).toBe(false);
+  });
+
   it("defaults invalid result output formats by database kind", async () => {
     mockExists.mockResolvedValue(true);
     mockReadTextFile.mockResolvedValue(
@@ -427,6 +515,66 @@ describe("loadAppSettings", () => {
       neo4j: "table",
       azuresql: "table",
     });
+  });
+
+  it("defaults invalid editor display and tool-window default settings", async () => {
+    mockExists.mockResolvedValue(true);
+    mockReadTextFile.mockResolvedValue(
+      JSON.stringify({
+        version: 3,
+        settings: {
+          editor: {
+            lineNumbers: "yes",
+            renderWhitespace: "everywhere",
+            scrollBeyondLastLine: "no",
+            tabSize: 99,
+            insertSpaces: "tabs",
+          },
+          layout: {
+            toolWindowDefaults: {
+              projectFiles: {
+                openOnStartup: "sometimes",
+                defaultSide: "center",
+              },
+              databaseSchemas: {
+                openOnStartup: false,
+                defaultSide: "right",
+              },
+            },
+          },
+          results: {
+            showRowNumbers: "always",
+          },
+          workspace: {
+            confirmBeforeClosingDirtyTabs: "maybe",
+            confirmBeforeClosingWindow: 0,
+          },
+        },
+      }),
+    );
+
+    const result = await loadAppSettings();
+
+    expect(result.editor).toMatchObject({
+      lineNumbers: true,
+      renderWhitespace: "selection",
+      scrollBeyondLastLine: false,
+      tabSize: 8,
+      insertSpaces: true,
+    });
+    expect(result.layout.toolWindowDefaults).toEqual({
+      projectFiles: {
+        openOnStartup: true,
+        defaultSide: "left",
+      },
+      databaseSchemas: {
+        openOnStartup: false,
+        defaultSide: "right",
+      },
+    });
+    expect(result.results.showRowNumbers).toBe(true);
+    expect(result.workspace.confirmBeforeClosingDirtyTabs).toBe(true);
+    expect(result.workspace.confirmBeforeClosingWindow).toBe(true);
   });
 
   it("clamps invalid tool-window widths and ignores unknown ids", async () => {
@@ -583,12 +731,23 @@ describe("loadAppSettings", () => {
         version: 3,
         settings: {
           editor: {
+            lineNumbers: "visible",
+            renderWhitespace: "spaces",
+            scrollBeyondLastLine: "later",
+            tabSize: 0,
+            insertSpaces: "nope",
             fontSize: 99,
             lineHeight: 1,
             minimap: "yes",
             fontLigatures: 0,
           },
           layout: {
+            toolWindowDefaults: {
+              projectFiles: {
+                openOnStartup: "yes",
+                defaultSide: "middle",
+              },
+            },
             editorResultsPaneRatio: 0.9,
           },
           notifications: {
@@ -621,11 +780,19 @@ describe("loadAppSettings", () => {
 
     expect(result.editor).toMatchObject({
       wordWrap: "off",
+      lineNumbers: true,
+      renderWhitespace: "selection",
+      scrollBeyondLastLine: false,
+      tabSize: 1,
+      insertSpaces: true,
       fontSize: 24,
       lineHeight: 18,
       minimap: false,
       fontLigatures: true,
     });
+    expect(result.layout.toolWindowDefaults).toEqual(
+      DEFAULT_APP_SETTINGS.layout.toolWindowDefaults,
+    );
     expect(result.layout.editorResultsPaneRatio).toBe(0.78);
     expect(result.notifications).toEqual({
       maxVisibleToasts: 10,
@@ -643,8 +810,11 @@ describe("loadAppSettings", () => {
       expandedPaths: ["/tmp/project/queries"],
     });
     expect(result.workspace.defaultNewTabConnectionMode).toBe("active");
+    expect(result.workspace.confirmBeforeClosingDirtyTabs).toBe(true);
+    expect(result.workspace.confirmBeforeClosingWindow).toBe(true);
     expect(result.results.initialActivePane).toBe("firstResult");
     expect(result.results.rememberLastOutputFormat).toBe(false);
+    expect(result.results.showRowNumbers).toBe(true);
   });
 });
 

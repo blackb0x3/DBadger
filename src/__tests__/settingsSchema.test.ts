@@ -24,10 +24,10 @@ describe("settings schema", () => {
   });
 
   it("returns the full path to a nested page", () => {
-    expect(findSettingsNodePath(SETTINGS_TREE, "results.execution.row-limit")).toEqual([
-      "results",
-      "results.execution",
-      "results.execution.row-limit",
+    expect(findSettingsNodePath(SETTINGS_TREE, "layout.tool-windows.defaults")).toEqual([
+      "layout",
+      "layout.tool-windows",
+      "layout.tool-windows.defaults",
     ]);
   });
 
@@ -83,6 +83,21 @@ describe("settings schema", () => {
 
   it("collects category ids across the entire tree", () => {
     expect(collectCategoryIds(SETTINGS_TREE)).toContain("layout.editor-results");
+    expect(collectCategoryIds(SETTINGS_TREE)).toContain("workspace.safety");
+  });
+
+  it("defines split session restore choices", () => {
+    const sessionRestore = findSettingsNode(SETTINGS_TREE, "workspace.session.restore");
+    expect(sessionRestore?.kind).toBe("page");
+
+    if (!sessionRestore || sessionRestore.kind !== "page") {
+      throw new Error("Expected session restore page");
+    }
+
+    expect(sessionRestore.sections[0]?.fields.map((field) => field.path)).toEqual([
+      "workspace.restoreProjectOnLaunch",
+      "workspace.restoreScratchpadOnLaunch",
+    ]);
   });
 
   it("defines appearance selectors as dropdown-backed choice fields", () => {

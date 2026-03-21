@@ -135,23 +135,111 @@ export const SETTINGS_TREE: SettingsTreeNode[] = [
               {
                 id: "workspace.session.restore.behavior",
                 title: "Startup behavior",
-                description: "Decide whether DBadger should restore the last session automatically.",
+                description: "Choose which workspace state DBadger should restore automatically on launch.",
                 fields: [
                   {
                     kind: "choice",
-                    id: "workspace.session.restore.behavior.value",
-                    label: "Restore previous session",
-                    path: "workspace.restoreSessionOnLaunch",
+                    id: "workspace.session.restore.behavior.project",
+                    label: "Restore previous project",
+                    path: "workspace.restoreProjectOnLaunch",
                     options: [
                       {
                         value: true,
-                        title: "Restore previous session",
-                        description: "Reopen the last project and scratchpad tabs when DBadger starts.",
+                        title: "Restore previous project",
+                        description: "Reopen the last active project when DBadger starts.",
                       },
                       {
                         value: false,
-                        title: "Start fresh",
-                        description: "Open DBadger without restoring the previous workspace session.",
+                        title: "Start without a project",
+                        description: "Launch DBadger without automatically reopening the previous project.",
+                      },
+                    ],
+                  },
+                  {
+                    kind: "choice",
+                    id: "workspace.session.restore.behavior.scratchpad",
+                    label: "Restore scratchpad tabs",
+                    path: "workspace.restoreScratchpadOnLaunch",
+                    options: [
+                      {
+                        value: true,
+                        title: "Restore scratchpad tabs",
+                        description: "Reopen the previous scratchpad tabs when DBadger starts.",
+                      },
+                      {
+                        value: false,
+                        title: "Start with a fresh scratchpad",
+                        description: "Launch DBadger without restoring the previous scratchpad tab set.",
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        kind: "category",
+        id: "workspace.safety",
+        title: "Safety",
+        description:
+          "Control how aggressively DBadger asks for confirmation before closing tabs or the window.",
+        keywords: ["close", "confirm", "dirty tabs", "window"],
+        children: [
+          {
+            kind: "page",
+            id: "workspace.safety.confirmation",
+            title: "Close confirmations",
+            description:
+              "Choose when DBadger should prompt before closing unsaved tabs or the entire app window.",
+            keywords: ["unsaved", "confirm close", "window close"],
+            sections: [
+              {
+                id: "workspace.safety.confirmation.tabs",
+                title: "Dirty tabs",
+                description: "Choose whether unsaved file tabs should ask for confirmation before they close.",
+                fields: [
+                  {
+                    kind: "choice",
+                    id: "workspace.safety.confirmation.tabs.value",
+                    label: "Confirm before closing dirty tabs",
+                    path: "workspace.confirmBeforeClosingDirtyTabs",
+                    options: [
+                      {
+                        value: true,
+                        title: "Ask before closing dirty tabs",
+                        description: "Prompt to save, discard, or cancel when closing a file tab with unsaved changes.",
+                      },
+                      {
+                        value: false,
+                        title: "Close dirty tabs immediately",
+                        description: "Discard unsaved file-tab changes without showing a close confirmation.",
+                      },
+                    ],
+                  },
+                ],
+              },
+              {
+                id: "workspace.safety.confirmation.window",
+                title: "Window close",
+                description: "Choose whether closing the app window should require an extra confirmation step.",
+                fields: [
+                  {
+                    kind: "choice",
+                    id: "workspace.safety.confirmation.window.value",
+                    label: "Confirm before closing the window",
+                    path: "workspace.confirmBeforeClosingWindow",
+                    options: [
+                      {
+                        value: true,
+                        title: "Ask before closing the window",
+                        description: "Show a confirmation dialog before DBadger closes the current window.",
+                      },
+                      {
+                        value: false,
+                        title: "Close the window immediately",
+                        description: "Skip the extra window-close confirmation when no dirty-tab protection is needed.",
                       },
                     ],
                   },
@@ -285,6 +373,88 @@ export const SETTINGS_TREE: SettingsTreeNode[] = [
           },
           {
             kind: "page",
+            id: "editor.display.guides",
+            title: "Editor guides",
+            description:
+              "Control line numbers, whitespace markers, and how far the editor scrolls past the final line.",
+            keywords: ["line numbers", "whitespace", "scroll", "display"],
+            sections: [
+              {
+                id: "editor.display.guides.markers",
+                title: "Markers and guides",
+                description: "Choose which alignment and spacing guides stay visible while editing queries.",
+                fields: [
+                  {
+                    kind: "choice",
+                    id: "editor.display.guides.markers.line-numbers",
+                    label: "Line numbers",
+                    path: "editor.lineNumbers",
+                    options: [
+                      {
+                        value: true,
+                        title: "Show line numbers",
+                        description: "Keep a line-number gutter visible beside the query editor.",
+                      },
+                      {
+                        value: false,
+                        title: "Hide line numbers",
+                        description: "Remove the line-number gutter for a cleaner text-only editor.",
+                      },
+                    ],
+                  },
+                  {
+                    kind: "choice",
+                    id: "editor.display.guides.markers.whitespace",
+                    label: "Whitespace markers",
+                    path: "editor.renderWhitespace",
+                    control: "select",
+                    options: [
+                      {
+                        value: "none",
+                        title: "Never show whitespace",
+                        description: "Hide whitespace markers entirely.",
+                      },
+                      {
+                        value: "selection",
+                        title: "Show in selection",
+                        description: "Reveal whitespace markers only inside the current selection.",
+                      },
+                      {
+                        value: "boundary",
+                        title: "Show boundary spaces",
+                        description: "Show markers around trailing and boundary whitespace without filling every gap.",
+                      },
+                      {
+                        value: "all",
+                        title: "Show all whitespace",
+                        description: "Render whitespace markers for every space and tab in the editor.",
+                      },
+                    ],
+                  },
+                  {
+                    kind: "choice",
+                    id: "editor.display.guides.markers.scroll-beyond-last-line",
+                    label: "Scroll past the last line",
+                    path: "editor.scrollBeyondLastLine",
+                    options: [
+                      {
+                        value: true,
+                        title: "Allow extra bottom scroll",
+                        description: "Keep some empty space below the last query line when scrolling.",
+                      },
+                      {
+                        value: false,
+                        title: "Stop at the last line",
+                        description: "Keep the editor viewport anchored to the final query line.",
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            kind: "page",
             id: "editor.display.typography",
             title: "Typography",
             description:
@@ -373,6 +543,66 @@ export const SETTINGS_TREE: SettingsTreeNode[] = [
           },
         ],
       },
+      {
+        kind: "category",
+        id: "editor.formatting",
+        title: "Formatting",
+        description: "Choose how Monaco indents and aligns query text as you edit.",
+        keywords: ["tabs", "spaces", "indent", "formatting"],
+        children: [
+          {
+            kind: "page",
+            id: "editor.formatting.indentation",
+            title: "Indentation",
+            description:
+              "Set the tab width and whether the editor inserts tab characters or spaces.",
+            keywords: ["tab size", "spaces", "tabs", "indent style"],
+            sections: [
+              {
+                id: "editor.formatting.indentation.width",
+                title: "Indent width",
+                description: "Choose how many columns a tab stop should occupy in the editor.",
+                fields: [
+                  {
+                    kind: "number",
+                    id: "editor.formatting.indentation.width.value",
+                    label: "Tab size",
+                    path: "editor.tabSize",
+                    min: 1,
+                    max: 8,
+                    step: 1,
+                  },
+                ],
+              },
+              {
+                id: "editor.formatting.indentation.style",
+                title: "Indent style",
+                description: "Choose whether pressing Tab inserts spaces or real tab characters.",
+                fields: [
+                  {
+                    kind: "choice",
+                    id: "editor.formatting.indentation.style.value",
+                    label: "Indent using",
+                    path: "editor.insertSpaces",
+                    options: [
+                      {
+                        value: true,
+                        title: "Spaces",
+                        description: "Insert spaces when indenting or pressing Tab.",
+                      },
+                      {
+                        value: false,
+                        title: "Tabs",
+                        description: "Insert literal tab characters when indenting or pressing Tab.",
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
     ],
   },
   {
@@ -418,6 +648,41 @@ export const SETTINGS_TREE: SettingsTreeNode[] = [
                         value: false,
                         title: "Hide data types",
                         description: "Keep headers compact with just the column name.",
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            kind: "page",
+            id: "results.table-display.rows",
+            title: "Row numbers",
+            description:
+              "Choose whether table results display a row-number gutter at the start of each row.",
+            keywords: ["row numbers", "table gutter", "result rows"],
+            sections: [
+              {
+                id: "results.table-display.rows.visibility",
+                title: "Row-number gutter",
+                description: "Choose whether query result tables should show row numbers.",
+                fields: [
+                  {
+                    kind: "choice",
+                    id: "results.table-display.rows.visibility.value",
+                    label: "Show row numbers",
+                    path: "results.showRowNumbers",
+                    options: [
+                      {
+                        value: true,
+                        title: "Show row numbers",
+                        description: "Display a leading row-number column for table results.",
+                      },
+                      {
+                        value: false,
+                        title: "Hide row numbers",
+                        description: "Keep table results focused on data columns only.",
                       },
                     ],
                   },
@@ -660,6 +925,111 @@ export const SETTINGS_TREE: SettingsTreeNode[] = [
       "Tune how the workspace is arranged, including the editor and results split.",
     keywords: ["layout", "editor", "results", "split"],
     children: [
+      {
+        kind: "category",
+        id: "layout.tool-windows",
+        title: "Tool windows",
+        description: "Choose which built-in tool windows open on startup and which side they prefer.",
+        keywords: ["tool windows", "project files", "database schemas", "startup"],
+        children: [
+          {
+            kind: "page",
+            id: "layout.tool-windows.defaults",
+            title: "Built-in tool windows",
+            description:
+              "Set the startup visibility and default side for the Project files and Database schemas tool windows.",
+            keywords: ["startup visibility", "left dock", "right dock", "project files", "database schemas"],
+            sections: [
+              {
+                id: "layout.tool-windows.defaults.project-files",
+                title: "Project files",
+                description: "Choose how the Project files tool window should appear in a fresh workspace layout.",
+                fields: [
+                  {
+                    kind: "choice",
+                    id: "layout.tool-windows.defaults.project-files.visibility",
+                    label: "Open Project files on startup",
+                    path: "layout.toolWindowDefaults.projectFiles.openOnStartup",
+                    options: [
+                      {
+                        value: true,
+                        title: "Open on startup",
+                        description: "Include Project files in the initial workspace layout.",
+                      },
+                      {
+                        value: false,
+                        title: "Keep closed on startup",
+                        description: "Leave Project files hidden until you open it manually.",
+                      },
+                    ],
+                  },
+                  {
+                    kind: "choice",
+                    id: "layout.tool-windows.defaults.project-files.side",
+                    label: "Default side",
+                    path: "layout.toolWindowDefaults.projectFiles.defaultSide",
+                    options: [
+                      {
+                        value: "left",
+                        title: "Left side",
+                        description: "Dock Project files on the left in fresh layouts.",
+                      },
+                      {
+                        value: "right",
+                        title: "Right side",
+                        description: "Dock Project files on the right in fresh layouts.",
+                      },
+                    ],
+                  },
+                ],
+              },
+              {
+                id: "layout.tool-windows.defaults.database-schemas",
+                title: "Database schemas",
+                description: "Choose how the Database schemas tool window should appear in a fresh workspace layout.",
+                fields: [
+                  {
+                    kind: "choice",
+                    id: "layout.tool-windows.defaults.database-schemas.visibility",
+                    label: "Open Database schemas on startup",
+                    path: "layout.toolWindowDefaults.databaseSchemas.openOnStartup",
+                    options: [
+                      {
+                        value: true,
+                        title: "Open on startup",
+                        description: "Include Database schemas in the initial workspace layout.",
+                      },
+                      {
+                        value: false,
+                        title: "Keep closed on startup",
+                        description: "Leave Database schemas hidden until you open it manually.",
+                      },
+                    ],
+                  },
+                  {
+                    kind: "choice",
+                    id: "layout.tool-windows.defaults.database-schemas.side",
+                    label: "Default side",
+                    path: "layout.toolWindowDefaults.databaseSchemas.defaultSide",
+                    options: [
+                      {
+                        value: "left",
+                        title: "Left side",
+                        description: "Dock Database schemas on the left in fresh layouts.",
+                      },
+                      {
+                        value: "right",
+                        title: "Right side",
+                        description: "Dock Database schemas on the right in fresh layouts.",
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
       {
         kind: "category",
         id: "layout.editor-results",

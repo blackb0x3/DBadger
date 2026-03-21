@@ -15,6 +15,11 @@ export type DatabaseKind =
 
 export type TabSwitchingMode = "cycle" | "lastViewed";
 export type EditorWordWrapMode = "off" | "on";
+export type EditorRenderWhitespaceMode =
+  | "none"
+  | "selection"
+  | "boundary"
+  | "all";
 export type ToastTone = "info" | "success" | "error";
 export type AzureSqlSchemaVisibility = "dboOnly" | "all";
 export type QueryResultOutputFormat = "table" | "json" | "graph";
@@ -119,12 +124,21 @@ export interface AppSettings {
     tabSwitchingMode: TabSwitchingMode;
     scratchpadSession: ScratchpadSession;
     restoreSessionOnLaunch: boolean;
+    restoreProjectOnLaunch: boolean;
+    restoreScratchpadOnLaunch: boolean;
+    confirmBeforeClosingDirtyTabs: boolean;
+    confirmBeforeClosingWindow: boolean;
     rememberActiveConnection: boolean;
     defaultNewTabConnectionMode: DefaultNewTabConnectionMode;
     activeConnectionId?: string;
   };
   editor: {
     wordWrap: EditorWordWrapMode;
+    lineNumbers: boolean;
+    renderWhitespace: EditorRenderWhitespaceMode;
+    scrollBeyondLastLine: boolean;
+    tabSize: number;
+    insertSpaces: boolean;
     fontSize: number;
     lineHeight: number;
     minimap: boolean;
@@ -132,6 +146,7 @@ export interface AppSettings {
   };
   results: {
     showColumnTypes: boolean;
+    showRowNumbers: boolean;
     rowLimit: number;
     initialActivePane: ResultsInitialActivePane;
     rememberLastOutputFormat: boolean;
@@ -139,6 +154,7 @@ export interface AppSettings {
   };
   layout: {
     toolWindows: ToolWindowLayoutState;
+    toolWindowDefaults: ToolWindowDefaults;
     editorResultsPaneRatio: number;
   };
   notifications: {
@@ -171,17 +187,34 @@ export interface ToolWindowLayoutState {
   openIds: ToolWindowId[];
 }
 
+export interface ToolWindowDefaultSettings {
+  openOnStartup: boolean;
+  defaultSide: ToolWindowSide;
+}
+
+export type ToolWindowDefaults = Record<ToolWindowId, ToolWindowDefaultSettings>;
+
 export type AppSettingsPath =
   | "workspace.tabSwitchingMode"
   | "workspace.restoreSessionOnLaunch"
+  | "workspace.restoreProjectOnLaunch"
+  | "workspace.restoreScratchpadOnLaunch"
+  | "workspace.confirmBeforeClosingDirtyTabs"
+  | "workspace.confirmBeforeClosingWindow"
   | "workspace.rememberActiveConnection"
   | "workspace.defaultNewTabConnectionMode"
   | "editor.wordWrap"
+  | "editor.lineNumbers"
+  | "editor.renderWhitespace"
+  | "editor.scrollBeyondLastLine"
+  | "editor.tabSize"
+  | "editor.insertSpaces"
   | "editor.fontSize"
   | "editor.lineHeight"
   | "editor.minimap"
   | "editor.fontLigatures"
   | "results.showColumnTypes"
+  | "results.showRowNumbers"
   | "results.rowLimit"
   | "results.initialActivePane"
   | "results.rememberLastOutputFormat"
@@ -190,6 +223,10 @@ export type AppSettingsPath =
   | "results.defaultOutputFormats.mongodb"
   | "results.defaultOutputFormats.neo4j"
   | "results.defaultOutputFormats.azuresql"
+  | "layout.toolWindowDefaults.projectFiles.openOnStartup"
+  | "layout.toolWindowDefaults.projectFiles.defaultSide"
+  | "layout.toolWindowDefaults.databaseSchemas.openOnStartup"
+  | "layout.toolWindowDefaults.databaseSchemas.defaultSide"
   | "layout.editorResultsPaneRatio"
   | "notifications.maxVisibleToasts"
   | "notifications.successToastDurationMs"

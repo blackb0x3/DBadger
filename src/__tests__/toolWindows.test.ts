@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   commitToolWindowWidth,
   createDefaultToolWindowLayout,
+  DEFAULT_TOOL_WINDOW_DEFAULTS,
   getActiveToolWindowIdForSide,
   getToolWindowSide,
   moveToolWindow,
@@ -92,6 +93,38 @@ describe("tool window layout helpers", () => {
         widths: {},
       },
       openIds: [],
+    });
+  });
+
+  it("creates a fresh layout from configured startup defaults", () => {
+    expect(
+      createDefaultToolWindowLayout({
+        ...DEFAULT_TOOL_WINDOW_DEFAULTS,
+        projectFiles: {
+          openOnStartup: false,
+          defaultSide: "right",
+        },
+        databaseSchemas: {
+          openOnStartup: true,
+          defaultSide: "left",
+        },
+      }),
+    ).toEqual({
+      leftDock: {
+        activeId: "databaseSchemas",
+        order: ["databaseSchemas"],
+        widths: {
+          databaseSchemas: 320,
+        },
+      },
+      rightDock: {
+        activeId: undefined,
+        order: ["projectFiles"],
+        widths: {
+          projectFiles: 280,
+        },
+      },
+      openIds: ["databaseSchemas"],
     });
   });
 });

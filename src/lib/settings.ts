@@ -5,14 +5,17 @@ import {
   readTextFile,
   writeTextFile,
 } from "@tauri-apps/plugin-fs";
+import { save } from "@tauri-apps/plugin-dialog";
 
 import {
   isAppColorScheme,
   isEditorColorScheme,
 } from "./appearance";
 import {
+  DEFAULT_TOOL_WINDOW_DEFAULTS,
   createDefaultToolWindowLayout,
   migrateLegacyNavigatorPaneRatio,
+  normalizeToolWindowDefaults,
   normalizeToolWindowLayoutState,
 } from "./toolWindows";
 import type {
@@ -22,6 +25,7 @@ import type {
   DefaultNewTabConnectionMode,
   DatabaseKind,
   EditorColorScheme,
+  EditorRenderWhitespaceMode,
   EditorWordWrapMode,
   ProjectFileFilterMode,
   QueryResultOutputFormat,
@@ -30,7 +34,10 @@ import type {
   ScratchpadTabSnapshot,
   StoredAppSettings,
   TabSwitchingMode,
+  ToolWindowDefaults,
+  ToolWindowId,
   ToolWindowLayoutState,
+  ToolWindowSide,
 } from "../types";
 
 const STORAGE_DIR = "dbadger";
@@ -59,6 +66,7 @@ export interface AppSettingsPatch {
   editor?: Partial<AppSettings["editor"]>;
   results?: {
     showColumnTypes?: AppSettings["results"]["showColumnTypes"];
+    showRowNumbers?: AppSettings["results"]["showRowNumbers"];
     rowLimit?: AppSettings["results"]["rowLimit"];
     initialActivePane?: AppSettings["results"]["initialActivePane"];
     rememberLastOutputFormat?: AppSettings["results"]["rememberLastOutputFormat"];
@@ -66,6 +74,11 @@ export interface AppSettingsPatch {
   };
   layout?: {
     toolWindows?: ToolWindowLayoutState;
+    toolWindowDefaults?: Partial<{
+      [K in keyof AppSettings["layout"]["toolWindowDefaults"]]: Partial<
+        AppSettings["layout"]["toolWindowDefaults"][K]
+      >;
+    }>;
     editorResultsPaneRatio?: AppSettings["layout"]["editorResultsPaneRatio"];
   };
   notifications?: Partial<AppSettings["notifications"]>;
@@ -79,6 +92,7 @@ interface AppSettingsInput {
   editor?: Partial<AppSettings["editor"]>;
   results?: {
     showColumnTypes?: AppSettings["results"]["showColumnTypes"];
+    showRowNumbers?: AppSettings["results"]["showRowNumbers"];
     rowLimit?: AppSettings["results"]["rowLimit"];
     initialActivePane?: AppSettings["results"]["initialActivePane"];
     rememberLastOutputFormat?: AppSettings["results"]["rememberLastOutputFormat"];
@@ -86,6 +100,7 @@ interface AppSettingsInput {
   };
   layout?: {
     toolWindows?: unknown;
+    toolWindowDefaults?: unknown;
     editorResultsPaneRatio?: unknown;
     navigatorPaneRatio?: unknown;
   };
@@ -102,12 +117,21 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
       tabs: [],
     },
     restoreSessionOnLaunch: true,
+    restoreProjectOnLaunch: true,
+    restoreScratchpadOnLaunch: true,
+    confirmBeforeClosingDirtyTabs: true,
+    confirmBeforeClosingWindow: true,
     rememberActiveConnection: false,
     defaultNewTabConnectionMode: "active",
     activeConnectionId: undefined,
   },
   editor: {
     wordWrap: "off",
+    lineNumbers: true,
+    renderWhitespace: "selection",
+    scrollBeyondLastLine: false,
+    tabSize: 4,
+    insertSpaces: true,
     fontSize: 14,
     lineHeight: 22,
     minimap: false,
@@ -115,13 +139,15 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   },
   results: {
     showColumnTypes: true,
+    showRowNumbers: true,
     rowLimit: 1000,
     initialActivePane: "firstResult",
     rememberLastOutputFormat: false,
     defaultOutputFormats: { ...DEFAULT_RESULT_OUTPUT_FORMATS },
   },
   layout: {
-    toolWindows: createDefaultToolWindowLayout(),
+    toolWindows: createDefaultToolWindowLayout(DEFAULT_TOOL_WINDOW_DEFAULTS),
+    toolWindowDefaults: DEFAULT_TOOL_WINDOW_DEFAULTS,
     editorResultsPaneRatio: 0.56,
   },
   notifications: {
@@ -179,6 +205,31 @@ export async function saveAppSettings(settings: AppSettings): Promise<void> {
   });
 }
 
+export async function exportAppSettings(settings: AppSettings): Promise<string | undefined> {
+  const destination = await save({
+    title: "Export Settings",
+    defaultPath: "dbadger-settings.json",
+    filters: [
+      {
+        name: "JSON",
+        extensions: ["json"],
+      },
+    ],
+  });
+
+  if (!destination) {
+    return undefined;
+  }
+
+  const payload: StoredAppSettings = {
+    version: 3,
+    settings,
+  };
+
+  await writeTextFile(destination, JSON.stringify(payload, null, 2));
+  return destination;
+}
+
 export function applyAppSettingsPatch(
   current: AppSettings,
   patch: AppSettingsPatch,
@@ -203,6 +254,21 @@ export function applyAppSettingsPatch(
     layout: {
       ...current.layout,
       ...patch.layout,
+      toolWindowDefaults: {
+        ...current.layout.toolWindowDefaults,
+        ...(patch.layout?.toolWindowDefaults
+          ? {
+              projectFiles: {
+                ...current.layout.toolWindowDefaults.projectFiles,
+                ...patch.layout.toolWindowDefaults.projectFiles,
+              },
+              databaseSchemas: {
+                ...current.layout.toolWindowDefaults.databaseSchemas,
+                ...patch.layout.toolWindowDefaults.databaseSchemas,
+              },
+            }
+          : {}),
+      },
     },
     notifications: {
       ...current.notifications,
@@ -244,7 +310,15 @@ export function makeResetAppSettings(context?: {
     },
     layout: {
       ...DEFAULT_APP_SETTINGS.layout,
-      toolWindows: createDefaultToolWindowLayout(),
+      toolWindows: createDefaultToolWindowLayout(
+        DEFAULT_APP_SETTINGS.layout.toolWindowDefaults,
+      ),
+      toolWindowDefaults: {
+        projectFiles: { ...DEFAULT_APP_SETTINGS.layout.toolWindowDefaults.projectFiles },
+        databaseSchemas: {
+          ...DEFAULT_APP_SETTINGS.layout.toolWindowDefaults.databaseSchemas,
+        },
+      },
     },
     notifications: { ...DEFAULT_APP_SETTINGS.notifications },
     appearance: { ...DEFAULT_APP_SETTINGS.appearance },
@@ -265,12 +339,30 @@ export function getAppSettingValue(
       return settings.workspace.tabSwitchingMode;
     case "workspace.restoreSessionOnLaunch":
       return settings.workspace.restoreSessionOnLaunch;
+    case "workspace.restoreProjectOnLaunch":
+      return settings.workspace.restoreProjectOnLaunch;
+    case "workspace.restoreScratchpadOnLaunch":
+      return settings.workspace.restoreScratchpadOnLaunch;
+    case "workspace.confirmBeforeClosingDirtyTabs":
+      return settings.workspace.confirmBeforeClosingDirtyTabs;
+    case "workspace.confirmBeforeClosingWindow":
+      return settings.workspace.confirmBeforeClosingWindow;
     case "workspace.rememberActiveConnection":
       return settings.workspace.rememberActiveConnection;
     case "workspace.defaultNewTabConnectionMode":
       return settings.workspace.defaultNewTabConnectionMode;
     case "editor.wordWrap":
       return settings.editor.wordWrap;
+    case "editor.lineNumbers":
+      return settings.editor.lineNumbers;
+    case "editor.renderWhitespace":
+      return settings.editor.renderWhitespace;
+    case "editor.scrollBeyondLastLine":
+      return settings.editor.scrollBeyondLastLine;
+    case "editor.tabSize":
+      return settings.editor.tabSize;
+    case "editor.insertSpaces":
+      return settings.editor.insertSpaces;
     case "editor.fontSize":
       return settings.editor.fontSize;
     case "editor.lineHeight":
@@ -281,6 +373,8 @@ export function getAppSettingValue(
       return settings.editor.fontLigatures;
     case "results.showColumnTypes":
       return settings.results.showColumnTypes;
+    case "results.showRowNumbers":
+      return settings.results.showRowNumbers;
     case "results.rowLimit":
       return settings.results.rowLimit;
     case "results.initialActivePane":
@@ -297,6 +391,14 @@ export function getAppSettingValue(
       return settings.results.defaultOutputFormats.neo4j;
     case "results.defaultOutputFormats.azuresql":
       return settings.results.defaultOutputFormats.azuresql;
+    case "layout.toolWindowDefaults.projectFiles.openOnStartup":
+      return settings.layout.toolWindowDefaults.projectFiles.openOnStartup;
+    case "layout.toolWindowDefaults.projectFiles.defaultSide":
+      return settings.layout.toolWindowDefaults.projectFiles.defaultSide;
+    case "layout.toolWindowDefaults.databaseSchemas.openOnStartup":
+      return settings.layout.toolWindowDefaults.databaseSchemas.openOnStartup;
+    case "layout.toolWindowDefaults.databaseSchemas.defaultSide":
+      return settings.layout.toolWindowDefaults.databaseSchemas.defaultSide;
     case "layout.editorResultsPaneRatio":
       return settings.layout.editorResultsPaneRatio;
     case "notifications.maxVisibleToasts":
@@ -338,6 +440,50 @@ export function setAppSettingValue(
         workspace: {
           ...settings.workspace,
           restoreSessionOnLaunch: Boolean(value),
+          restoreProjectOnLaunch: Boolean(value),
+          restoreScratchpadOnLaunch: Boolean(value),
+        },
+      };
+    case "workspace.restoreProjectOnLaunch": {
+      const restoreProjectOnLaunch = Boolean(value);
+      return {
+        ...settings,
+        workspace: {
+          ...settings.workspace,
+          restoreSessionOnLaunch:
+            restoreProjectOnLaunch || settings.workspace.restoreScratchpadOnLaunch,
+          restoreProjectOnLaunch,
+          restoreScratchpadOnLaunch: settings.workspace.restoreScratchpadOnLaunch,
+        },
+      };
+    }
+    case "workspace.restoreScratchpadOnLaunch": {
+      const restoreScratchpadOnLaunch = Boolean(value);
+      return {
+        ...settings,
+        workspace: {
+          ...settings.workspace,
+          restoreSessionOnLaunch:
+            settings.workspace.restoreProjectOnLaunch || restoreScratchpadOnLaunch,
+          restoreProjectOnLaunch: settings.workspace.restoreProjectOnLaunch,
+          restoreScratchpadOnLaunch,
+        },
+      };
+    }
+    case "workspace.confirmBeforeClosingDirtyTabs":
+      return {
+        ...settings,
+        workspace: {
+          ...settings.workspace,
+          confirmBeforeClosingDirtyTabs: Boolean(value),
+        },
+      };
+    case "workspace.confirmBeforeClosingWindow":
+      return {
+        ...settings,
+        workspace: {
+          ...settings.workspace,
+          confirmBeforeClosingWindow: Boolean(value),
         },
       };
     case "workspace.rememberActiveConnection":
@@ -362,6 +508,46 @@ export function setAppSettingValue(
         editor: {
           ...settings.editor,
           wordWrap: normalizeEditorWordWrap(String(value)),
+        },
+      };
+    case "editor.lineNumbers":
+      return {
+        ...settings,
+        editor: {
+          ...settings.editor,
+          lineNumbers: Boolean(value),
+        },
+      };
+    case "editor.renderWhitespace":
+      return {
+        ...settings,
+        editor: {
+          ...settings.editor,
+          renderWhitespace: normalizeEditorRenderWhitespace(String(value)),
+        },
+      };
+    case "editor.scrollBeyondLastLine":
+      return {
+        ...settings,
+        editor: {
+          ...settings.editor,
+          scrollBeyondLastLine: Boolean(value),
+        },
+      };
+    case "editor.tabSize":
+      return {
+        ...settings,
+        editor: {
+          ...settings.editor,
+          tabSize: normalizeEditorTabSize(value),
+        },
+      };
+    case "editor.insertSpaces":
+      return {
+        ...settings,
+        editor: {
+          ...settings.editor,
+          insertSpaces: Boolean(value),
         },
       };
     case "editor.fontSize":
@@ -404,6 +590,14 @@ export function setAppSettingValue(
           showColumnTypes: Boolean(value),
         },
       };
+    case "results.showRowNumbers":
+      return {
+        ...settings,
+        results: {
+          ...settings.results,
+          showRowNumbers: Boolean(value),
+        },
+      };
     case "results.rowLimit":
       return {
         ...settings,
@@ -438,6 +632,29 @@ export function setAppSettingValue(
       return withDefaultOutputFormat(settings, "neo4j", value);
     case "results.defaultOutputFormats.azuresql":
       return withDefaultOutputFormat(settings, "azuresql", value);
+    case "layout.toolWindowDefaults.projectFiles.openOnStartup":
+      return withToolWindowDefault(settings, "projectFiles", "openOnStartup", Boolean(value));
+    case "layout.toolWindowDefaults.projectFiles.defaultSide":
+      return withToolWindowDefault(
+        settings,
+        "projectFiles",
+        "defaultSide",
+        normalizeToolWindowDefaultSide(String(value)),
+      );
+    case "layout.toolWindowDefaults.databaseSchemas.openOnStartup":
+      return withToolWindowDefault(
+        settings,
+        "databaseSchemas",
+        "openOnStartup",
+        Boolean(value),
+      );
+    case "layout.toolWindowDefaults.databaseSchemas.defaultSide":
+      return withToolWindowDefault(
+        settings,
+        "databaseSchemas",
+        "defaultSide",
+        normalizeToolWindowDefaultSide(String(value)),
+      );
     case "layout.editorResultsPaneRatio":
       return {
         ...settings,
@@ -562,12 +779,21 @@ function normalizeLegacyAppSettings(settings?: LegacyFlatAppSettings): AppSettin
     workspace: {
       tabSwitchingMode: settings?.tabSwitchingMode as TabSwitchingMode | undefined,
       restoreSessionOnLaunch: undefined,
+      restoreProjectOnLaunch: undefined,
+      restoreScratchpadOnLaunch: undefined,
+      confirmBeforeClosingDirtyTabs: undefined,
+      confirmBeforeClosingWindow: undefined,
       rememberActiveConnection: undefined,
       defaultNewTabConnectionMode: undefined,
       activeConnectionId: undefined,
     },
     editor: {
       wordWrap: settings?.editorWordWrap as EditorWordWrapMode | undefined,
+      lineNumbers: undefined,
+      renderWhitespace: undefined,
+      scrollBeyondLastLine: undefined,
+      tabSize: undefined,
+      insertSpaces: undefined,
       fontSize: undefined,
       lineHeight: undefined,
       minimap: undefined,
@@ -575,6 +801,7 @@ function normalizeLegacyAppSettings(settings?: LegacyFlatAppSettings): AppSettin
     },
     results: {
       showColumnTypes: settings?.showColumnTypes as boolean | undefined,
+      showRowNumbers: undefined,
       rowLimit: settings?.queryRowLimit as number | undefined,
       initialActivePane: undefined,
       rememberLastOutputFormat: undefined,
@@ -584,6 +811,7 @@ function normalizeLegacyAppSettings(settings?: LegacyFlatAppSettings): AppSettin
     },
     layout: {
       toolWindows: migrateLegacyNavigatorPaneRatio(settings?.navigatorPaneRatio),
+      toolWindowDefaults: undefined,
       editorResultsPaneRatio: undefined,
     },
     notifications: undefined,
@@ -595,6 +823,21 @@ function normalizeLegacyAppSettings(settings?: LegacyFlatAppSettings): AppSettin
 function normalizeAppSettings(
   settings?: AppSettingsInput,
 ): AppSettings {
+  const legacyRestoreSessionOnLaunch = normalizeRestoreSessionOnLaunch(
+    settings?.workspace?.restoreSessionOnLaunch,
+  );
+  const restoreProjectOnLaunch = normalizeRestoreProjectOnLaunch(
+    settings?.workspace?.restoreProjectOnLaunch,
+    legacyRestoreSessionOnLaunch,
+  );
+  const restoreScratchpadOnLaunch = normalizeRestoreScratchpadOnLaunch(
+    settings?.workspace?.restoreScratchpadOnLaunch,
+    legacyRestoreSessionOnLaunch,
+  );
+  const toolWindowDefaults = normalizeToolWindowDefaults(
+    settings?.layout?.toolWindowDefaults,
+  );
+
   return {
     workspace: {
       tabSwitchingMode: normalizeTabSwitchingMode(
@@ -603,8 +846,15 @@ function normalizeAppSettings(
       scratchpadSession: normalizeScratchpadSession(
         settings?.workspace?.scratchpadSession,
       ),
-      restoreSessionOnLaunch: normalizeRestoreSessionOnLaunch(
-        settings?.workspace?.restoreSessionOnLaunch,
+      restoreSessionOnLaunch:
+        restoreProjectOnLaunch || restoreScratchpadOnLaunch,
+      restoreProjectOnLaunch,
+      restoreScratchpadOnLaunch,
+      confirmBeforeClosingDirtyTabs: normalizeConfirmBeforeClosingDirtyTabs(
+        settings?.workspace?.confirmBeforeClosingDirtyTabs,
+      ),
+      confirmBeforeClosingWindow: normalizeConfirmBeforeClosingWindow(
+        settings?.workspace?.confirmBeforeClosingWindow,
       ),
       rememberActiveConnection: normalizeRememberActiveConnection(
         settings?.workspace?.rememberActiveConnection,
@@ -618,6 +868,15 @@ function normalizeAppSettings(
     },
     editor: {
       wordWrap: normalizeEditorWordWrap(settings?.editor?.wordWrap),
+      lineNumbers: normalizeEditorLineNumbers(settings?.editor?.lineNumbers),
+      renderWhitespace: normalizeEditorRenderWhitespace(
+        settings?.editor?.renderWhitespace,
+      ),
+      scrollBeyondLastLine: normalizeEditorScrollBeyondLastLine(
+        settings?.editor?.scrollBeyondLastLine,
+      ),
+      tabSize: normalizeEditorTabSize(settings?.editor?.tabSize),
+      insertSpaces: normalizeEditorInsertSpaces(settings?.editor?.insertSpaces),
       fontSize: normalizeEditorFontSize(settings?.editor?.fontSize),
       lineHeight: normalizeEditorLineHeight(settings?.editor?.lineHeight),
       minimap: normalizeEditorMinimap(settings?.editor?.minimap),
@@ -627,6 +886,7 @@ function normalizeAppSettings(
       showColumnTypes: normalizeShowColumnTypes(
         settings?.results?.showColumnTypes,
       ),
+      showRowNumbers: normalizeShowRowNumbers(settings?.results?.showRowNumbers),
       rowLimit: normalizeQueryRowLimit(settings?.results?.rowLimit),
       initialActivePane: normalizeResultsInitialActivePane(
         settings?.results?.initialActivePane,
@@ -639,7 +899,11 @@ function normalizeAppSettings(
       ),
     },
     layout: {
-      toolWindows: normalizeToolWindowLayoutState(settings?.layout?.toolWindows),
+      toolWindows: normalizeToolWindowLayoutState(
+        settings?.layout?.toolWindows,
+        toolWindowDefaults,
+      ),
+      toolWindowDefaults,
       editorResultsPaneRatio: normalizeEditorResultsPaneRatio(
         settings?.layout?.editorResultsPaneRatio,
       ),
@@ -691,10 +955,51 @@ function normalizeEditorWordWrap(
   return value === "on" ? value : DEFAULT_APP_SETTINGS.editor.wordWrap;
 }
 
+function normalizeEditorRenderWhitespace(
+  value: string | undefined,
+): EditorRenderWhitespaceMode {
+  return value === "none" ||
+    value === "selection" ||
+    value === "boundary" ||
+    value === "all"
+    ? value
+    : DEFAULT_APP_SETTINGS.editor.renderWhitespace;
+}
+
 function normalizeRestoreSessionOnLaunch(value: unknown): boolean {
   return typeof value === "boolean"
     ? value
     : DEFAULT_APP_SETTINGS.workspace.restoreSessionOnLaunch;
+}
+
+function normalizeRestoreProjectOnLaunch(
+  value: unknown,
+  legacyRestoreSessionOnLaunch: boolean,
+): boolean {
+  return typeof value === "boolean"
+    ? value
+    : legacyRestoreSessionOnLaunch;
+}
+
+function normalizeRestoreScratchpadOnLaunch(
+  value: unknown,
+  legacyRestoreSessionOnLaunch: boolean,
+): boolean {
+  return typeof value === "boolean"
+    ? value
+    : legacyRestoreSessionOnLaunch;
+}
+
+function normalizeConfirmBeforeClosingDirtyTabs(value: unknown): boolean {
+  return typeof value === "boolean"
+    ? value
+    : DEFAULT_APP_SETTINGS.workspace.confirmBeforeClosingDirtyTabs;
+}
+
+function normalizeConfirmBeforeClosingWindow(value: unknown): boolean {
+  return typeof value === "boolean"
+    ? value
+    : DEFAULT_APP_SETTINGS.workspace.confirmBeforeClosingWindow;
 }
 
 function normalizeRememberActiveConnection(value: unknown): boolean {
@@ -711,6 +1016,10 @@ function normalizeDefaultNewTabConnectionMode(
 
 function normalizeShowColumnTypes(value: unknown): boolean {
   return typeof value === "boolean" ? value : DEFAULT_APP_SETTINGS.results.showColumnTypes;
+}
+
+function normalizeShowRowNumbers(value: unknown): boolean {
+  return typeof value === "boolean" ? value : DEFAULT_APP_SETTINGS.results.showRowNumbers;
 }
 
 function normalizeQueryRowLimit(value: unknown): number {
@@ -768,6 +1077,24 @@ function normalizeEditorResultsPaneRatio(value: unknown): number {
 
 function normalizeEditorFontSize(value: unknown): number {
   return normalizeIntegerInRange(value, 12, 24, DEFAULT_APP_SETTINGS.editor.fontSize);
+}
+
+function normalizeEditorLineNumbers(value: unknown): boolean {
+  return typeof value === "boolean" ? value : DEFAULT_APP_SETTINGS.editor.lineNumbers;
+}
+
+function normalizeEditorScrollBeyondLastLine(value: unknown): boolean {
+  return typeof value === "boolean"
+    ? value
+    : DEFAULT_APP_SETTINGS.editor.scrollBeyondLastLine;
+}
+
+function normalizeEditorTabSize(value: unknown): number {
+  return normalizeIntegerInRange(value, 1, 8, DEFAULT_APP_SETTINGS.editor.tabSize);
+}
+
+function normalizeEditorInsertSpaces(value: unknown): boolean {
+  return typeof value === "boolean" ? value : DEFAULT_APP_SETTINGS.editor.insertSpaces;
 }
 
 function normalizeEditorLineHeight(value: unknown): number {
@@ -849,6 +1176,12 @@ function normalizeRestoreExpandedFolders(value: unknown): boolean {
     : DEFAULT_APP_SETTINGS.project.restoreExpandedFolders;
 }
 
+function normalizeToolWindowDefaultSide(value: string | undefined): ToolWindowSide {
+  return value === "right"
+    ? value
+    : DEFAULT_TOOL_WINDOW_DEFAULTS.projectFiles.defaultSide;
+}
+
 function normalizeProjectRootPath(
   value: string | undefined,
 ): string | undefined {
@@ -882,6 +1215,27 @@ function withDefaultOutputFormat(
           value,
           DEFAULT_RESULT_OUTPUT_FORMATS[databaseKind],
         ),
+      },
+    },
+  };
+}
+
+function withToolWindowDefault<K extends keyof ToolWindowDefaults[ToolWindowId]>(
+  settings: AppSettings,
+  id: ToolWindowId,
+  key: K,
+  value: ToolWindowDefaults[ToolWindowId][K],
+): AppSettings {
+  return {
+    ...settings,
+    layout: {
+      ...settings.layout,
+      toolWindowDefaults: {
+        ...settings.layout.toolWindowDefaults,
+        [id]: {
+          ...settings.layout.toolWindowDefaults[id],
+          [key]: value,
+        },
       },
     },
   };

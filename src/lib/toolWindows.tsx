@@ -10,6 +10,7 @@ import {
 } from "../components/ProjectFilesToolWindow";
 import type {
   ToolWindowDockState,
+  ToolWindowDefaults,
   ToolWindowId,
   ToolWindowLayoutState,
   ToolWindowSide,
@@ -32,8 +33,6 @@ export interface ToolWindowRenderContext {
 export interface ToolWindowDefinition<Props = Record<string, unknown>> {
   id: ToolWindowId;
   title: string;
-  defaultSide: ToolWindowSide;
-  defaultVisible: boolean;
   minWidth: number;
   defaultWidth: number;
   component: ComponentType<Props>;
@@ -44,8 +43,6 @@ export interface ToolWindowDefinition<Props = Record<string, unknown>> {
 const PROJECT_FILES_TOOL_WINDOW: ToolWindowDefinition<ProjectFilesToolWindowProps> = {
   id: "projectFiles",
   title: "Project files",
-  defaultSide: "left",
-  defaultVisible: true,
   minWidth: TOOL_WINDOW_MIN_WIDTH,
   defaultWidth: 280,
   component: ProjectFilesToolWindow,
@@ -55,8 +52,6 @@ const PROJECT_FILES_TOOL_WINDOW: ToolWindowDefinition<ProjectFilesToolWindowProp
 const DATABASE_SCHEMAS_TOOL_WINDOW: ToolWindowDefinition<DatabaseSchemasToolWindowProps> = {
   id: "databaseSchemas",
   title: "Database schemas",
-  defaultSide: "left",
-  defaultVisible: true,
   minWidth: TOOL_WINDOW_MIN_WIDTH,
   defaultWidth: 320,
   component: DatabaseSchemasToolWindow,
@@ -77,15 +72,28 @@ export const TOOL_WINDOW_REGISTRY: Record<ToolWindowId, ToolWindowDefinition<any
   databaseSchemas: DATABASE_SCHEMAS_TOOL_WINDOW,
 };
 
-export function createDefaultToolWindowLayout(): ToolWindowLayoutState {
+export const DEFAULT_TOOL_WINDOW_DEFAULTS: ToolWindowDefaults = {
+  projectFiles: {
+    openOnStartup: true,
+    defaultSide: "left",
+  },
+  databaseSchemas: {
+    openOnStartup: true,
+    defaultSide: "left",
+  },
+};
+
+export function createDefaultToolWindowLayout(
+  defaults: ToolWindowDefaults = DEFAULT_TOOL_WINDOW_DEFAULTS,
+): ToolWindowLayoutState {
   const leftOrder = TOOL_WINDOW_IDS.filter(
-    (id) => TOOL_WINDOW_REGISTRY[id].defaultSide === "left",
+    (id) => defaults[id].defaultSide === "left",
   );
   const rightOrder = TOOL_WINDOW_IDS.filter(
-    (id) => TOOL_WINDOW_REGISTRY[id].defaultSide === "right",
+    (id) => defaults[id].defaultSide === "right",
   );
   const openIds = TOOL_WINDOW_IDS.filter(
-    (id) => TOOL_WINDOW_REGISTRY[id].defaultVisible,
+    (id) => defaults[id].openOnStartup,
   );
 
   return {
@@ -131,10 +139,11 @@ export function migrateLegacyNavigatorPaneRatio(
 
 export function normalizeToolWindowLayoutState(
   value: unknown,
+  defaults: ToolWindowDefaults = DEFAULT_TOOL_WINDOW_DEFAULTS,
 ): ToolWindowLayoutState {
   const input = migrateLegacyNavigatorToolWindow(value);
   const defaultLayout = createBareToolWindowLayout();
-  const defaultOpenIds = createDefaultToolWindowLayout().openIds;
+  const defaultOpenIds = createDefaultToolWindowLayout(defaults).openIds;
 
   const leftDock = normalizeToolWindowDockState(
     input.leftDock,
@@ -157,7 +166,7 @@ export function normalizeToolWindowLayoutState(
     }
 
     const targetDock =
-      TOOL_WINDOW_REGISTRY[id].defaultSide === "right" ? rightOrder : leftDock.order;
+      defaults[id].defaultSide === "right" ? rightOrder : leftDock.order;
     targetDock.push(id);
     assignedIds.add(id);
   }
@@ -185,17 +194,19 @@ export function normalizeToolWindowLayoutState(
 export function toggleToolWindow(
   layout: ToolWindowLayoutState,
   id: ToolWindowId,
+  defaults: ToolWindowDefaults = DEFAULT_TOOL_WINDOW_DEFAULTS,
 ): ToolWindowLayoutState {
   return layout.openIds.includes(id)
-    ? closeToolWindow(layout, id)
-    : openToolWindow(layout, id);
+    ? closeToolWindow(layout, id, defaults)
+    : openToolWindow(layout, id, defaults);
 }
 
 export function openToolWindow(
   layout: ToolWindowLayoutState,
   id: ToolWindowId,
+  defaults: ToolWindowDefaults = DEFAULT_TOOL_WINDOW_DEFAULTS,
 ): ToolWindowLayoutState {
-  const dockSide = getToolWindowSide(layout, id) ?? TOOL_WINDOW_REGISTRY[id].defaultSide;
+  const dockSide = getToolWindowSide(layout, id) ?? defaults[id].defaultSide;
   const next = cloneToolWindowLayout(layout);
 
   if (!next.openIds.includes(id)) {
@@ -205,12 +216,13 @@ export function openToolWindow(
   ensureToolWindowDocked(next, id, dockSide);
   getDockState(next, dockSide).activeId = id;
 
-  return normalizeToolWindowLayoutState(next);
+  return normalizeToolWindowLayoutState(next, defaults);
 }
 
 export function closeToolWindow(
   layout: ToolWindowLayoutState,
   id: ToolWindowId,
+  defaults: ToolWindowDefaults = DEFAULT_TOOL_WINDOW_DEFAULTS,
 ): ToolWindowLayoutState {
   const next = cloneToolWindowLayout(layout);
   next.openIds = next.openIds.filter((entry) => entry !== id);
@@ -222,13 +234,14 @@ export function closeToolWindow(
     }
   }
 
-  return normalizeToolWindowLayoutState(next);
+  return normalizeToolWindowLayoutState(next, defaults);
 }
 
 export function moveToolWindow(
   layout: ToolWindowLayoutState,
   id: ToolWindowId,
   side: ToolWindowSide,
+  defaults: ToolWindowDefaults = DEFAULT_TOOL_WINDOW_DEFAULTS,
 ): ToolWindowLayoutState {
   const next = cloneToolWindowLayout(layout);
   const currentSide = getToolWindowSide(next, id);
@@ -261,7 +274,7 @@ export function moveToolWindow(
 
   targetDock.activeId = id;
 
-  return normalizeToolWindowLayoutState(next);
+  return normalizeToolWindowLayoutState(next, defaults);
 }
 
 export function setActiveToolWindow(
@@ -362,6 +375,21 @@ export function normalizeToolWindowWidth(
   return definition.defaultWidth;
 }
 
+export function normalizeToolWindowDefaults(value: unknown): ToolWindowDefaults {
+  const input = isRecord(value) ? value : {};
+
+  return {
+    projectFiles: normalizeToolWindowDefaultSettings(
+      input.projectFiles,
+      DEFAULT_TOOL_WINDOW_DEFAULTS.projectFiles,
+    ),
+    databaseSchemas: normalizeToolWindowDefaultSettings(
+      input.databaseSchemas,
+      DEFAULT_TOOL_WINDOW_DEFAULTS.databaseSchemas,
+    ),
+  };
+}
+
 function createBareToolWindowLayout(): ToolWindowLayoutState {
   return {
     leftDock: {
@@ -375,6 +403,24 @@ function createBareToolWindowLayout(): ToolWindowLayoutState {
       widths: {},
     },
     openIds: [],
+  };
+}
+
+function normalizeToolWindowDefaultSettings(
+  value: unknown,
+  fallback: ToolWindowDefaults[ToolWindowId],
+) {
+  const input = isRecord(value) ? value : {};
+
+  return {
+    openOnStartup:
+      typeof input.openOnStartup === "boolean"
+        ? input.openOnStartup
+        : fallback.openOnStartup,
+    defaultSide:
+      input.defaultSide === "right" || input.defaultSide === "left"
+        ? input.defaultSide
+        : fallback.defaultSide,
   };
 }
 
