@@ -311,10 +311,14 @@ export function QueryTabs({
                 '"IBM Plex Mono", "Cascadia Code", "Fira Code", monospace',
               fontLigatures: editorSettings.fontLigatures,
               fontSize: editorSettings.fontSize,
+              insertSpaces: editorSettings.insertSpaces,
               lineHeight: editorSettings.lineHeight,
+              lineNumbers: editorSettings.lineNumbers ? "on" : "off",
               padding: { top: 18 },
+              renderWhitespace: editorSettings.renderWhitespace,
               smoothScrolling: true,
-              scrollBeyondLastLine: false,
+              scrollBeyondLastLine: editorSettings.scrollBeyondLastLine,
+              tabSize: editorSettings.tabSize,
               wordWrap: editorSettings.wordWrap,
             }}
           />

@@ -148,6 +148,7 @@ describe("appearance themes", () => {
         error={undefined}
         running={false}
         showColumnTypes
+        showRowNumbers={settings.results.showRowNumbers}
         settings={settings}
       />,
     );

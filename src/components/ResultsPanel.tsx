@@ -56,6 +56,7 @@ interface ResultsPanelProps {
   error?: string;
   running: boolean;
   showColumnTypes: boolean;
+  showRowNumbers: boolean;
   settings: AppSettings;
   onRememberDefaultOutputFormat?: (
     databaseKind: DatabaseKind,
@@ -101,6 +102,7 @@ export function ResultsPanel({
   error,
   running,
   showColumnTypes,
+  showRowNumbers,
   settings,
   onRememberDefaultOutputFormat,
   onCancel,
@@ -325,6 +327,7 @@ export function ResultsPanel({
             resultSet={activeResultSet}
             format={effectiveFormat}
             showColumnTypes={showColumnTypes}
+            showRowNumbers={showRowNumbers}
             editorColorScheme={settings.appearance.editorColorScheme}
           />
         ) : (
@@ -341,11 +344,13 @@ function ResultSetBody({
   resultSet,
   format,
   showColumnTypes,
+  showRowNumbers,
   editorColorScheme,
 }: {
   resultSet: QueryResultSet;
   format: QueryResultOutputFormat | null;
   showColumnTypes: boolean;
+  showRowNumbers: boolean;
   editorColorScheme: EditorColorScheme;
 }) {
   switch (resultSet.result.kind) {
@@ -366,6 +371,7 @@ function ResultSetBody({
           columns={resultSet.result.columns}
           rows={resultSet.result.rows}
           showColumnTypes={showColumnTypes}
+          showRowNumbers={showRowNumbers}
         />
       );
     case "documents":
@@ -380,6 +386,7 @@ function ResultSetBody({
               columns={tableModel.columns}
               rows={tableModel.rows}
               showColumnTypes={false}
+              showRowNumbers={showRowNumbers}
             />
           );
         }
@@ -430,10 +437,12 @@ function TableResultView({
   columns: resultColumns,
   rows,
   showColumnTypes,
+  showRowNumbers,
 }: {
   columns: SqlResultColumn[];
   rows: Record<string, JsonValue>[];
   showColumnTypes: boolean;
+  showRowNumbers: boolean;
 }) {
   const [selectedCell, setSelectedCell] = useState<SelectedTableCell | null>(null);
   const [sorting, setSorting] = useState<SortingState>([]);
@@ -568,6 +577,11 @@ function TableResultView({
         <thead className="db-table-head sticky top-0 z-10">
           {table.getHeaderGroups().map((headerGroup) => (
             <tr key={headerGroup.id}>
+              {showRowNumbers ? (
+                <th className="db-table-head db-text-muted w-16 border-b border-r px-3 py-3 text-right text-xs font-semibold uppercase tracking-[0.16em]">
+                  #
+                </th>
+              ) : null}
               {headerGroup.headers.map((header) => (
                 <th
                   key={header.id}
@@ -585,7 +599,7 @@ function TableResultView({
           {tableRows.length === 0 ? (
             <tr>
               <td
-                colSpan={resultColumns.length}
+                colSpan={resultColumns.length + (showRowNumbers ? 1 : 0)}
                 className="db-text-muted px-4 py-8 text-center text-sm"
               >
                 No rows match the current filters.
@@ -616,6 +630,11 @@ function TableResultView({
                   virtualRow.index % 2 === 0 ? "db-table-row-even" : "db-table-row-odd"
                 }`}
               >
+                {showRowNumbers ? (
+                  <td className="db-table-cell db-text-muted border-r px-3 py-3 text-right align-top text-xs">
+                    {virtualRow.index + 1}
+                  </td>
+                ) : null}
                 {row.getVisibleCells().map((cell) => {
                   const isSelected =
                     selectedCell?.rowIndex === row.index &&

@@ -91,6 +91,7 @@ function renderResults(
           error={undefined}
           running={false}
           showColumnTypes
+          showRowNumbers={settings.results.showRowNumbers}
           settings={settings}
           onRememberDefaultOutputFormat={options?.onRememberDefaultOutputFormat}
         />,
@@ -187,6 +188,28 @@ describe("table cell selection and copy", () => {
     });
 
     expect(getColumnValues(root.container, "id")).toEqual(["10", "2", "30"]);
+  });
+
+  it("hides the row-number gutter when the setting is disabled", () => {
+    mountedRoot = renderResults(
+      makeResult([{ id: 1, value: "Alpha", payload: { status: "ok" } }]),
+      {
+        settings: {
+          ...DEFAULT_APP_SETTINGS,
+          results: {
+            ...DEFAULT_APP_SETTINGS.results,
+            showRowNumbers: false,
+          },
+        },
+      },
+    );
+    const root = getMountedRoot();
+
+    expect(
+      Array.from(root.container.querySelectorAll("th")).some(
+        (cell) => cell.textContent?.trim() === "#",
+      ),
+    ).toBe(false);
   });
 
   it("filters rows locally from a header filter input", () => {
