@@ -164,19 +164,28 @@ impl DatabaseAdapter for AzureSqlAdapter {
 
     async fn execute_query(&self, query: &str, row_limit: Option<usize>) -> Result<QueryExecutionResult> {
         let started_at = Instant::now();
-        let mut client = self.acquire_client().await?;
         let result_labels = extract_result_labels(query);
+        let mut client = self.acquire_client().await?;
 
         // Send the entire query as a single batch so that variable declarations,
         // temp tables, and other session state persist across statements.
         let result = azure_query_result_sets(&mut client, query, 1, 0, row_limit, &result_labels).await;
 
-        // Return the client to the pool regardless of success/failure.
-        // On failure the connection may be in an unknown state; we still put it
-        // back — the next caller will either reuse it or find it broken and
-        // re-connect automatically.
-        self.return_client(client);
+        // If the connection was reset (e.g. Azure SQL closed an idle TCP socket),
+        // drop the dead client rather than returning it to the pool, then retry
+        // once with a fresh connection so the user doesn't see a spurious error.
+        if let Err(ref e) = result {
+            if is_connection_reset(e) {
+                drop(client);
+                let mut fresh = self.new_client().await?;
+                let retry = azure_query_result_sets(&mut fresh, query, 1, 0, row_limit, &result_labels).await;
+                self.return_client(fresh);
+                let (result_sets, logs, _) = retry?;
+                return Ok(bundle_execution_result(result_sets, logs, started_at));
+            }
+        }
 
+        self.return_client(client);
         let (result_sets, logs, _) = result?;
         Ok(bundle_execution_result(result_sets, logs, started_at))
     }
@@ -362,6 +371,15 @@ pub(crate) fn invalidate_azure_sql_pool(connection_id: &str) {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .remove(connection_id);
+}
+
+/// Returns `true` if `err` represents a TCP-level connection failure (e.g. the
+/// server closed an idle connection). Used to decide whether to evict a pooled
+/// client and retry with a fresh one.
+fn is_connection_reset(err: &anyhow::Error) -> bool {
+    err.downcast_ref::<TiberiusError>()
+        .map(|e| matches!(e, TiberiusError::Io { .. }))
+        .unwrap_or(false)
 }
 
 async fn azure_sql_connect(
