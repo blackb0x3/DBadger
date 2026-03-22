@@ -38,7 +38,7 @@ describe("loadConnections", () => {
     );
     const result = await loadConnections();
     expect(result).toHaveLength(1);
-    expect(result[0].name).toBe("Test");
+    expect(result[0]?.name).toBe("Test");
   });
 
   it("returns empty array when version is missing", async () => {

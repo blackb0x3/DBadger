@@ -116,6 +116,8 @@ export function AppMenu({
       (currentIndex + direction + menuTabOrder.length) % menuTabOrder.length;
     const nextTab = menuTabOrder[nextIndex];
 
+    if (!nextTab) return;
+
     setActiveTab(nextTab);
     setSubmenuPath([]);
 
@@ -190,18 +192,18 @@ export function AppMenu({
                         event.preventDefault();
                         switchTab(-1);
                         break;
-                      case "Home":
+                      case "Home": {
                         event.preventDefault();
-                        setActiveTab(menuTabOrder[0]);
-                        setSubmenuPath([]);
-                        focusTab(menuTabOrder[0]);
+                        const firstTab = menuTabOrder[0];
+                        if (firstTab) { setActiveTab(firstTab); setSubmenuPath([]); focusTab(firstTab); }
                         break;
-                      case "End":
+                      }
+                      case "End": {
                         event.preventDefault();
-                        setActiveTab(menuTabOrder[menuTabOrder.length - 1]);
-                        setSubmenuPath([]);
-                        focusTab(menuTabOrder[menuTabOrder.length - 1]);
+                        const lastTab = menuTabOrder[menuTabOrder.length - 1];
+                        if (lastTab) { setActiveTab(lastTab); setSubmenuPath([]); focusTab(lastTab); }
                         break;
+                      }
                       case "ArrowDown":
                       case "Enter":
                       case " ":

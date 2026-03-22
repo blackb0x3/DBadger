@@ -389,7 +389,7 @@ export function removeRecentProject(settings: AppSettings, path: string): AppSet
 export function getAppSettingValue(
   settings: AppSettings,
   path: AppSettingsPath,
-): boolean | number | string {
+): boolean | number | string | undefined {
   switch (path) {
     case "workspace.tabSwitchingMode":
       return settings.workspace.tabSwitchingMode;
@@ -477,6 +477,8 @@ export function getAppSettingValue(
       return settings.project.fileFilterMode;
     case "project.restoreExpandedFolders":
       return settings.project.restoreExpandedFolders;
+    default:
+      return undefined;
   }
 }
 
@@ -801,6 +803,8 @@ export function setAppSettingValue(
           restoreExpandedFolders: Boolean(value),
         },
       };
+    default:
+      return settings;
   }
 }
 

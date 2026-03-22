@@ -32,7 +32,7 @@ export interface ResultExportPayload {
 export function toCsv(columns: SqlResultColumn[], rows: Record<string, JsonValue>[]): string {
   const header = columns.map((col) => escapeCsvField(col.name)).join(",");
   const body = rows.map((row) =>
-    columns.map((col) => escapeCsvField(formatCsvValue(row[col.key]))).join(","),
+    columns.map((col) => escapeCsvField(formatCsvValue(row[col.key] ?? null))).join(","),
   );
   return [header, ...body].join("\n");
 }

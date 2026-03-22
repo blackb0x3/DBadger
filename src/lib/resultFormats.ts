@@ -99,7 +99,7 @@ export function toTableJsonValue(
   rows: Record<string, JsonValue>[],
 ): JsonValue[] {
   return rows.map((row) =>
-    Object.fromEntries(columns.map((column) => [column.name, row[column.key]])),
+    Object.fromEntries(columns.map((column) => [column.name, row[column.key] ?? null])),
   );
 }
 
