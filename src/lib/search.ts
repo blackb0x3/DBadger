@@ -47,7 +47,12 @@ export async function searchProjectFiles(
       assertNotAborted(options.signal);
 
       if (entry.kind === "directory") {
-        await scanDirectory(entry.path);
+        try {
+          await scanDirectory(entry.path);
+        } catch (e) {
+          if (e instanceof Error && e.name === "AbortError") throw e;
+          // Skip directories that cannot be read (e.g. permission denied on .git)
+        }
         continue;
       }
 
