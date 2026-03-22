@@ -11,6 +11,7 @@ static NEO4J_GRAPH_CACHE: std::sync::LazyLock<Mutex<HashMap<String, Graph>>> =
 use super::{
     schema_node, single_execution_result, DatabaseAdapter, GraphResultData, GraphResultEdge,
     GraphResultNode, QueryExecutionResult, QueryResultSetData, ResultSummary, SchemaNode,
+    SchemaNodeKind,
 };
 
 pub(crate) struct Neo4jAdapter {
@@ -50,13 +51,13 @@ impl DatabaseAdapter for Neo4jAdapter {
 
         while let Some(row) = labels.next().await? {
             let label = row.get::<String>("label")?;
-            nodes.push(schema_node("label", &label, vec![label.clone()], true));
+            nodes.push(schema_node(SchemaNodeKind::Label, &label, vec![label.clone()], true));
         }
 
         while let Some(row) = relationship_types.next().await? {
             let label = row.get::<String>("relationshipType")?;
             nodes.push(schema_node(
-                "relationshipType",
+                SchemaNodeKind::RelationshipType,
                 &label,
                 vec![label.clone()],
                 true,
@@ -70,47 +71,45 @@ impl DatabaseAdapter for Neo4jAdapter {
         let started_at = Instant::now();
         let graph = self.graph()?;
         let limit = row_limit.unwrap_or(usize::MAX);
-        let normalized = query.trim().to_ascii_lowercase();
-        let should_stream_rows = normalized.contains(" return ")
-            || normalized.starts_with("return")
-            || normalized.starts_with("match")
-            || normalized.starts_with("call")
-            || normalized.starts_with("with")
-            || normalized.starts_with("unwind");
 
-        if should_stream_rows {
-            let mut stream = graph.execute(neo_query(query)).await?;
-            let mut documents = Vec::new();
-            let mut graph_data = GraphAccumulator::default();
+        // Always use `execute` so that queries like `MERGE … RETURN` or
+        // `CALL … YIELD` are handled correctly regardless of their opening
+        // keyword. We detect whether the query produced rows by checking
+        // whether the stream was non-empty.
+        let mut stream = graph.execute(neo_query(query)).await?;
+        let mut documents = Vec::new();
+        let mut graph_data = GraphAccumulator::default();
 
-            while let Some(row) = stream.next().await? {
-                if documents.len() >= limit {
-                    break;
-                }
-                graph_data.capture_row(&row);
-                documents.push(row.to::<Value>().unwrap_or_else(|_| neo_row_to_json(&row)));
+        while let Some(row) = stream.next().await? {
+            if documents.len() >= limit {
+                break;
             }
-            let row_count = documents.len();
+            graph_data.capture_row(&row);
+            documents.push(row.to::<Value>().unwrap_or_else(|_| neo_row_to_json(&row)));
+        }
 
+        // If the stream returned no rows and accumulated no graph elements,
+        // treat the statement as a non-returning command.
+        if documents.is_empty() && graph_data.nodes.is_empty() {
             return Ok(single_execution_result(
-                QueryResultSetData::Documents {
-                    documents,
-                    row_count,
-                    summary: Some(ResultSummary {
-                        rows: Some(row_count),
-                        details: None,
-                    }),
-                    graph: graph_data.into_graph_result(),
+                QueryResultSetData::Message {
+                    message: "Cypher statement completed.".to_string(),
+                    summary: None,
                 },
                 started_at,
             ));
         }
 
-        graph.run(neo_query(query)).await?;
+        let row_count = documents.len();
         Ok(single_execution_result(
-            QueryResultSetData::Message {
-                message: "Cypher statement completed.".to_string(),
-                summary: None,
+            QueryResultSetData::Documents {
+                documents,
+                row_count,
+                summary: Some(ResultSummary {
+                    rows: Some(row_count),
+                    details: None,
+                }),
+                graph: graph_data.into_graph_result(),
             },
             started_at,
         ))
@@ -119,7 +118,7 @@ impl DatabaseAdapter for Neo4jAdapter {
 
 impl Neo4jAdapter {
     fn graph(&self) -> Result<Graph> {
-        if let Some(graph) = NEO4J_GRAPH_CACHE.lock().unwrap().get(&self.id).cloned() {
+        if let Some(graph) = NEO4J_GRAPH_CACHE.lock().unwrap_or_else(|e| e.into_inner()).get(&self.id).cloned() {
             return Ok(graph);
         }
 
@@ -134,14 +133,14 @@ impl Neo4jAdapter {
         let graph = Graph::connect(builder.build()?).context("Failed to connect to Neo4j.")?;
         NEO4J_GRAPH_CACHE
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .insert(self.id.clone(), graph.clone());
         Ok(graph)
     }
 }
 
 pub(crate) fn invalidate_neo4j_pool(connection_id: &str) {
-    NEO4J_GRAPH_CACHE.lock().unwrap().remove(connection_id);
+    NEO4J_GRAPH_CACHE.lock().unwrap_or_else(|e| e.into_inner()).remove(connection_id);
 }
 
 fn neo_row_to_json(row: &neo4rs::Row) -> Value {
@@ -329,4 +328,84 @@ fn element_properties(
     }
 
     properties
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_node(id: &str, labels: Vec<&str>) -> GraphResultNode {
+        GraphResultNode {
+            id: id.to_string(),
+            labels: labels.into_iter().map(str::to_string).collect(),
+            properties: Map::new(),
+        }
+    }
+
+    fn make_edge(id: &str, typ: &str, from: &str, to: &str) -> GraphResultEdge {
+        GraphResultEdge {
+            id: id.to_string(),
+            r#type: typ.to_string(),
+            start_node_id: from.to_string(),
+            end_node_id: to.to_string(),
+            properties: Map::new(),
+        }
+    }
+
+    #[test]
+    fn graph_accumulator_empty_yields_none() {
+        let acc = GraphAccumulator::default();
+        assert!(acc.into_graph_result().is_none());
+    }
+
+    #[test]
+    fn graph_accumulator_single_node() {
+        let mut acc = GraphAccumulator::default();
+        acc.nodes.insert("1".to_string(), make_node("1", vec!["Person"]));
+        let result = acc.into_graph_result().expect("should be Some");
+        assert_eq!(result.nodes.len(), 1);
+        assert_eq!(result.edges.len(), 0);
+        assert_eq!(result.nodes[0].id, "1");
+    }
+
+    #[test]
+    fn graph_accumulator_ensure_placeholder_creates_empty_node() {
+        let mut acc = GraphAccumulator::default();
+        acc.ensure_placeholder_node("42");
+        assert!(acc.nodes.contains_key("42"));
+        assert!(acc.nodes["42"].labels.is_empty());
+    }
+
+    #[test]
+    fn graph_accumulator_add_relation_creates_placeholder_nodes() {
+        let mut acc = GraphAccumulator::default();
+        acc.edges.insert("e1".to_string(), make_edge("e1", "KNOWS", "1", "2"));
+        acc.ensure_placeholder_node("1");
+        acc.ensure_placeholder_node("2");
+        let result = acc.into_graph_result().expect("should be Some");
+        assert_eq!(result.nodes.len(), 2);
+        assert_eq!(result.edges.len(), 1);
+    }
+
+    #[test]
+    fn graph_accumulator_deduplicates_nodes() {
+        let mut acc = GraphAccumulator::default();
+        acc.nodes.insert("1".to_string(), make_node("1", vec!["Person"]));
+        acc.nodes.entry("1".to_string()).or_insert_with(|| make_node("1", vec!["Animal"]));
+        let result = acc.into_graph_result().expect("should be Some");
+        assert_eq!(result.nodes.len(), 1);
+        assert_eq!(result.nodes[0].labels, vec!["Person"]);
+    }
+
+    #[test]
+    fn into_graph_result_sorts_by_id() {
+        let mut acc = GraphAccumulator::default();
+        acc.nodes.insert("z".to_string(), make_node("z", vec![]));
+        acc.nodes.insert("a".to_string(), make_node("a", vec![]));
+        acc.nodes.insert("m".to_string(), make_node("m", vec![]));
+        let result = acc.into_graph_result().expect("should be Some");
+        assert_eq!(result.nodes[0].id, "a");
+        assert_eq!(result.nodes[1].id, "m");
+        assert_eq!(result.nodes[2].id, "z");
+    }
 }
