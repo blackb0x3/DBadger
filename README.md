@@ -1,21 +1,172 @@
-# DBadger
+<div align="center">
+  <img src="src-tauri/icons/icon.png" alt="DBadger" width="128" />
+  <h1>DBadger</h1>
 
-DBadger is a desktop query workbench for SQL, document, and graph databases built with Tauri, React, and TypeScript.
+  [![CI](https://github.com/blackb0x3/DBadger/actions/workflows/ci.yml/badge.svg)](https://github.com/blackb0x3/DBadger/actions/workflows/ci.yml)
+  [![Version](https://img.shields.io/badge/version-0.1.0--alpha-blue)](https://github.com/blackb0x3/DBadger/releases)
+  [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey)](#download)
+</div>
 
-## Query Results
+A desktop query workbench for SQL, document, and graph databases. DBadger lets you connect to multiple database engines from a single window, write and execute queries in a Monaco-powered editor, and explore results as a table, JSON tree, or interactive graph — without sending your credentials to a cloud service.
 
-DBadger can render query results in multiple formats depending on the result shape:
+---
 
-- `table` for row-and-column data
-- `json` for structured document output
-- `graph` for Neo4j results that include graph entities
+## Supported databases
 
-CSV remains an export action from table-compatible results via the existing `Copy CSV` button.
+| Database    | Engine             | Query language | Notes                                           |
+|-------------|--------------------|-----------------|-------------------------------------------------|
+| PostgreSQL  | sqlx               | SQL             | SSL support                                     |
+| SQLite      | sqlx               | SQL             | File-based; open any `.db` / `.sqlite` file     |
+| MongoDB     | mongodb            | JSON commands   | Extended JSON command documents                  |
+| Neo4j       | neo4rs             | Cypher          | Graph result visualisation included             |
+| Azure SQL   | tiberius           | T-SQL           | SQL login, Microsoft Entra developer, service principal, managed identity |
 
-### Neo4j Graph View Limitation
+---
 
-The Neo4j graph view currently extracts graph data only when Cypher results return `Node`, `Relationship`, `Path`, or arrays of those values directly in the result row. If graph entities are nested inside custom map/list structures after additional Cypher reshaping, they will still appear in JSON view but may not populate the graph view.
+## Features
 
-## Recommended IDE Setup
+### Query editor
 
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+- Monaco editor (the same engine as VS Code) with syntax highlighting for SQL, Cypher, and JSON
+- Multi-statement script execution with per-statement timing and a dedicated Logs tab
+- Run full script or run selected text — `Ctrl+Enter` / `Cmd+Enter`
+- Configurable word wrap, line numbers, minimap, font ligatures, font size, and tab size
+
+### Result views
+
+- **Table** — virtualised grid with sortable columns and optional type annotations for SQL databases
+- **JSON** — collapsible tree for document and Cypher results
+- **Graph** — node-and-edge visualisation for Neo4j queries that return `Node`, `Relationship`, or `Path` values
+
+### Export
+
+- Copy result set as CSV or export to file
+- Export as JSON from any result view
+- Export app settings as a backup
+
+### Schema browser
+
+- Lazy-loaded tree of tables, views, functions, stored procedures, collections, labels, and relationship types
+- Per-connection refresh without restarting the app
+
+### Connection manager
+
+- Persistent connections stored locally — no cloud sync, no telemetry
+- Test-connection feedback before saving
+- Full CRUD: create, edit, delete, duplicate
+
+### Workspace
+
+- Multiple query tabs with dirty-state tracking and unsaved-changes prompts
+- File-based tabs open `.sql` / `.cypher` / `.json` files directly from disk
+- Project file browser with hidden-file toggle and query-file filter mode
+- Find in Files — regex search across the project with jump-to-line
+
+### Appearance
+
+Five built-in colour schemes for both the app shell and the editor:
+`dbadger-dark`, `visual-studio-dark`, `visual-studio-light`, `jetbrains-darcula`, `jetbrains-light`
+
+---
+
+## Download
+
+Pre-built installers are attached to each [GitHub Release](https://github.com/blackb0x3/DBadger/releases).
+
+| Platform | Formats                                    |
+|----------|--------------------------------------------|
+| Linux    | `.deb` (Debian/Ubuntu), `.rpm` (Fedora/RHEL), `.AppImage` (portable) |
+| macOS    | `.dmg`, `.app.tar.gz`                      |
+| Windows  | `.msi` (Windows Installer), `.exe` (NSIS)  |
+
+> **Note:** Releases are currently unsigned alpha builds. macOS may require right-click → Open on first launch; Windows may show a SmartScreen prompt.
+
+---
+
+## Building from source
+
+### Prerequisites
+
+| Tool            | Minimum version | Notes                                       |
+|-----------------|-----------------|---------------------------------------------|
+| Node.js         | LTS             | Recommend using [nvm](https://github.com/nvm-sh/nvm) |
+| Rust            | stable          | Install via [rustup](https://rustup.rs)     |
+| Tauri CLI       | 2.x             | Installed automatically via `npm ci`        |
+
+**Linux** — additional system packages required:
+
+```sh
+sudo apt-get install -y \
+  libssl-dev pkg-config \
+  libgtk-3-dev libwebkit2gtk-4.1-dev \
+  libappindicator3-dev librsvg2-dev patchelf
+```
+
+### Steps
+
+```sh
+git clone https://github.com/blackb0x3/DBadger.git
+cd DBadger
+
+npm ci
+npx tauri build
+```
+
+Compiled bundles are written to `src-tauri/target/release/bundle/`.
+
+---
+
+## Development
+
+```sh
+npm ci
+npm run dev          # start Vite dev server + Tauri window
+```
+
+### Useful commands
+
+| Command                          | Description                        |
+|----------------------------------|------------------------------------|
+| `npm run dev`                    | Hot-reload dev build               |
+| `npm run build`                  | TypeScript + Vite production build |
+| `npm run test`                   | Vitest unit tests                  |
+| `npm run lint`                   | ESLint                             |
+| `cd src-tauri && cargo test`     | Rust unit tests                    |
+| `cd src-tauri && cargo clippy`   | Rust linting                       |
+| `npm run version:bump <version>` | Sync version across all three manifest files |
+
+### Project layout
+
+```
+DBadger/
+├── src/                   # React + TypeScript frontend
+│   ├── components/        # UI components
+│   ├── hooks/             # Custom React hooks
+│   └── lib/               # Shared utilities, command registry, IPC wrappers
+├── src-tauri/
+│   ├── src/
+│   │   ├── database/      # Per-engine adapters (PostgreSQL, SQLite, MongoDB, Neo4j, Azure SQL)
+│   │   └── lib.rs         # Tauri IPC command handlers
+│   ├── Cargo.toml
+│   └── tauri.conf.json
+├── scripts/
+│   └── bump-version.mjs   # Version bump utility
+└── .github/workflows/
+    ├── ci.yml             # Lint, build, and test on every push and pull request
+    └── release.yml        # Cross-platform builds and GitHub Release on version tags
+```
+
+---
+
+## Releasing
+
+See [RELEASING.md](RELEASING.md) for the full release process.
+
+---
+
+## Recommended IDE setup
+
+[VS Code](https://code.visualstudio.com/) with the following extensions:
+
+- [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode)
+- [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
