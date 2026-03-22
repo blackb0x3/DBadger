@@ -3,227 +3,30 @@ mod mongo;
 mod neo4j;
 mod parsing;
 mod sql;
+pub(crate) mod types;
 
-use std::{collections::HashMap, sync::OnceLock, time::Instant};
+use std::{sync::OnceLock, time::Instant};
 
 use anyhow::Result;
 use async_trait::async_trait;
-use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sqlx::any::install_default_drivers;
 
-use self::azure_sql::AzureSqlAdapter;
+use self::azure_sql::{invalidate_azure_sql_pool, AzureSqlAdapter};
 use self::mongo::{invalidate_mongo_pool, MongoAdapter};
 use self::neo4j::{invalidate_neo4j_pool, Neo4jAdapter};
 pub(crate) use self::parsing::{extract_result_labels, split_sql_statements};
 use self::sql::{invalidate_sql_pool, SqlAdapter, SqlDialect};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "kind")]
-pub enum ConnectionConfig {
-    #[serde(rename = "postgresql", rename_all = "camelCase")]
-    PostgreSql {
-        id: String,
-        name: String,
-        host: String,
-        port: u16,
-        database: String,
-        username: String,
-        password: String,
-        ssl: bool,
-    },
-    #[serde(rename = "sqlite", rename_all = "camelCase")]
-    Sqlite {
-        id: String,
-        name: String,
-        file_path: String,
-    },
-    #[serde(rename = "mongodb", rename_all = "camelCase")]
-    MongoDb {
-        id: String,
-        name: String,
-        connection_string: String,
-        database: Option<String>,
-    },
-    #[serde(rename = "neo4j", rename_all = "camelCase")]
-    Neo4j {
-        id: String,
-        name: String,
-        uri: String,
-        username: String,
-        password: String,
-        database: Option<String>,
-    },
-    #[serde(rename = "azuresql", rename_all = "camelCase")]
-    AzureSql {
-        id: String,
-        name: String,
-        server: String,
-        port: u16,
-        database: String,
-        encrypt: bool,
-        trust_server_certificate: bool,
-        #[serde(default = "default_azure_sql_schema_visibility")]
-        schema_visibility: AzureSqlSchemaVisibility,
-        auth: AzureSqlAuth,
-    },
-}
+pub use types::{
+    AzureSqlAuth, AzureSqlSchemaVisibility, CommandError, ConnectionConfig, ConnectionTestResult,
+    GraphResultData, GraphResultEdge, GraphResultNode, QueryExecutionResult, QueryLogEntry,
+    QueryResultSet, QueryResultSetData, ResultSummary, SchemaNode, SchemaNodeKind, SqlResultColumn,
+};
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub enum AzureSqlSchemaVisibility {
-    #[default]
-    DboOnly,
-    All,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "mode", rename_all = "camelCase")]
-pub enum AzureSqlAuth {
-    Sql {
-        username: String,
-        password: String,
-    },
-    EntraDeveloper,
-    EntraServicePrincipal {
-        tenant_id: String,
-        client_id: String,
-        client_secret: String,
-    },
-    EntraManagedIdentity {
-        client_id: Option<String>,
-    },
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SchemaNode {
-    pub id: String,
-    pub label: String,
-    pub kind: String,
-    pub leaf: bool,
-    pub path: Vec<String>,
-    pub description: Option<String>,
-    pub meta: Option<HashMap<String, String>>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CommandError {
-    pub code: String,
-    pub message: String,
-}
-
-impl CommandError {
-    pub fn new(code: &str, error: anyhow::Error) -> Self {
-        Self {
-            code: code.to_string(),
-            message: format!("{error:#}"),
-        }
-    }
-
-    pub fn cancelled() -> Self {
-        Self {
-            code: "cancelled".to_string(),
-            message: "Query cancelled.".to_string(),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ConnectionTestResult {
-    pub success: bool,
-    pub message: String,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ResultSummary {
-    pub rows: Option<usize>,
-    pub details: Option<Value>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SqlResultColumn {
-    pub key: String,
-    pub name: String,
-    pub data_type: String,
-    pub nullable: Option<bool>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GraphResultNode {
-    pub id: String,
-    pub labels: Vec<String>,
-    pub properties: Map<String, Value>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GraphResultEdge {
-    pub id: String,
-    pub r#type: String,
-    pub start_node_id: String,
-    pub end_node_id: String,
-    pub properties: Map<String, Value>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GraphResultData {
-    pub nodes: Vec<GraphResultNode>,
-    pub edges: Vec<GraphResultEdge>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct QueryExecutionResult {
-    pub result_sets: Vec<QueryResultSet>,
-    pub logs: Vec<QueryLogEntry>,
-    pub execution_time_ms: u64,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct QueryResultSet {
-    pub id: String,
-    pub label: String,
-    pub result: QueryResultSetData,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct QueryLogEntry {
-    pub id: String,
-    pub tone: String,
-    pub title: String,
-    pub message: Option<String>,
-    pub statement_index: Option<usize>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum QueryResultSetData {
-    Table {
-        columns: Vec<SqlResultColumn>,
-        rows: Vec<Map<String, Value>>,
-        row_count: usize,
-        message: Option<String>,
-    },
-    Documents {
-        documents: Vec<Value>,
-        row_count: usize,
-        summary: Option<ResultSummary>,
-        graph: Option<GraphResultData>,
-    },
-    Message {
-        message: String,
-        summary: Option<ResultSummary>,
-    },
-}
+// ---------------------------------------------------------------------------
+// Adapter trait
+// ---------------------------------------------------------------------------
 
 #[async_trait]
 pub trait DatabaseAdapter: Send + Sync {
@@ -231,6 +34,10 @@ pub trait DatabaseAdapter: Send + Sync {
     async fn fetch_schema(&self, node: Option<SchemaNode>) -> Result<Vec<SchemaNode>>;
     async fn execute_query(&self, query: &str, row_limit: Option<usize>) -> Result<QueryExecutionResult>;
 }
+
+// ---------------------------------------------------------------------------
+// Factory
+// ---------------------------------------------------------------------------
 
 pub fn adapter_for(connection: ConnectionConfig) -> Box<dyn DatabaseAdapter> {
     match connection {
@@ -268,6 +75,7 @@ pub fn invalidate_connection_pool(connection_id: &str) {
     invalidate_sql_pool(connection_id);
     invalidate_mongo_pool(connection_id);
     invalidate_neo4j_pool(connection_id);
+    invalidate_azure_sql_pool(connection_id);
 }
 
 pub fn init_sql_drivers() {
@@ -277,19 +85,19 @@ pub fn init_sql_drivers() {
     });
 }
 
-pub(crate) fn default_azure_sql_schema_visibility() -> AzureSqlSchemaVisibility {
-    AzureSqlSchemaVisibility::DboOnly
-}
+// ---------------------------------------------------------------------------
+// Builder helpers (used by adapter implementations)
+// ---------------------------------------------------------------------------
 
 pub(crate) fn sanitize_sql_identifier(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
 }
 
-pub(crate) fn schema_node(kind: &str, label: &str, path: Vec<String>, leaf: bool) -> SchemaNode {
+pub(crate) fn schema_node(kind: SchemaNodeKind, label: &str, path: Vec<String>, leaf: bool) -> SchemaNode {
     SchemaNode {
         id: path.join(":"),
         label: label.to_string(),
-        kind: kind.to_string(),
+        kind,
         leaf,
         path,
         description: None,
