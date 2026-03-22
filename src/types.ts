@@ -197,50 +197,16 @@ export interface ToolWindowDefaultSettings {
 
 export type ToolWindowDefaults = Record<ToolWindowId, ToolWindowDefaultSettings>;
 
-export type AppSettingsPath =
-  | "workspace.tabSwitchingMode"
-  | "workspace.restoreSessionOnLaunch"
-  | "workspace.restoreProjectOnLaunch"
-  | "workspace.restoreScratchpadOnLaunch"
-  | "workspace.confirmBeforeClosingDirtyTabs"
-  | "workspace.confirmBeforeClosingWindow"
-  | "workspace.rememberActiveConnection"
-  | "workspace.defaultNewTabConnectionMode"
-  | "editor.wordWrap"
-  | "editor.lineNumbers"
-  | "editor.renderWhitespace"
-  | "editor.scrollBeyondLastLine"
-  | "editor.tabSize"
-  | "editor.insertSpaces"
-  | "editor.fontSize"
-  | "editor.lineHeight"
-  | "editor.minimap"
-  | "editor.fontLigatures"
-  | "results.showColumnTypes"
-  | "results.showRowNumbers"
-  | "results.rowLimit"
-  | "results.initialActivePane"
-  | "results.rememberLastOutputFormat"
-  | "results.defaultOutputFormats.postgresql"
-  | "results.defaultOutputFormats.sqlite"
-  | "results.defaultOutputFormats.mongodb"
-  | "results.defaultOutputFormats.neo4j"
-  | "results.defaultOutputFormats.azuresql"
-  | "layout.toolWindowDefaults.projectFiles.openOnStartup"
-  | "layout.toolWindowDefaults.projectFiles.defaultSide"
-  | "layout.toolWindowDefaults.databaseSchemas.openOnStartup"
-  | "layout.toolWindowDefaults.databaseSchemas.defaultSide"
-  | "layout.toolWindowDefaults.searchResults.openOnStartup"
-  | "layout.toolWindowDefaults.searchResults.defaultSide"
-  | "layout.editorResultsPaneRatio"
-  | "notifications.maxVisibleToasts"
-  | "notifications.successToastDurationMs"
-  | "notifications.errorToastDurationMs"
-  | "appearance.appColorScheme"
-  | "appearance.editorColorScheme"
-  | "project.showHiddenFiles"
-  | "project.fileFilterMode"
-  | "project.restoreExpandedFolders";
+/** Derive all leaf dot-notation paths from a nested object type. */
+type PathsOf<T, P extends string = ""> = T extends object
+  ? {
+      [K in keyof T & string]: T[K] extends object
+        ? PathsOf<T[K], `${P}${K}.`>
+        : `${P}${K}`;
+    }[keyof T & string]
+  : never;
+
+export type AppSettingsPath = PathsOf<AppSettings>;
 
 export interface StoredAppSettings {
   version: 3;
@@ -445,15 +411,19 @@ export interface CommandError {
   message: string;
 }
 
+function isMessageObject(e: unknown): e is { message: string } {
+  return (
+    typeof e === "object" &&
+    e !== null &&
+    "message" in e &&
+    typeof (e as Record<string, unknown>).message === "string"
+  );
+}
+
 /** Extract a human-readable message from a Tauri invoke error. */
 export function extractErrorMessage(error: unknown): string {
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "message" in error &&
-    typeof (error as CommandError).message === "string"
-  ) {
-    return (error as CommandError).message;
+  if (isMessageObject(error)) {
+    return error.message;
   }
   if (error instanceof Error) {
     return error.message;
