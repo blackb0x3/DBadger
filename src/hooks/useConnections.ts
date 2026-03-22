@@ -1,16 +1,20 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { loadConnections, saveConnections } from "../lib/connections";
 import { invokeFetchSchema, invokeTestConnection } from "../lib/ipc";
 import { upsertConnection } from "../lib/tabs";
 import type { AppToast, ConnectionConfig, ConnectionTestResult, SchemaNode } from "../types";
+import { extractErrorMessage } from "../types";
 
-export function useConnections(_pushToast: (toast: Omit<AppToast, "id">) => void) {
+export function useConnections(pushToast: (toast: Omit<AppToast, "id">) => void) {
   const [connections, setConnections] = useState<ConnectionConfig[]>([]);
   const [loadingConnections, setLoadingConnections] = useState(true);
   const [activeConnectionId, setActiveConnectionId] = useState<string>();
 
-  const activeConnection = connections.find((entry) => entry.id === activeConnectionId);
+  const activeConnection = useMemo(
+    () => connections.find((entry) => entry.id === activeConnectionId),
+    [connections, activeConnectionId],
+  );
 
   async function initConnections(): Promise<ConnectionConfig[]> {
     return loadConnections();
@@ -27,13 +31,26 @@ export function useConnections(_pushToast: (toast: Omit<AppToast, "id">) => void
   }
 
   async function persistConnections(nextConnections: ConnectionConfig[]) {
-    await saveConnections(nextConnections);
-    setConnections(nextConnections);
+    try {
+      await saveConnections(nextConnections);
+      setConnections(nextConnections);
+    } catch (error) {
+      pushToast({
+        tone: "error",
+        title: "Could not save connections",
+        message: extractErrorMessage(error),
+      });
+      throw error;
+    }
   }
 
   async function handleSaveConnection(connection: ConnectionConfig) {
     const nextConnections = upsertConnection(connections, connection);
-    await persistConnections(nextConnections);
+    try {
+      await persistConnections(nextConnections);
+    } catch {
+      return;
+    }
     void invoke("clear_connection_pool", { connectionId: connection.id });
     if (!activeConnectionId) {
       setActiveConnectionId(connection.id);
@@ -42,7 +59,11 @@ export function useConnections(_pushToast: (toast: Omit<AppToast, "id">) => void
 
   async function handleDeleteConnection(connectionId: string) {
     const nextConnections = connections.filter((c) => c.id !== connectionId);
-    await persistConnections(nextConnections);
+    try {
+      await persistConnections(nextConnections);
+    } catch {
+      return;
+    }
     void invoke("clear_connection_pool", { connectionId });
     if (activeConnectionId === connectionId) {
       setActiveConnectionId(nextConnections[0]?.id);
