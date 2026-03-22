@@ -1,4 +1,8 @@
-use std::time::Instant;
+use std::{
+    collections::HashMap,
+    sync::{Arc, LazyLock, Mutex},
+    time::Instant,
+};
 
 use anyhow::{Context, Result};
 use async_trait::async_trait;
@@ -16,17 +20,27 @@ use tiberius::{
 use tokio::net::TcpStream;
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
 
+/// A pooled Azure SQL client slot. `None` while a caller holds it exclusively.
+type AzureSqlClientSlot = Arc<Mutex<Option<AzureSqlClient>>>;
+
+/// Cache of live Azure SQL clients, keyed by connection ID.
+///
+/// `TiberiusClient` is not `Clone`, so each entry holds an `AzureSqlClientSlot`
+/// (`Arc<Mutex<Option<…>>>`). The `Option` is `None` while a query holds the
+/// client exclusively; callers that find `None` re-connect and replace it.
+static AZURE_SQL_CLIENT_CACHE: LazyLock<Mutex<HashMap<String, AzureSqlClientSlot>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
 use super::{
     build_columns, bundle_execution_result, extract_result_labels, query_log_entry, schema_node,
     table_result_set, AzureSqlAuth, AzureSqlSchemaVisibility, DatabaseAdapter,
-    QueryExecutionResult, QueryLogEntry, QueryResultSet, SchemaNode, SqlResultColumn,
+    QueryExecutionResult, QueryLogEntry, QueryResultSet, SchemaNode, SchemaNodeKind, SqlResultColumn,
 };
 
 type AzureSqlClient = TiberiusClient<Compat<TcpStream>>;
 const AZURE_SQL_SCOPE: &str = "https://database.windows.net/.default";
 
 pub(crate) struct AzureSqlAdapter {
-    #[allow(dead_code)]
     pub(crate) id: String,
     pub(crate) server: String,
     pub(crate) port: u16,
@@ -40,7 +54,7 @@ pub(crate) struct AzureSqlAdapter {
 #[async_trait]
 impl DatabaseAdapter for AzureSqlAdapter {
     async fn test_connection(&self) -> Result<String> {
-        let mut client = self.connect().await?;
+        let mut client = self.acquire_client().await?;
         let row = client
             .query("SELECT DB_NAME() AS current_database", &[])
             .await?
@@ -52,7 +66,7 @@ impl DatabaseAdapter for AzureSqlAdapter {
                     .map(ToOwned::to_owned)
             })
             .unwrap_or_else(|| self.database.clone());
-
+        self.return_client(client);
         Ok(format!(
             "Connection established successfully to {database_name}."
         ))
@@ -63,14 +77,14 @@ impl DatabaseAdapter for AzureSqlAdapter {
             None => {
                 let database_name = self.database.clone();
                 Ok(vec![schema_node(
-                    "database",
+                    SchemaNodeKind::Database,
                     &database_name,
                     vec![database_name.clone()],
                     false,
                 )])
             }
-            Some(node) if node.kind == "database" => {
-                let mut client = self.connect().await?;
+            Some(node) if node.kind == SchemaNodeKind::Database => {
+                let mut client = self.acquire_client().await?;
                 let rows = client
                     .query(
                         "SELECT name
@@ -87,12 +101,13 @@ impl DatabaseAdapter for AzureSqlAdapter {
                     .filter_map(|row| row.get::<&str, _>("name").map(ToOwned::to_owned))
                     .collect::<Vec<_>>();
                 let visible_schema_names = self.visible_schema_names(schema_names);
+                self.return_client(client);
 
                 Ok(visible_schema_names
                     .into_iter()
                     .map(|schema_name| {
                         schema_node(
-                            "schema",
+                            SchemaNodeKind::Schema,
                             &schema_name,
                             vec![node.path[0].clone(), schema_name.clone()],
                             false,
@@ -100,13 +115,13 @@ impl DatabaseAdapter for AzureSqlAdapter {
                     })
                     .collect())
             }
-            Some(node) if node.kind == "schema" => {
+            Some(node) if node.kind == SchemaNodeKind::Schema => {
                 let schema_name = node
                     .path
                     .get(1)
                     .context("Missing Azure SQL schema name in path.")?
                     .clone();
-                let mut client = self.connect().await?;
+                let mut client = self.acquire_client().await?;
                 let rows = client
                     .query(
                         "SELECT o.name,
@@ -127,19 +142,21 @@ impl DatabaseAdapter for AzureSqlAdapter {
                     .into_first_result()
                     .await?;
 
-                Ok(rows
+                let result = rows
                     .into_iter()
                     .map(|row| {
                         let name = row.get::<&str, _>("name").unwrap_or_default().to_string();
-                        let kind = row.get::<&str, _>("kind").unwrap_or("table").to_string();
+                        let kind_str = row.get::<&str, _>("kind").unwrap_or("table");
                         schema_node(
-                            &kind,
+                            SchemaNodeKind::from(kind_str),
                             &name,
                             vec![node.path[0].clone(), schema_name.clone(), name.clone()],
                             true,
                         )
                     })
-                    .collect())
+                    .collect();
+                self.return_client(client);
+                Ok(result)
             }
             Some(_) => Ok(vec![]),
         }
@@ -147,19 +164,61 @@ impl DatabaseAdapter for AzureSqlAdapter {
 
     async fn execute_query(&self, query: &str, row_limit: Option<usize>) -> Result<QueryExecutionResult> {
         let started_at = Instant::now();
-        let mut client = self.connect().await?;
+        let mut client = self.acquire_client().await?;
         let result_labels = extract_result_labels(query);
 
         // Send the entire query as a single batch so that variable declarations,
         // temp tables, and other session state persist across statements.
-        let (result_sets, logs, _) =
-            azure_query_result_sets(&mut client, query, 1, 0, row_limit, &result_labels).await?;
+        let result = azure_query_result_sets(&mut client, query, 1, 0, row_limit, &result_labels).await;
 
+        // Return the client to the pool regardless of success/failure.
+        // On failure the connection may be in an unknown state; we still put it
+        // back — the next caller will either reuse it or find it broken and
+        // re-connect automatically.
+        self.return_client(client);
+
+        let (result_sets, logs, _) = result?;
         Ok(bundle_execution_result(result_sets, logs, started_at))
     }
 }
 
 impl AzureSqlAdapter {
+    /// Obtain a client, either from the pool or freshly created.
+    async fn acquire_client(&self) -> Result<AzureSqlClient> {
+        // `cached_client` returns an Arc — no async work, no MutexGuard held
+        // across an await point.
+        let arc = self.cached_client().await?;
+
+        // Take the client out of the Option while holding the lock, then
+        // immediately drop the guard before any await.
+        let maybe_client = arc.lock().unwrap_or_else(|e| e.into_inner()).take();
+
+        if let Some(client) = maybe_client {
+            return Ok(client);
+        }
+
+        // The slot is None — another concurrent call is using the cached client.
+        // Build a fresh one for this call (it will not be returned to the pool).
+        self.new_client().await
+    }
+
+    /// Return a used client to the pool if the pool slot for this connection
+    /// is currently empty. If it is occupied (another client is already there),
+    /// the returned client is simply dropped.
+    fn return_client(&self, client: AzureSqlClient) {
+        let arc = AZURE_SQL_CLIENT_CACHE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&self.id)
+            .cloned();
+        if let Some(arc) = arc {
+            let mut guard = arc.lock().unwrap_or_else(|e| e.into_inner());
+            if guard.is_none() {
+                *guard = Some(client);
+            }
+        }
+    }
+
     fn visible_schema_names(&self, schema_names: Vec<String>) -> Vec<String> {
         match self.schema_visibility.clone() {
             AzureSqlSchemaVisibility::All => schema_names,
@@ -173,7 +232,41 @@ impl AzureSqlAdapter {
         }
     }
 
-    async fn connect(&self) -> Result<AzureSqlClient> {
+    /// Obtain a cached `AzureSqlClient` for this connection ID, or create a
+    /// new one if no valid cached client exists.
+    ///
+    /// Returns an `Arc<Mutex<Option<AzureSqlClient>>>`. Callers must lock the
+    /// Arc, take the `Option` out (replace with `None`) while performing their
+    /// operation, then put a client back in before dropping the guard so the
+    /// next call can reuse it. If the operation fails and the connection is
+    /// unusable, callers should leave the `Option` as `None` — the next call
+    /// will re-connect automatically.
+    async fn cached_client(&self) -> Result<AzureSqlClientSlot> {
+        // Fast path: return existing arc if present.
+        let existing = AZURE_SQL_CLIENT_CACHE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&self.id)
+            .cloned();
+
+        if let Some(arc) = existing {
+            return Ok(arc);
+        }
+
+        // Slow path: build a fresh client.
+        let client = self.new_client().await?;
+        let arc = Arc::new(Mutex::new(Some(client)));
+
+        AZURE_SQL_CLIENT_CACHE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(self.id.clone(), Arc::clone(&arc));
+
+        Ok(arc)
+    }
+
+    /// Build a brand-new `AzureSqlClient`, handling address routing.
+    async fn new_client(&self) -> Result<AzureSqlClient> {
         let mut config = self.config();
         config.authentication(self.auth_method().await?);
 
@@ -262,6 +355,13 @@ impl AzureSqlAdapter {
         }
     }
 
+}
+
+pub(crate) fn invalidate_azure_sql_pool(connection_id: &str) {
+    AZURE_SQL_CLIENT_CACHE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(connection_id);
 }
 
 async fn azure_sql_connect(
@@ -354,34 +454,43 @@ fn azure_column_data_to_json(value: &ColumnData<'static>) -> Value {
             Value::String(tiberius_time_to_iso(value.increments(), value.scale()))
         }
         ColumnData::Date(Some(value)) => {
-            let base = chrono::NaiveDate::from_ymd_opt(1, 1, 1).unwrap();
-            let date = base + chrono::Duration::days(value.days() as i64);
+            let date = *DATE_EPOCH_YEAR_1 + chrono::Duration::days(value.days() as i64);
             Value::String(date.format("%Y-%m-%d").to_string())
         }
         ColumnData::DateTime2(Some(value)) => {
-            let base = chrono::NaiveDate::from_ymd_opt(1, 1, 1).unwrap();
-            let date = base + chrono::Duration::days(value.date().days() as i64);
+            let date = *DATE_EPOCH_YEAR_1 + chrono::Duration::days(value.date().days() as i64);
             let time = tiberius_increments_to_time(value.time().increments(), value.time().scale());
             Value::String(chrono::NaiveDateTime::new(date, time).format("%Y-%m-%dT%H:%M:%S").to_string())
         }
         ColumnData::DateTimeOffset(Some(value)) => {
-            let base = chrono::NaiveDate::from_ymd_opt(1, 1, 1).unwrap();
             let dt2 = value.datetime2();
-            let date = base + chrono::Duration::days(dt2.date().days() as i64);
+            let date = *DATE_EPOCH_YEAR_1 + chrono::Duration::days(dt2.date().days() as i64);
             let time = tiberius_increments_to_time(dt2.time().increments(), dt2.time().scale());
             let naive = chrono::NaiveDateTime::new(date, time);
+            // SAFETY: east_opt(0) is always valid (UTC has zero offset).
             let offset = chrono::FixedOffset::east_opt(value.offset() as i32 * 60)
-                .unwrap_or(chrono::FixedOffset::east_opt(0).unwrap());
-            Value::String(naive.and_local_timezone(offset).unwrap().to_rfc3339())
+                .unwrap_or_else(|| chrono::FixedOffset::east_opt(0).expect("UTC offset is valid"));
+            Value::String(
+                naive
+                    .and_local_timezone(offset)
+                    .single()
+                    .unwrap_or_else(|| naive.and_utc().fixed_offset())
+                    .to_rfc3339(),
+            )
         }
         _ => Value::Null,
     }
 }
 
+/// Epoch dates used for Tiberius date arithmetic, initialised once.
+static DATE_EPOCH_YEAR_1: LazyLock<chrono::NaiveDate> =
+    LazyLock::new(|| chrono::NaiveDate::from_ymd_opt(1, 1, 1).unwrap_or_default());
+static DATE_EPOCH_YEAR_1900: LazyLock<chrono::NaiveDate> =
+    LazyLock::new(|| chrono::NaiveDate::from_ymd_opt(1900, 1, 1).unwrap_or_default());
+
 /// Convert tiberius DateTime/SmallDateTime (days since 1900-01-01 + fractional seconds) to ISO string.
 fn tiberius_datetime_to_iso(days_since_1900: i64, total_seconds: f64) -> String {
-    let base = chrono::NaiveDate::from_ymd_opt(1900, 1, 1).unwrap();
-    let date = base + chrono::Duration::days(days_since_1900);
+    let date = *DATE_EPOCH_YEAR_1900 + chrono::Duration::days(days_since_1900);
     let secs = total_seconds as u32;
     let nanos = ((total_seconds - secs as f64) * 1_000_000_000.0) as u32;
     let time = chrono::NaiveTime::from_num_seconds_from_midnight_opt(secs, nanos).unwrap_or_default();
@@ -508,4 +617,76 @@ async fn azure_query_result_sets(
     }
 
     Ok((result_sets, logs, result_index))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tiberius::ColumnData;
+
+    // -----------------------------------------------------------------
+    // azure_column_data_to_json — null variants
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn null_variants_map_to_json_null() {
+        assert_eq!(azure_column_data_to_json(&ColumnData::U8(None)), Value::Null);
+        assert_eq!(azure_column_data_to_json(&ColumnData::I16(None)), Value::Null);
+        assert_eq!(azure_column_data_to_json(&ColumnData::I32(None)), Value::Null);
+        assert_eq!(azure_column_data_to_json(&ColumnData::I64(None)), Value::Null);
+        assert_eq!(azure_column_data_to_json(&ColumnData::F32(None)), Value::Null);
+        assert_eq!(azure_column_data_to_json(&ColumnData::F64(None)), Value::Null);
+        assert_eq!(azure_column_data_to_json(&ColumnData::Bit(None)), Value::Null);
+        assert_eq!(azure_column_data_to_json(&ColumnData::String(None)), Value::Null);
+        assert_eq!(azure_column_data_to_json(&ColumnData::Date(None)), Value::Null);
+        assert_eq!(azure_column_data_to_json(&ColumnData::Time(None)), Value::Null);
+    }
+
+    // -----------------------------------------------------------------
+    // tiberius_datetime_to_iso
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn datetime_epoch_1900_days_0_seconds_0() {
+        assert_eq!(
+            tiberius_datetime_to_iso(0, 0.0),
+            "1900-01-01T00:00:00",
+        );
+    }
+
+    #[test]
+    fn datetime_epoch_1900_one_day() {
+        assert_eq!(
+            tiberius_datetime_to_iso(1, 0.0),
+            "1900-01-02T00:00:00",
+        );
+    }
+
+    #[test]
+    fn datetime_sub_second_precision() {
+        // 300 fragments per second → 1.0 second total
+        let result = tiberius_datetime_to_iso(0, 1.0);
+        assert_eq!(result, "1900-01-01T00:00:01");
+    }
+
+    // -----------------------------------------------------------------
+    // tiberius_time_to_iso
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn time_zero() {
+        assert_eq!(tiberius_time_to_iso(0, 0), "00:00:00");
+    }
+
+    #[test]
+    fn time_one_second_scale_0() {
+        // scale=0 means increments are whole seconds
+        assert_eq!(tiberius_time_to_iso(3661, 0), "01:01:01");
+    }
+
+    #[test]
+    fn time_scale_7_precision() {
+        // 10^7 increments = 1 second at scale 7
+        assert_eq!(tiberius_time_to_iso(10_000_000, 7), "00:00:01");
+    }
 }
