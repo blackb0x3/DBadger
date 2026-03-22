@@ -440,7 +440,7 @@ function SettingsPageView({
                   key={field.id}
                   field={field}
                   saving={saving}
-                  value={getAppSettingValue(draftSettings, field.path)}
+                  value={getAppSettingValue(draftSettings, field.path)!}
                   onChange={(nextValue) => onChange(field, nextValue)}
                 />
               ))}
