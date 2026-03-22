@@ -51,7 +51,7 @@ export function ProjectBrowser({
   const rootState = treeState[project.rootPath];
 
   return (
-    <section className="db-panel-muted overflow-hidden rounded-2xl border">
+    <section className="db-panel-muted flex h-full flex-col overflow-hidden rounded-2xl border">
       <div className="border-b border-[color:var(--db-border-strong)] px-3 py-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
@@ -92,7 +92,7 @@ export function ProjectBrowser({
         </div>
       </div>
 
-      <div className="px-1.5 py-1.5">
+      <div className="min-h-0 flex-1 overflow-auto px-1.5 py-1.5">
         <button
           type="button"
           className="db-tree-button flex w-full items-center gap-1.5 rounded-xl px-2 py-1.5 text-left text-[13px] transition"
