@@ -1,0 +1,314 @@
+import { join } from "@tauri-apps/api/path";
+import { message } from "@tauri-apps/plugin-dialog";
+import {
+  isFileQueryTab,
+  isQueryTabDirty,
+  makeFileQueryTab,
+} from "../lib/query";
+import {
+  pickQueryFile,
+  promptSaveQueryFile,
+  readQueryFile,
+  writeQueryFile,
+} from "../lib/projectFiles";
+import type { AppSettings, AppToast, QueryTab } from "../types";
+import { extractErrorMessage } from "../types";
+
+export function useFileOperations(
+  tabs: QueryTab[],
+  activeTab: QueryTab | undefined,
+  projectRootPath: string | undefined,
+  activeConnectionId: string | undefined,
+  settings: AppSettings,
+  pushToast: (toast: Omit<AppToast, "id">) => void,
+  setTabs: React.Dispatch<React.SetStateAction<QueryTab[]>>,
+  setActiveTabId: (id: string) => void,
+  callbacks?: {
+    onFileOpened?: (file: { path: string; name: string }) => void;
+    onFileSaved?: (file: { path: string; name: string }) => void;
+  },
+) {
+  async function openFile(path: string) {
+    const existingTab = tabs.find(
+      (tab) => isFileQueryTab(tab) && tab.source.path === path,
+    );
+
+    if (existingTab) {
+      setActiveTabId(existingTab.id);
+      callbacks?.onFileOpened?.({
+        path,
+        name: existingTab.title,
+      });
+      return true;
+    }
+
+    try {
+      const file = await readQueryFile(path);
+      const nextTab = makeFileQueryTab({
+        path: file.path,
+        title: file.name,
+        query: file.query,
+        connectionId: activeConnectionId,
+      });
+      setTabs((current) => [...current, nextTab]);
+      setActiveTabId(nextTab.id);
+      callbacks?.onFileOpened?.({
+        path: file.path,
+        name: file.name,
+      });
+      return true;
+    } catch (error) {
+      pushToast({
+        tone: "error",
+        title: "Could not open file",
+        message: extractErrorMessage(error),
+      });
+      return false;
+    }
+  }
+
+  async function openFilePicker() {
+    try {
+      const path = await pickQueryFile(projectRootPath);
+
+      if (!path) {
+        return;
+      }
+
+      await openFile(path);
+    } catch (error) {
+      pushToast({
+        tone: "error",
+        title: "Could not open file",
+        message: extractErrorMessage(error),
+      });
+    }
+  }
+
+  async function saveActiveTab() {
+    if (!activeTab) {
+      return false;
+    }
+
+    return saveTab(activeTab);
+  }
+
+  async function saveActiveTabAs() {
+    if (!activeTab) {
+      return false;
+    }
+
+    return saveTabAs(activeTab);
+  }
+
+  async function saveAllTabs() {
+    const saveCandidates = tabs.filter((tab) =>
+      isFileQueryTab(tab) ? isQueryTabDirty(tab) : true,
+    );
+    let savedCount = 0;
+
+    for (const tab of saveCandidates) {
+      const saved = await saveTab(tab, { notifySuccess: false });
+
+      if (!saved) {
+        pushToast({
+          tone: "info",
+          title: "Save All canceled",
+          message:
+            savedCount > 0
+              ? `${savedCount} tab${savedCount === 1 ? "" : "s"} saved before canceling.`
+              : "No tabs were saved.",
+        });
+        return savedCount;
+      }
+
+      savedCount += 1;
+    }
+
+    pushToast({
+      tone: "success",
+      title: "Save All finished",
+      message:
+        savedCount > 0
+          ? `${savedCount} tab${savedCount === 1 ? "" : "s"} saved.`
+          : "Nothing needed saving.",
+    });
+
+    return savedCount;
+  }
+
+  async function saveDirtyFileTabs() {
+    let savedCount = 0;
+
+    for (const tab of tabs) {
+      if (!isFileQueryTab(tab) || !isQueryTabDirty(tab)) {
+        continue;
+      }
+
+      const saved = await saveTab(tab, { notifySuccess: false });
+
+      if (!saved) {
+        return false;
+      }
+
+      savedCount += 1;
+    }
+
+    if (savedCount > 0) {
+      pushToast({
+        tone: "success",
+        title: "Files saved",
+        message: `${savedCount} file tab${savedCount === 1 ? "" : "s"} saved.`,
+      });
+    }
+
+    return true;
+  }
+
+  async function saveTab(
+    tab: QueryTab,
+    options?: { notifySuccess?: boolean },
+  ) {
+    if (isFileQueryTab(tab)) {
+      return saveTabToPath(tab, tab.source.path, options);
+    }
+
+    return saveTabAs(tab, options);
+  }
+
+  async function saveTabAs(
+    tab: QueryTab,
+    options?: { notifySuccess?: boolean },
+  ) {
+    try {
+      const defaultPath = isFileQueryTab(tab)
+        ? tab.source.path
+        : projectRootPath
+          ? await join(
+              projectRootPath,
+              `${sanitizeFileName(tab.title || "query")}.sql`,
+            )
+          : undefined;
+      const selectedPath = await promptSaveQueryFile(defaultPath);
+
+      if (!selectedPath) {
+        return false;
+      }
+
+      return saveTabToPath(tab, selectedPath, options);
+    } catch (error) {
+      pushToast({
+        tone: "error",
+        title: "Could not save file",
+        message: extractErrorMessage(error),
+      });
+      return false;
+    }
+  }
+
+  async function saveTabToPath(
+    tab: QueryTab,
+    path: string,
+    options?: { notifySuccess?: boolean },
+  ) {
+    try {
+      const savedFile = await writeQueryFile(path, tab.query);
+
+      setTabs((current) =>
+        current.map((entry) =>
+          entry.id === tab.id
+            ? {
+                ...entry,
+                title: savedFile.name,
+                source: {
+                  kind: "file" as const,
+                  path: savedFile.path,
+                },
+                savedQuery: tab.query,
+              }
+            : entry,
+        ),
+      );
+
+      callbacks?.onFileSaved?.({
+        path: savedFile.path,
+        name: savedFile.name,
+      });
+
+      if (options?.notifySuccess ?? true) {
+        pushToast({
+          tone: "success",
+          title: "File saved",
+          message: savedFile.path,
+        });
+      }
+
+      return true;
+    } catch (error) {
+      pushToast({
+        tone: "error",
+        title: "Could not save file",
+        message: extractErrorMessage(error),
+      });
+      return false;
+    }
+  }
+
+  async function closeTabWithConfirm(
+    tabId: string,
+    onClose: (tabId: string) => void,
+  ) {
+    const tabToClose = tabs.find((tab) => tab.id === tabId);
+
+    if (
+      tabToClose &&
+      isQueryTabDirty(tabToClose) &&
+      settings.workspace.confirmBeforeClosingDirtyTabs
+    ) {
+      const closeDecision = await message(
+        `Save changes to ${tabToClose.title} before closing?`,
+        {
+          title: "Unsaved changes",
+          kind: "warning",
+          buttons: {
+            yes: "Save",
+            no: "Discard",
+            cancel: "Cancel",
+          },
+        },
+      );
+
+      if (closeDecision === "Cancel") {
+        return false;
+      }
+
+      if (closeDecision === "Save") {
+        const saved = await saveTab(tabToClose);
+
+        if (!saved) {
+          return false;
+        }
+      }
+    }
+
+    onClose(tabId);
+    return true;
+  }
+
+  return {
+    openFile,
+    openFilePicker,
+    saveActiveTab,
+    saveActiveTabAs,
+    saveAllTabs,
+    saveDirtyFileTabs,
+    saveTab,
+    closeTabWithConfirm,
+  };
+}
+
+function sanitizeFileName(value: string) {
+  const trimmed = value.trim();
+  const sanitized = trimmed.replace(/[<>:"/\\|?*]/g, "-");
+  return sanitized.length > 0 ? sanitized : "query";
+}
