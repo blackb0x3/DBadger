@@ -45,6 +45,13 @@ export function useProjectWorkspace(
     void loadDirectory(path);
   });
 
+  // Wrap the callback in useEffectEvent so the effect below doesn't need to
+  // list it as a dependency — the latest reference is always captured without
+  // re-running the effect whenever App.tsx re-renders.
+  const notifyExpandedPathsChange = useEffectEvent((paths: string[]) => {
+    onExpandedPathsChange(paths);
+  });
+
   useEffect(() => {
     if (!activeProject) {
       return;
@@ -87,11 +94,10 @@ export function useProjectWorkspace(
       : [];
 
     if (!areStringArraysEqual(nextExpandedPaths, savedExpandedPaths)) {
-      onExpandedPathsChange(nextExpandedPaths);
+      notifyExpandedPathsChange(nextExpandedPaths);
     }
   }, [
     activeProject,
-    onExpandedPathsChange,
     restoreExpandedFolders,
     savedExpandedPaths,
     treeState,

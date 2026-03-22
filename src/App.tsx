@@ -1,6 +1,6 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useCallback, useEffect, useEffectEvent, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
 
 import { AppMenu } from "./components/AppMenu";
 import { ConnectionManager } from "./components/ConnectionManager";
@@ -12,6 +12,7 @@ import { SplitPane } from "./components/SplitPane";
 import { ToastViewport } from "./components/ToastViewport";
 import { useAppSettings } from "./hooks/useAppSettings";
 import { useConnections } from "./hooks/useConnections";
+import { useModalState } from "./hooks/useModalState";
 import { useProjectWorkspace } from "./hooks/useProjectWorkspace";
 import { useProjectSearch } from "./hooks/useProjectSearch";
 import { useQueryTabs } from "./hooks/useQueryTabs";
@@ -52,10 +53,6 @@ const WHATS_NEW_URL = "https://github.com/blackb0x3/DBadger/releases";
 
 function App() {
   const [isAppMenuOpen, setIsAppMenuOpen] = useState(false);
-  const [isAboutOpen, setIsAboutOpen] = useState(false);
-  const [isConnectionManagerOpen, setIsConnectionManagerOpen] = useState(false);
-  const [isKeyboardShortcutsOpen, setIsKeyboardShortcutsOpen] = useState(false);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [editorCommands, setEditorCommands] = useState<EditorCommandBridge | null>(
     null,
   );
@@ -63,10 +60,22 @@ function App() {
     null,
   );
   const [searchFocusNonce, setSearchFocusNonce] = useState(0);
-  const [windowCloseConfirmMode, setWindowCloseConfirmMode] = useState<
-    "confirmClose" | "unsavedChanges" | null
-  >(null);
-  const [closingWindow, setClosingWindow] = useState(false);
+
+  const {
+    isAboutOpen,
+    setIsAboutOpen,
+    isConnectionManagerOpen,
+    setIsConnectionManagerOpen,
+    isKeyboardShortcutsOpen,
+    setIsKeyboardShortcutsOpen,
+    isSettingsOpen,
+    setIsSettingsOpen,
+    windowCloseConfirmMode,
+    setWindowCloseConfirmMode,
+    closingWindow,
+    setClosingWindow,
+    isModalOpen,
+  } = useModalState();
 
   const { toasts, pushToast, dismissToast, configureToasts } = useToasts();
   const {
@@ -117,22 +126,6 @@ function App() {
     restoreExpandedFolders: settings.project.restoreExpandedFolders,
     savedExpandedPaths: settings.project.expandedPaths,
   });
-
-  const isModalOpen = useCallback(
-    () =>
-      isAboutOpen ||
-      isConnectionManagerOpen ||
-      isKeyboardShortcutsOpen ||
-      isSettingsOpen ||
-      windowCloseConfirmMode !== null,
-    [
-      isAboutOpen,
-      isConnectionManagerOpen,
-      isKeyboardShortcutsOpen,
-      isSettingsOpen,
-      windowCloseConfirmMode,
-    ],
-  );
 
   const {
     tabs,
@@ -220,7 +213,19 @@ function App() {
   const searchResultsSide =
     getToolWindowSide(settings.layout.toolWindows, "searchResults") ?? "left";
 
-  const toolWindowContext: ToolWindowRenderContext = {
+  const handleSearch = useCallback(() => {
+    void runSearch();
+  }, [runSearch]);
+
+  const handleSearchOpenFile = useCallback((path: string) => {
+    void openFile(path);
+  }, [openFile]);
+
+  const handleOpenConnectionManager = useCallback(() => {
+    setIsConnectionManagerOpen(true);
+  }, [setIsConnectionManagerOpen]);
+
+  const toolWindowContext: ToolWindowRenderContext = useMemo(() => ({
     projectFiles: {
       project: activeProject,
       treeState: projectTreeState,
@@ -242,16 +247,32 @@ function App() {
       focusNonce: searchFocusNonce,
       onQueryChange: setSearchQuery,
       onCaseSensitiveChange: setSearchCaseSensitive,
-      onSearch: () => {
-        void runSearch();
-      },
+      onSearch: handleSearch,
       onCancel: cancelSearch,
-      onOpenFile: (path) => {
-        void openFile(path);
-      },
+      onOpenFile: handleSearchOpenFile,
     },
-    onOpenConnectionManager: () => setIsConnectionManagerOpen(true),
-  };
+    onOpenConnectionManager: handleOpenConnectionManager,
+  }), [
+    activeProject,
+    projectTreeState,
+    openProject,
+    closeProject,
+    refreshProject,
+    toggleProjectNode,
+    openFile,
+    connections,
+    activeConnectionId,
+    setActiveConnectionId,
+    handleLoadSchema,
+    searchState,
+    searchFocusNonce,
+    setSearchQuery,
+    setSearchCaseSensitive,
+    handleSearch,
+    cancelSearch,
+    handleSearchOpenFile,
+    handleOpenConnectionManager,
+  ]);
 
   const initializeApp = useEffectEvent(async () => {
     const [connectionsResult, settingsResult] = await Promise.allSettled([
