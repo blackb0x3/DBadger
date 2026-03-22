@@ -15,7 +15,7 @@ static MONGO_CLIENT_CACHE: std::sync::LazyLock<Mutex<HashMap<String, MongoClient
 
 use super::{
     schema_node, single_execution_result, DatabaseAdapter, QueryExecutionResult,
-    QueryResultSetData, ResultSummary, SchemaNode,
+    QueryResultSetData, ResultSummary, SchemaNode, SchemaNodeKind,
 };
 
 pub(crate) struct MongoAdapter {
@@ -55,10 +55,10 @@ impl DatabaseAdapter for MongoAdapter {
                 let databases = client.list_database_names().await?;
                 Ok(databases
                     .into_iter()
-                    .map(|name| schema_node("database", &name, vec![name.clone()], false))
+                    .map(|name| schema_node(SchemaNodeKind::Database, &name, vec![name.clone()], false))
                     .collect())
             }
-            Some(node) if node.kind == "database" => {
+            Some(node) if node.kind == SchemaNodeKind::Database => {
                 let database_name = node
                     .path
                     .first()
@@ -71,7 +71,7 @@ impl DatabaseAdapter for MongoAdapter {
                     .into_iter()
                     .map(|name| {
                         schema_node(
-                            "collection",
+                            SchemaNodeKind::Collection,
                             &name,
                             vec![database_name.clone(), name.clone()],
                             true,
@@ -395,7 +395,7 @@ impl DatabaseAdapter for MongoAdapter {
 
 impl MongoAdapter {
     async fn client(&self) -> Result<MongoClient> {
-        if let Some(client) = MONGO_CLIENT_CACHE.lock().unwrap().get(&self.id).cloned() {
+        if let Some(client) = MONGO_CLIENT_CACHE.lock().unwrap_or_else(|e| e.into_inner()).get(&self.id).cloned() {
             return Ok(client);
         }
 
@@ -405,14 +405,14 @@ impl MongoAdapter {
 
         MONGO_CLIENT_CACHE
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .insert(self.id.clone(), client.clone());
         Ok(client)
     }
 }
 
 pub(crate) fn invalidate_mongo_pool(connection_id: &str) {
-    MONGO_CLIENT_CACHE.lock().unwrap().remove(connection_id);
+    MONGO_CLIENT_CACHE.lock().unwrap_or_else(|e| e.into_inner()).remove(connection_id);
 }
 
 fn value_to_document(value: Value) -> Result<Document> {

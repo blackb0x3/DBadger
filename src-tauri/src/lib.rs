@@ -55,7 +55,7 @@ async fn execute_query(
 
     RUNNING_QUERIES
         .lock()
-        .unwrap()
+        .unwrap_or_else(|e| e.into_inner())
         .insert(tab_id.clone(), handle.abort_handle());
 
     let result = match handle.await {
@@ -68,14 +68,14 @@ async fn execute_query(
         }
     };
 
-    RUNNING_QUERIES.lock().unwrap().remove(&tab_id);
+    RUNNING_QUERIES.lock().unwrap_or_else(|e| e.into_inner()).remove(&tab_id);
 
     result
 }
 
 #[tauri::command]
 fn cancel_query(tab_id: String) {
-    if let Some(handle) = RUNNING_QUERIES.lock().unwrap().remove(&tab_id) {
+    if let Some(handle) = RUNNING_QUERIES.lock().unwrap_or_else(|e| e.into_inner()).remove(&tab_id) {
         handle.abort();
     }
 }

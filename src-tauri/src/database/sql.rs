@@ -4,6 +4,7 @@ use anyhow::{Context, Result};
 use async_trait::async_trait;
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 use serde_json::{Map, Value};
+use futures::TryStreamExt;
 use sqlx::{
     any::AnyPoolOptions,
     AnyPool, Column, Executor, Row, TypeInfo,
@@ -16,7 +17,7 @@ use super::{
     build_columns, bundle_execution_result, init_sql_drivers, query_log_entry,
     extract_result_labels, sanitize_sql_identifier, schema_node, split_sql_statements,
     table_result_set,
-    DatabaseAdapter, QueryExecutionResult, SchemaNode, SqlResultColumn,
+    DatabaseAdapter, QueryExecutionResult, SchemaNode, SchemaNodeKind, SqlResultColumn,
 };
 
 pub(crate) enum SqlDialect {
@@ -75,14 +76,17 @@ impl DatabaseAdapter for SqlAdapter {
             let columns = sql_result_columns(&describe);
 
             if !columns.is_empty() {
-                let rows: Vec<sqlx::any::AnyRow> =
-                    sqlx::query(statement).fetch_all(&mut *conn).await?;
-                let total_rows = rows.len();
-                let payload = rows
-                    .iter()
-                    .take(limit)
-                    .map(|row| any_row_to_json(row, &columns))
-                    .collect::<Vec<_>>();
+                let mut stream = sqlx::query(statement).fetch(&mut *conn);
+                let mut payload: Vec<_> = Vec::new();
+                let mut limited = false;
+                while let Some(row) = stream.try_next().await? {
+                    if payload.len() >= limit {
+                        limited = true;
+                        break;
+                    }
+                    payload.push(any_row_to_json(&row, &columns));
+                }
+                drop(stream);
                 let row_count = payload.len();
                 let label = result_labels
                     .get(result_index)
@@ -96,8 +100,8 @@ impl DatabaseAdapter for SqlAdapter {
                     payload,
                     if row_count == 0 {
                         Some("Query returned 0 rows.".to_string())
-                    } else if total_rows > row_count {
-                        Some(format!("Showing {} of {} rows (row limit applied).", row_count, total_rows))
+                    } else if limited {
+                        Some(format!("Row limit of {} applied.", limit))
                     } else {
                         None
                     },
@@ -106,10 +110,11 @@ impl DatabaseAdapter for SqlAdapter {
                     format!("log-statement-{}", statement_index + 1),
                     "info",
                     format!(
-                        "Statement {} returned {} rows{}",
+                        "Statement {} returned {} row{}{}",
                         statement_index + 1,
-                        total_rows,
-                        if total_rows > row_count { format!(" (truncated to {})", row_count) } else { String::new() }
+                        row_count,
+                        if row_count == 1 { "" } else { "s" },
+                        if limited { " (row limit applied)" } else { "" },
                     ),
                     Some(statement.to_string()),
                     Some(statement_index + 1),
@@ -151,7 +156,7 @@ impl SqlAdapter {
             None => self.id.clone(),
         };
 
-        if let Some(pool) = SQL_POOL_CACHE.lock().unwrap().get(&cache_key).cloned() {
+        if let Some(pool) = SQL_POOL_CACHE.lock().unwrap_or_else(|e| e.into_inner()).get(&cache_key).cloned() {
             return Ok(pool);
         }
 
@@ -183,7 +188,7 @@ impl SqlAdapter {
                 format!("Failed to connect to {}", self.label())
             })?;
 
-        SQL_POOL_CACHE.lock().unwrap().insert(cache_key, pool.clone());
+        SQL_POOL_CACHE.lock().unwrap_or_else(|e| e.into_inner()).insert(cache_key, pool.clone());
         Ok(pool)
     }
 
@@ -202,7 +207,7 @@ impl SqlAdapter {
                     .map(|row: sqlx::any::AnyRow| {
                         let database_name = row.try_get::<String, _>("datname").unwrap_or_default();
                         schema_node(
-                            "database",
+                            SchemaNodeKind::Database,
                             &database_name,
                             vec![database_name.clone()],
                             false,
@@ -210,7 +215,7 @@ impl SqlAdapter {
                     })
                     .collect())
             }
-            Some(node) if node.kind == "database" => {
+            Some(node) if node.kind == SchemaNodeKind::Database => {
                 let database_name = node
                     .path
                     .first()
@@ -230,7 +235,7 @@ impl SqlAdapter {
                         let schema_name =
                             row.try_get::<String, _>("schema_name").unwrap_or_default();
                         schema_node(
-                            "schema",
+                            SchemaNodeKind::Schema,
                             &schema_name,
                             vec![database_name.clone(), schema_name.clone()],
                             false,
@@ -238,7 +243,7 @@ impl SqlAdapter {
                     })
                     .collect())
             }
-            Some(node) if node.kind == "schema" => {
+            Some(node) if node.kind == SchemaNodeKind::Schema => {
                 let database_name = node
                     .path
                     .first()
@@ -267,11 +272,11 @@ impl SqlAdapter {
                     .into_iter()
                     .map(|row: sqlx::any::AnyRow| {
                         let name = row.try_get::<String, _>("name").unwrap_or_default();
-                        let kind = row
+                        let kind_str = row
                             .try_get::<String, _>("kind")
                             .unwrap_or_else(|_| "table".to_string());
                         schema_node(
-                            &kind,
+                            SchemaNodeKind::from(kind_str.as_str()),
                             &name,
                             vec![database_name.clone(), schema_name.clone(), name.clone()],
                             true,
@@ -298,12 +303,12 @@ impl SqlAdapter {
 
         match node {
             None => Ok(vec![schema_node(
-                "database",
+                SchemaNodeKind::Database,
                 &file_label,
                 vec![file_label.clone()],
                 false,
             )]),
-            Some(node) if node.kind == "database" => {
+            Some(node) if node.kind == SchemaNodeKind::Database => {
                 let pool = self.connect_sql(None).await?;
                 let rows: Vec<sqlx::any::AnyRow> =
                     sqlx::query("PRAGMA database_list").fetch_all(&pool).await?;
@@ -315,7 +320,7 @@ impl SqlAdapter {
                             .try_get::<String, _>("name")
                             .unwrap_or_else(|_| "main".to_string());
                         schema_node(
-                            "schema",
+                            SchemaNodeKind::Schema,
                             &schema_name,
                             vec![node.path[0].clone(), schema_name.clone()],
                             false,
@@ -323,7 +328,7 @@ impl SqlAdapter {
                     })
                     .collect())
             }
-            Some(node) if node.kind == "schema" => {
+            Some(node) if node.kind == SchemaNodeKind::Schema => {
                 let pool = self.connect_sql(None).await?;
                 let schema_name = node
                     .path
@@ -342,11 +347,11 @@ impl SqlAdapter {
                     .into_iter()
                     .map(|row: sqlx::any::AnyRow| {
                         let name = row.try_get::<String, _>("name").unwrap_or_default();
-                        let kind = row
+                        let kind_str = row
                             .try_get::<String, _>("type")
                             .unwrap_or_else(|_| "table".to_string());
                         schema_node(
-                            &kind,
+                            SchemaNodeKind::from(kind_str.as_str()),
                             &name,
                             vec![node.path[0].clone(), schema_name.clone(), name.clone()],
                             true,
@@ -396,13 +401,13 @@ fn decode_any_value(row: &sqlx::any::AnyRow, index: usize) -> Value {
         return v.map(Value::Bool).unwrap_or(Value::Null);
     }
     if let Ok(v) = row.try_get::<Option<i16>, _>(index) {
-        return v.map(|n| Value::from(n)).unwrap_or(Value::Null);
+        return v.map(Value::from).unwrap_or(Value::Null);
     }
     if let Ok(v) = row.try_get::<Option<i32>, _>(index) {
-        return v.map(|n| Value::from(n)).unwrap_or(Value::Null);
+        return v.map(Value::from).unwrap_or(Value::Null);
     }
     if let Ok(v) = row.try_get::<Option<i64>, _>(index) {
-        return v.map(|n| Value::from(n)).unwrap_or(Value::Null);
+        return v.map(Value::from).unwrap_or(Value::Null);
     }
     if let Ok(v) = row.try_get::<Option<f32>, _>(index) {
         return v.map(|n| Value::from(n as f64)).unwrap_or(Value::Null);
@@ -425,7 +430,7 @@ fn decode_any_value(row: &sqlx::any::AnyRow, index: usize) -> Value {
 pub(crate) fn invalidate_sql_pool(connection_id: &str) {
     SQL_POOL_CACHE
         .lock()
-        .unwrap()
+        .unwrap_or_else(|e| e.into_inner())
         .retain(|key, _| !key.starts_with(connection_id));
 }
 
@@ -436,5 +441,58 @@ fn sqlite_url(file_path: &str) -> String {
         format!("sqlite://{file_path}")
     } else {
         format!("sqlite:///{file_path}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use super::super::build_columns;
+
+    // -----------------------------------------------------------------
+    // sqlite_url
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn sqlite_url_memory() {
+        assert_eq!(sqlite_url(":memory:"), "sqlite::memory:");
+    }
+
+    #[test]
+    fn sqlite_url_absolute_path() {
+        assert_eq!(sqlite_url("/home/user/db.sqlite"), "sqlite:///home/user/db.sqlite");
+    }
+
+    #[test]
+    fn sqlite_url_relative_path() {
+        assert_eq!(sqlite_url("relative/db.sqlite"), "sqlite:///relative/db.sqlite");
+    }
+
+    // -----------------------------------------------------------------
+    // build_columns — duplicate key deduplication
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn build_columns_unique_names() {
+        let cols = build_columns(vec![
+            ("id".to_string(), "int4".to_string(), Some(false)),
+            ("name".to_string(), "text".to_string(), Some(true)),
+        ]);
+        assert_eq!(cols[0].key, "id");
+        assert_eq!(cols[1].key, "name");
+    }
+
+    #[test]
+    fn build_columns_deduplicates_repeated_names() {
+        let cols = build_columns(vec![
+            ("value".to_string(), "int4".to_string(), None),
+            ("value".to_string(), "text".to_string(), None),
+            ("value".to_string(), "bool".to_string(), None),
+        ]);
+        assert_eq!(cols[0].key, "value");
+        assert_eq!(cols[1].key, "value__2");
+        assert_eq!(cols[2].key, "value__3");
+        // Display name stays original
+        assert!(cols.iter().all(|c| c.name == "value"));
     }
 }
