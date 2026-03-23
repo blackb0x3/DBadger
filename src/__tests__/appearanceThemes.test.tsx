@@ -107,6 +107,7 @@ describe("appearance themes", () => {
         running={false}
         editorSettings={DEFAULT_APP_SETTINGS.editor}
         editorColorScheme="visual-studio-dark"
+        onLoadSchema={async () => []}
       />,
     );
 
