@@ -1,5 +1,13 @@
 import type { Monaco } from "@monaco-editor/react";
-import type { editor } from "monaco-editor";
+import type { editor, languages, Position } from "monaco-editor";
+
+import {
+  ensureEntitiesLoaded,
+  getCompletionEntities,
+  CYPHER_KEYWORDS,
+  SQL_KEYWORDS,
+} from "./completions";
+import type { SchemaNodeKind } from "../types";
 
 let didInit = false;
 
@@ -165,4 +173,114 @@ export function configureMonaco(monaco: Monaco) {
   for (const [themeName, theme] of Object.entries(MONACO_THEMES)) {
     monaco.editor.defineTheme(themeName, theme);
   }
+
+  // -------------------------------------------------------------------------
+  // Completion providers
+  // -------------------------------------------------------------------------
+
+  function entityKindToMonacoKind(kind: SchemaNodeKind): languages.CompletionItemKind {
+    switch (kind) {
+      case "schema":
+        return monaco.languages.CompletionItemKind.Module;
+      case "table":
+      case "collection":
+        return monaco.languages.CompletionItemKind.Class;
+      case "view":
+        return monaco.languages.CompletionItemKind.Interface;
+      case "function":
+      case "procedure":
+        return monaco.languages.CompletionItemKind.Function;
+      case "label":
+        return monaco.languages.CompletionItemKind.Enum;
+      case "relationshipType":
+        return monaco.languages.CompletionItemKind.EnumMember;
+      default:
+        return monaco.languages.CompletionItemKind.Value;
+    }
+  }
+
+  const SQL_ENTITY_KINDS = new Set<SchemaNodeKind>(["table", "view", "function", "procedure"]);
+  const CYPHER_ENTITY_KINDS = new Set<SchemaNodeKind>(["label", "relationshipType"]);
+
+  monaco.languages.registerCompletionItemProvider("sql", {
+    triggerCharacters: [" ", "."],
+    provideCompletionItems(
+      model: editor.ITextModel,
+      position: Position,
+    ): languages.CompletionList {
+      // Kick off a background entity fetch if the cache is empty — do NOT
+      // await it. Monaco cancels any async provider whose promise hasn't
+      // resolved by the time the user types the next character, which would
+      // silently discard all suggestions (including the static keyword list).
+      // The pre-warm in QueryTabs ensures entities are ready well before the
+      // first keystroke; ensureEntitiesLoaded() is a safety net for cold starts.
+      void ensureEntitiesLoaded();
+
+      const word = model.getWordUntilPosition(position);
+      const range = {
+        startLineNumber: position.lineNumber,
+        endLineNumber: position.lineNumber,
+        startColumn: word.startColumn,
+        endColumn: word.endColumn,
+      };
+
+      const suggestions: languages.CompletionItem[] = [
+        ...SQL_KEYWORDS.map((kw) => ({
+          label: kw,
+          kind: monaco.languages.CompletionItemKind.Keyword,
+          insertText: kw,
+          range,
+        })),
+        ...getCompletionEntities()
+          .filter((e) => SQL_ENTITY_KINDS.has(e.kind))
+          .map((e) => ({
+            label: e.label,
+            kind: entityKindToMonacoKind(e.kind),
+            detail: e.detail,
+            insertText: e.label,
+            range,
+          })),
+      ];
+
+      return { suggestions };
+    },
+  });
+
+  monaco.languages.registerCompletionItemProvider("cypher", {
+    triggerCharacters: [" "],
+    provideCompletionItems(
+      model: editor.ITextModel,
+      position: Position,
+    ): languages.CompletionList {
+      void ensureEntitiesLoaded();
+
+      const word = model.getWordUntilPosition(position);
+      const range = {
+        startLineNumber: position.lineNumber,
+        endLineNumber: position.lineNumber,
+        startColumn: word.startColumn,
+        endColumn: word.endColumn,
+      };
+
+      const suggestions: languages.CompletionItem[] = [
+        ...CYPHER_KEYWORDS.map((kw) => ({
+          label: kw,
+          kind: monaco.languages.CompletionItemKind.Keyword,
+          insertText: kw,
+          range,
+        })),
+        ...getCompletionEntities()
+          .filter((e) => CYPHER_ENTITY_KINDS.has(e.kind))
+          .map((e) => ({
+            label: e.label,
+            kind: entityKindToMonacoKind(e.kind),
+            detail: e.detail,
+            insertText: e.label,
+            range,
+          })),
+      ];
+
+      return { suggestions };
+    },
+  });
 }
