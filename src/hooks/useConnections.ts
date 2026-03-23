@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { clearCompletionCache } from "../lib/completions";
 import { loadConnections, saveConnections } from "../lib/connections";
 import { invokeFetchSchema, invokeTestConnection } from "../lib/ipc";
 import { upsertConnection } from "../lib/tabs";
@@ -52,6 +53,7 @@ export function useConnections(pushToast: (toast: Omit<AppToast, "id">) => void)
       return;
     }
     void invoke("clear_connection_pool", { connectionId: connection.id });
+    clearCompletionCache(connection.id);
     if (!activeConnectionId) {
       setActiveConnectionId(connection.id);
     }
@@ -65,6 +67,7 @@ export function useConnections(pushToast: (toast: Omit<AppToast, "id">) => void)
       return;
     }
     void invoke("clear_connection_pool", { connectionId });
+    clearCompletionCache(connectionId);
     if (activeConnectionId === connectionId) {
       setActiveConnectionId(nextConnections[0]?.id);
     }

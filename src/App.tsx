@@ -32,6 +32,10 @@ import type {
 } from "./lib/commands/types";
 import { databaseLabel } from "./lib/query";
 import {
+  fetchCompletionEntities,
+  setCompletionEntities,
+} from "./lib/completions";
+import {
   DEFAULT_APP_SETTINGS,
   exportAppSettings,
   recordRecentFile,
@@ -352,6 +356,21 @@ function App() {
     settings.workspace.rememberActiveConnection,
     setActiveConnectionId,
   ]);
+
+  // Pre-warm the completion entity cache as soon as the active connection is
+  // known, mirroring Azure Data Studio's UpdateLanguageServiceOnConnection
+  // pattern. This ensures schema entities are ready before the user's first
+  // autocomplete trigger in the editor.
+  useEffect(() => {
+    if (!activeConnection) return;
+    fetchCompletionEntities(activeConnection, handleLoadSchema)
+      .then((entities) => {
+        setCompletionEntities(entities);
+      })
+      .catch(() => {
+        // Silently ignored — QueryTabs has its own fetch with error logging
+      });
+  }, [activeConnection?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     configureToasts({
@@ -942,6 +961,7 @@ function App() {
                           editorSettings={settings.editor}
                           editorColorScheme={settings.appearance.editorColorScheme}
                           onEditorBridgeChange={setEditorCommands}
+                          onLoadSchema={handleLoadSchema}
                         />
                         <ErrorBoundary>
                           <ResultsPanel

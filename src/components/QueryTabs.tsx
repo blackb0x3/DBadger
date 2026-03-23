@@ -8,6 +8,12 @@ import {
   resolveQueryToRun,
 } from "../lib/commands/editorBridge";
 import type { EditorCommandBridge } from "../lib/commands/types";
+import {
+  clearConnectionContext,
+  fetchCompletionEntities,
+  setCompletionEntities,
+  setConnectionContext,
+} from "../lib/completions";
 import { configureMonaco } from "../lib/monaco";
 import {
   databaseLabel,
@@ -20,6 +26,7 @@ import type {
   ConnectionConfig,
   EditorColorScheme,
   QueryTab,
+  SchemaNode,
 } from "../types";
 
 interface QueryTabsProps {
@@ -36,6 +43,7 @@ interface QueryTabsProps {
   editorSettings: AppSettings["editor"];
   editorColorScheme: EditorColorScheme;
   onEditorBridgeChange?: (bridge: EditorCommandBridge | null) => void;
+  onLoadSchema: (connection: ConnectionConfig, node?: SchemaNode) => Promise<SchemaNode[]>;
 }
 
 export function QueryTabs({
@@ -52,6 +60,7 @@ export function QueryTabs({
   editorSettings,
   editorColorScheme,
   onEditorBridgeChange,
+  onLoadSchema,
 }: QueryTabsProps) {
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
   const activeConnection = connections.find(
@@ -75,6 +84,32 @@ export function QueryTabs({
   useEffect(() => {
     onRunRef.current = onRun;
   }, [onRun]);
+
+  useEffect(() => {
+    if (!activeConnection) {
+      clearConnectionContext(); // also resets completionEntities internally
+      return;
+    }
+    // setConnectionContext resets completionEntities and any in-flight promise
+    // so the async provider starts fresh for this connection.
+    setConnectionContext(activeConnection, onLoadSchema);
+    // Pre-warm: kick off the schema fetch in the background so entities are
+    // cached before the user's first autocomplete trigger.
+    let cancelled = false;
+    fetchCompletionEntities(activeConnection, onLoadSchema)
+      .then((entities) => {
+        if (!cancelled) setCompletionEntities(entities);
+      })
+      .catch((err: unknown) => {
+        console.error("[completions] failed to load schema entities", err);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // onLoadSchema is stable (defined at App level) — re-run only when the
+    // connection itself changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeConnection?.id]);
 
   useEffect(() => {
     const editorInstance = editorInstanceRef.current;
