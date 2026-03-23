@@ -113,6 +113,22 @@ Each issue should contain:
 - A body that lists the specific findings included, with file paths, line numbers, severities, and concrete recommendations copied from the report.
 - Appropriate labels if they already exist in the repository (e.g. `bug`, `refactor`, `security`, `performance`). Do not create new labels.
 
+### Prerequisites between issues
+
+Before creating any issues, analyse the full set of findings and determine whether any issue must be completed before another can safely be started. Common causes of a prerequisite relationship:
+
+- A tooling issue (e.g. enabling a linter) should precede a refactoring issue when the refactoring would produce new code that the tooling is meant to govern — otherwise the new code will be written outside that governance and need a follow-up cleanup.
+- A type or schema improvement should precede a component refactor when the refactor will introduce new code that directly consumes the improved types.
+- A shared abstraction should precede the features that depend on it.
+
+For every issue that has a prerequisite, add a clearly visible callout at the very top of the issue body — before any other content — in this format:
+
+```
+> **Prerequisite:** Complete #N first. [One sentence explaining why the ordering matters.]
+```
+
+If an issue has no prerequisites, no callout is needed.
+
 ### Constraints
 
 - Use the `gh issue create` command (or equivalent) to submit each issue.
