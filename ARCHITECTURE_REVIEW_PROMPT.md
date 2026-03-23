@@ -87,9 +87,41 @@ A prioritised, phased plan grouping related fixes. Order by:
 Each phase should be achievable in a single focused session.
 ```
 
+## GitHub Issue Creation
+
+After completing the written report, group the findings into sensible GitHub issues and create them against the DBadger repository using the GitHub CLI.
+
+### Grouping guidelines
+
+Use your own judgement to decide the right granularity. Consider:
+- **One issue per theme** when findings are tightly related (e.g. all Rust `unwrap()` calls, all TypeScript `any` usages).
+- **One umbrella issue** when findings are minor or closely intertwined and would be fixed in a single session.
+- **Separate issues** when findings belong to different areas of the codebase, have different severities, or would be addressed by different contributors.
+
+There is no fixed rule — the goal is issues that are independently actionable and clearly scoped.
+
+Critically, the issues you create will be picked up and acted on autonomously by other agents that are provider-agnostic — they have no shared context with you and no knowledge of this review session. Each issue must therefore be fully self-contained: include all file paths, line numbers, code snippets, and reasoning an agent would need to understand and complete the work without referring back to this report or asking for clarification. Do not assume the acting agent has read any other issue you created.
+
+### Looking up the CLI syntax
+
+Before creating any issues, use the context7 MCP tool (`resolve-library-id` then `query-docs`) to retrieve up-to-date documentation on how to create GitHub issues with the `gh` CLI. Use this to confirm the correct flags and body formatting.
+
+### Issue format
+
+Each issue should contain:
+- A concise title that describes the theme (e.g. `[Architecture] Eliminate unsafe unwrap() calls in Rust backend`).
+- A body that lists the specific findings included, with file paths, line numbers, severities, and concrete recommendations copied from the report.
+- Appropriate labels if they already exist in the repository (e.g. `bug`, `refactor`, `security`, `performance`). Do not create new labels.
+
+### Constraints
+
+- Use the `gh issue create` command (or equivalent) to submit each issue.
+- Do not create duplicate issues — check existing open issues first with `gh issue list` before creating.
+- Report the URL of each created issue at the end of your response.
+
 ## Constraints
 
-- **Read-only.** Do not modify any files. This is an analysis task only.
+- **Read-only for source code.** Do not modify any source files. This is an analysis and issue-filing task only.
 - Be specific — every finding must reference at least one concrete file and location.
 - Do not flag stylistic nitpicks unless they indicate a real maintainability or correctness risk.
 - Focus on actionable findings. If something is fine, don't mention it.
