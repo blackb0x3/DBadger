@@ -17,8 +17,8 @@ const SchemaNodeSchema = z.object({
   kind: z.string(),
   leaf: z.boolean(),
   path: z.array(z.string()),
-  description: z.string().optional(),
-  meta: z.record(z.string(), z.string()).optional(),
+  description: z.string().nullish(),
+  meta: z.record(z.string(), z.string()).nullish(),
 });
 
 const ConnectionTestResultSchema = z.object({
