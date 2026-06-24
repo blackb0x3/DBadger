@@ -1,3 +1,4 @@
+import { useCallback, useRef } from "react";
 import { join } from "@tauri-apps/api/path";
 import { message } from "@tauri-apps/plugin-dialog";
 import {
@@ -28,6 +29,22 @@ export function useFileOperations(
     onFileSaved?: (file: { path: string; name: string }) => void;
   },
 ) {
+  const callbacksRef = useRef(callbacks);
+  callbacksRef.current = callbacks;
+  const closeStateRef = useRef({
+    tabs,
+    confirmBeforeClosingDirtyTabs:
+      settings.workspace.confirmBeforeClosingDirtyTabs,
+  });
+  closeStateRef.current = {
+    tabs,
+    confirmBeforeClosingDirtyTabs:
+      settings.workspace.confirmBeforeClosingDirtyTabs,
+  };
+  const saveTabRef = useRef<
+    (tab: QueryTab, options?: { notifySuccess?: boolean }) => Promise<boolean>
+  >(async () => false);
+
   async function openFile(path: string) {
     const existingTab = tabs.find(
       (tab) => isFileQueryTab(tab) && tab.source.path === path,
@@ -35,7 +52,7 @@ export function useFileOperations(
 
     if (existingTab) {
       setActiveTabId(existingTab.id);
-      callbacks?.onFileOpened?.({
+      callbacksRef.current?.onFileOpened?.({
         path,
         name: existingTab.title,
       });
@@ -52,7 +69,7 @@ export function useFileOperations(
       });
       setTabs((current) => [...current, nextTab]);
       setActiveTabId(nextTab.id);
-      callbacks?.onFileOpened?.({
+      callbacksRef.current?.onFileOpened?.({
         path: file.path,
         name: file.name,
       });
@@ -230,7 +247,7 @@ export function useFileOperations(
         ),
       );
 
-      callbacks?.onFileSaved?.({
+      callbacksRef.current?.onFileSaved?.({
         path: savedFile.path,
         name: savedFile.name,
       });
@@ -254,16 +271,20 @@ export function useFileOperations(
     }
   }
 
-  async function closeTabWithConfirm(
+  saveTabRef.current = saveTab;
+
+  const closeTabWithConfirm = useCallback(async (
     tabId: string,
     onClose: (tabId: string) => void,
-  ) {
-    const tabToClose = tabs.find((tab) => tab.id === tabId);
+  ) => {
+    const { tabs: currentTabs, confirmBeforeClosingDirtyTabs } =
+      closeStateRef.current;
+    const tabToClose = currentTabs.find((tab) => tab.id === tabId);
 
     if (
       tabToClose &&
       isQueryTabDirty(tabToClose) &&
-      settings.workspace.confirmBeforeClosingDirtyTabs
+      confirmBeforeClosingDirtyTabs
     ) {
       const closeDecision = await message(
         `Save changes to ${tabToClose.title} before closing?`,
@@ -283,7 +304,7 @@ export function useFileOperations(
       }
 
       if (closeDecision === "Save") {
-        const saved = await saveTab(tabToClose);
+        const saved = await saveTabRef.current(tabToClose);
 
         if (!saved) {
           return false;
@@ -293,7 +314,7 @@ export function useFileOperations(
 
     onClose(tabId);
     return true;
-  }
+  }, []);
 
   return {
     openFile,

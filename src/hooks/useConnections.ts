@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { clearCompletionCache } from "../lib/completions";
 import { loadConnections, saveConnections } from "../lib/connections";
@@ -77,9 +77,12 @@ export function useConnections(pushToast: (toast: Omit<AppToast, "id">) => void)
     return invokeTestConnection(connection);
   }
 
-  async function handleLoadSchema(connection: ConnectionConfig, node?: SchemaNode): Promise<SchemaNode[]> {
+  const handleLoadSchema = useCallback(async (
+    connection: ConnectionConfig,
+    node?: SchemaNode,
+  ): Promise<SchemaNode[]> => {
     return invokeFetchSchema(connection, node);
-  }
+  }, []);
 
   return {
     connections,

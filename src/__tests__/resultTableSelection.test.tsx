@@ -15,9 +15,27 @@ import type {
   QueryResultOutputFormat,
 } from "../types";
 
+const tableHookState = vi.hoisted(() => ({
+  columnRefs: [] as unknown[],
+}));
+
 vi.mock("@monaco-editor/react", () => ({
   default: () => null,
 }));
+
+vi.mock("@tanstack/react-table", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tanstack/react-table")>();
+
+  return {
+    ...actual,
+    useReactTable: (
+      options: Parameters<typeof actual.useReactTable>[0],
+    ) => {
+      tableHookState.columnRefs.push(options.columns);
+      return actual.useReactTable(options);
+    },
+  };
+});
 
 vi.mock("@tanstack/react-virtual", () => ({
   useVirtualizer: ({ count }: { count: number }) => ({
@@ -138,6 +156,7 @@ beforeEach(() => {
     IS_REACT_ACT_ENVIRONMENT: true,
   });
   writeText = vi.fn().mockResolvedValue(undefined);
+  tableHookState.columnRefs = [];
   Object.defineProperty(navigator, "clipboard", {
     configurable: true,
     value: {
@@ -310,11 +329,16 @@ describe("table cell selection and copy", () => {
 
     expect(firstCell).not.toBeNull();
     expect(secondCell).not.toBeNull();
+    const initialColumns =
+      tableHookState.columnRefs[tableHookState.columnRefs.length - 1];
 
     act(() => {
       firstCell?.click();
     });
 
+    expect(
+      tableHookState.columnRefs[tableHookState.columnRefs.length - 1],
+    ).toBe(initialColumns);
     expect(
       root.container.querySelector<HTMLElement>(
         'td[data-row-index="0"][data-column-key="value"]',

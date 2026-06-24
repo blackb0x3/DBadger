@@ -1,4 +1,4 @@
-import { startTransition } from "react";
+import { startTransition, useCallback } from "react";
 import { invokeCancelQuery, invokeExecuteQuery } from "../lib/ipc";
 import type {
   AppSettings,
@@ -23,7 +23,7 @@ export function useQueryExecution(
   >,
   setRunningTabIds: React.Dispatch<React.SetStateAction<Set<string>>>,
 ) {
-  async function runQuery(query: string) {
+  const runQuery = useCallback(async (query: string) => {
     if (!activeTab) {
       return;
     }
@@ -84,15 +84,23 @@ export function useQueryExecution(
         return next;
       });
     }
-  }
+  }, [
+    activeConnectionId,
+    activeTab,
+    connections,
+    settings.results.rowLimit,
+    setErrorsByTab,
+    setResultsByTab,
+    setRunningTabIds,
+  ]);
 
-  async function cancelQuery(tabId: string) {
+  const cancelQuery = useCallback(async (tabId: string) => {
     try {
       await invokeCancelQuery(tabId);
     } catch {
       // Best-effort: query may have already finished
     }
-  }
+  }, []);
 
   // Unused — present to satisfy the unused-variable lint for pushToast
   void pushToast;

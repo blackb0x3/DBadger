@@ -1,5 +1,5 @@
 import Editor, { type BeforeMount, type OnMount } from "@monaco-editor/react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { memo, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { editor } from "monaco-editor";
 
 import { getMonacoThemeName } from "../lib/appearance";
@@ -46,7 +46,7 @@ interface QueryTabsProps {
   onLoadSchema: (connection: ConnectionConfig, node?: SchemaNode) => Promise<SchemaNode[]>;
 }
 
-export function QueryTabs({
+export const QueryTabs = memo(function QueryTabs({
   tabs,
   activeTabId,
   connections,
@@ -190,12 +190,12 @@ export function QueryTabs({
   const handleMount: OnMount = (editor, monaco) => {
     editorInstanceRef.current = editor;
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
-      runActiveQuery(); // eslint-disable-line react-hooks/rules-of-hooks -- useEffectEvent is stable
+      runActiveQuery();
     });
   };
 
   function handleRun() {
-    runActiveQuery(); // eslint-disable-line react-hooks/rules-of-hooks -- useEffectEvent is stable
+    runActiveQuery();
   }
 
   function startRenamingTab(tab: QueryTab) {
@@ -414,4 +414,4 @@ export function QueryTabs({
       </div>
     </section>
   );
-}
+});

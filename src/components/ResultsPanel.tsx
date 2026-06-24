@@ -14,6 +14,8 @@ import {
 } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
+  createContext,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -79,6 +81,8 @@ interface SelectedTableCell {
   columnKey: string;
   clipboardText: string;
 }
+
+const SelectedCellContext = createContext<SelectedTableCell | null>(null);
 
 type TableRowData = Record<string, JsonValue>;
 
@@ -499,14 +503,12 @@ function TableResultView({
         cell: ({ getValue, row }) => (
           <CellValue
             value={getValue<JsonValue>()}
-            isSelected={
-              selectedCell?.rowIndex === row.index &&
-              selectedCell?.columnKey === column.key
-            }
+            rowIndex={row.index}
+            columnKey={column.key}
           />
         ),
       })),
-    [openFilterColumnKey, resultColumns, selectedCell, showColumnTypes],
+    [openFilterColumnKey, resultColumns, showColumnTypes],
   );
 
   const table = useReactTable({
@@ -595,13 +597,14 @@ function TableResultView({
   }
 
   return (
-    <div
-      ref={scrollRef}
-      className="db-table-shell h-full overflow-auto outline-none"
-      tabIndex={0}
-      onKeyDown={handleKeyDown}
-      aria-label="Result table"
-    >
+    <SelectedCellContext.Provider value={selectedCell}>
+      <div
+        ref={scrollRef}
+        className="db-table-shell h-full overflow-auto outline-none"
+        tabIndex={0}
+        onKeyDown={handleKeyDown}
+        aria-label="Result table"
+      >
       <table className="min-w-full border-collapse text-left text-sm font-mono">
         <thead className="db-table-head sticky top-0 z-10">
           {table.getHeaderGroups().map((headerGroup) => (
@@ -704,7 +707,8 @@ function TableResultView({
           ) : null}
         </tbody>
       </table>
-    </div>
+      </div>
+    </SelectedCellContext.Provider>
   );
 }
 
@@ -1155,11 +1159,17 @@ function ResultMeta({
 
 function CellValue({
   value,
-  isSelected,
+  rowIndex,
+  columnKey,
 }: {
   value: JsonValue;
-  isSelected: boolean;
+  rowIndex: number;
+  columnKey: string;
 }) {
+  const selectedCell = useContext(SelectedCellContext);
+  const isSelected =
+    selectedCell?.rowIndex === rowIndex &&
+    selectedCell?.columnKey === columnKey;
   const clipboardText = serializeCellValueForClipboard(value);
 
   if (value === null) {

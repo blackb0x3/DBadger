@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import type {
   AppSettings,
   AppToast,
@@ -48,12 +49,17 @@ export function useQueryTabs(
     lifecycle.setErrorsByTab,
     lifecycle.setRunningTabIds,
   );
+  const { closeTabWithConfirm } = fileOps;
+  const { closeTab: closeLifecycleTab } = lifecycle;
 
-  async function closeTab(tabId: string, options?: CloseTabOptions) {
-    return fileOps.closeTabWithConfirm(tabId, (id) =>
-      lifecycle.closeTab(id, options),
+  const closeTab = useCallback(async (
+    tabId: string,
+    options?: CloseTabOptions,
+  ) => {
+    return closeTabWithConfirm(tabId, (id) =>
+      closeLifecycleTab(id, options),
     );
-  }
+  }, [closeLifecycleTab, closeTabWithConfirm]);
 
   return {
     tabs: lifecycle.tabs,

@@ -1,4 +1,10 @@
-import { useMemo, useEffect, useEffectEvent, useState } from "react";
+import {
+  useCallback,
+  useMemo,
+  useEffect,
+  useEffectEvent,
+  useState,
+} from "react";
 import {
   isFileQueryTab,
   isQueryTabDirty,
@@ -261,7 +267,7 @@ export function useTabLifecycle(
     };
   }, []);
 
-  function addTab() {
+  const addTab = useCallback(() => {
     const connection =
       settings.workspace.defaultNewTabConnectionMode === "active"
         ? connections.find((entry) => entry.id === activeConnectionId)
@@ -269,9 +275,17 @@ export function useTabLifecycle(
     const nextTab = makeQueryTab(tabs.length, connection);
     setTabs((current) => [...current, nextTab]);
     setActiveTabId(nextTab.id);
-  }
+  }, [
+    activeConnectionId,
+    connections,
+    settings.workspace.defaultNewTabConnectionMode,
+    tabs.length,
+  ]);
 
-  async function closeTab(tabId: string, options?: CloseTabOptions) {
+  const closeTab = useCallback(async (
+    tabId: string,
+    options?: CloseTabOptions,
+  ) => {
     const nextActiveTabId =
       activeTabId === tabId && options?.nextActiveTabMode === "sequence"
         ? resolveTabIdAfterClose(tabs, tabId)
@@ -311,13 +325,13 @@ export function useTabLifecycle(
       delete next[tabId];
       return next;
     });
-  }
+  }, [activeTabId, tabHistory, tabs]);
 
-  function updateTab(tabId: string, patch: Partial<QueryTab>) {
+  const updateTab = useCallback((tabId: string, patch: Partial<QueryTab>) => {
     setTabs((current) =>
       current.map((tab) => (tab.id === tabId ? { ...tab, ...patch } : tab)),
     );
-  }
+  }, []);
 
   function restoreScratchpadSession(session: ScratchpadSession) {
     if (tabs.length > 0) {
