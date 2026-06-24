@@ -564,6 +564,7 @@ async fn azure_query_result_sets(
     let mut logs = Vec::new();
     let mut current_columns: Option<Vec<SqlResultColumn>> = None;
     let mut current_rows: Vec<Map<String, Value>> = Vec::new();
+    let mut current_limited = false;
     let mut result_index = result_index_start;
 
     while let Some(item) = stream.try_next().await? {
@@ -581,11 +582,7 @@ async fn azure_query_result_sets(
                         label,
                         columns,
                         std::mem::take(&mut current_rows),
-                        if row_count == 0 {
-                            Some("Query returned 0 rows.".to_string())
-                        } else {
-                            None
-                        },
+                        azure_result_message(row_count, current_limited, limit),
                     ));
                     logs.push(query_log_entry(
                         format!("log-statement-{statement_index}-result-{result_index}"),
@@ -600,13 +597,14 @@ async fn azure_query_result_sets(
                 }
 
                 current_columns = Some(azure_stream_columns(metadata.columns()));
+                current_limited = false;
             }
             QueryItem::Row(row) => {
                 if current_columns.is_none() {
                     current_columns = Some(azure_stream_columns(row.columns()));
                 }
 
-                if current_rows.len() < limit {
+                if should_store_azure_row(current_rows.len(), limit, &mut current_limited) {
                     if let Some(columns) = current_columns.as_ref() {
                         current_rows.push(azure_row_to_json(&row, columns));
                     }
@@ -627,11 +625,7 @@ async fn azure_query_result_sets(
             label,
             columns,
             current_rows,
-            if row_count == 0 {
-                Some("Query returned 0 rows.".to_string())
-            } else {
-                None
-            },
+            azure_result_message(row_count, current_limited, limit),
         ));
         logs.push(query_log_entry(
             format!("log-statement-{statement_index}-result-{result_index}"),
@@ -657,6 +651,25 @@ async fn azure_query_result_sets(
     }
 
     Ok((result_sets, logs, result_index))
+}
+
+fn should_store_azure_row(stored_row_count: usize, limit: usize, limited: &mut bool) -> bool {
+    if stored_row_count < limit {
+        true
+    } else {
+        *limited = true;
+        false
+    }
+}
+
+fn azure_result_message(row_count: usize, limited: bool, limit: usize) -> Option<String> {
+    if row_count == 0 {
+        Some("Query returned 0 rows.".to_string())
+    } else if limited {
+        Some(format!("Row limit of {limit} applied."))
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]
@@ -752,5 +765,88 @@ mod tests {
     fn time_scale_7_precision() {
         // 10^7 increments = 1 second at scale 7
         assert_eq!(tiberius_time_to_iso(10_000_000, 7), "00:00:01");
+    }
+
+    #[test]
+    fn row_limit_below_limit_is_not_reported() {
+        let mut stored = 0;
+        let mut limited = false;
+        for _ in 0..2 {
+            if should_store_azure_row(stored, 3, &mut limited) {
+                stored += 1;
+            }
+        }
+
+        assert_eq!(stored, 2);
+        assert!(!limited);
+        assert_eq!(azure_result_message(stored, limited, 3), None);
+    }
+
+    #[test]
+    fn row_limit_exact_limit_is_not_reported_without_an_extra_row() {
+        let mut stored = 0;
+        let mut limited = false;
+
+        for _ in 0..3 {
+            if should_store_azure_row(stored, 3, &mut limited) {
+                stored += 1;
+            }
+        }
+
+        assert_eq!(stored, 3);
+        assert!(!limited);
+        assert_eq!(azure_result_message(stored, limited, 3), None);
+    }
+
+    #[test]
+    fn row_limit_above_limit_is_reported() {
+        let mut stored = 0;
+        let mut limited = false;
+
+        for _ in 0..4 {
+            if should_store_azure_row(stored, 3, &mut limited) {
+                stored += 1;
+            }
+        }
+
+        assert_eq!(stored, 3);
+        assert!(limited);
+        assert_eq!(
+            azure_result_message(stored, limited, 3),
+            Some("Row limit of 3 applied.".to_string())
+        );
+    }
+
+    #[test]
+    fn empty_result_uses_the_zero_rows_message() {
+        assert_eq!(
+            azure_result_message(0, false, 3),
+            Some("Query returned 0 rows.".to_string())
+        );
+    }
+
+    #[test]
+    fn row_limit_state_is_independent_for_each_result_set() {
+        let mut first_stored = 0;
+        let mut first_limited = false;
+        for _ in 0..4 {
+            if should_store_azure_row(first_stored, 3, &mut first_limited) {
+                first_stored += 1;
+            }
+        }
+
+        let mut second_stored = 0;
+        let mut second_limited = false;
+        for _ in 0..2 {
+            if should_store_azure_row(second_stored, 3, &mut second_limited) {
+                second_stored += 1;
+            }
+        }
+
+        assert_eq!(
+            azure_result_message(first_stored, first_limited, 3),
+            Some("Row limit of 3 applied.".to_string())
+        );
+        assert_eq!(azure_result_message(second_stored, second_limited, 3), None);
     }
 }
