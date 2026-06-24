@@ -35,38 +35,22 @@ const PG_CONNECTION: ConnectionConfig = {
   ssl: false,
 };
 
-const MYSQL_CONNECTION: ConnectionConfig = {
-  id: "my-1",
-  name: "MySQL",
-  kind: "mysql",
-  host: "localhost",
-  port: 3306,
-  database: "mydb",
-  username: "u",
-  password: "",
-  ssl: false,
-};
-
 const MONGO_CONNECTION: ConnectionConfig = {
   id: "mg-1",
   name: "Mongo",
   kind: "mongodb",
-  host: "localhost",
-  port: 27017,
-  username: "",
-  password: "",
-  ssl: false,
+  connectionString: "mongodb://localhost:27017",
+  database: "app",
 };
 
 const NEO4J_CONNECTION: ConnectionConfig = {
   id: "n4j-1",
   name: "Neo4j",
   kind: "neo4j",
-  host: "localhost",
-  port: 7687,
+  uri: "bolt://localhost:7687",
   username: "neo4j",
   password: "",
-  ssl: false,
+  database: "neo4j",
 };
 
 const AZURE_SQL_CONNECTION: ConnectionConfig = {
@@ -78,7 +62,7 @@ const AZURE_SQL_CONNECTION: ConnectionConfig = {
   database: "mydb",
   encrypt: true,
   trustServerCertificate: false,
-  schemaVisibility: "current",
+  schemaVisibility: "dboOnly",
   auth: { mode: "sql", username: "u", password: "" },
 };
 
@@ -89,7 +73,6 @@ const AZURE_SQL_CONNECTION: ConnectionConfig = {
 beforeEach(() => {
   // Reset module-level cache between tests.
   clearCompletionCache(PG_CONNECTION.id);
-  clearCompletionCache(MYSQL_CONNECTION.id);
   clearCompletionCache(MONGO_CONNECTION.id);
   clearCompletionCache(NEO4J_CONNECTION.id);
   clearCompletionCache(AZURE_SQL_CONNECTION.id);
@@ -159,22 +142,6 @@ describe("fetchCompletionEntities — PostgreSQL (target database filter)", () =
     // loadSchema should have been called for root, "app", and "public" — never for "other"
     const nodeArgs = loadSchema.mock.calls.map((c) => c[1]?.label);
     expect(nodeArgs).not.toContain("other");
-  });
-});
-
-describe("fetchCompletionEntities — MySQL (no target database filter)", () => {
-  it("traverses all root databases when no target database is specified", async () => {
-    const loadSchema = vi.fn(async (_conn: ConnectionConfig, node?: SchemaNode) => {
-      if (!node) return [makeNode("db1", "database"), makeNode("db2", "database")];
-      if (node.label === "db1") return [makeNode("t1", "table", true)];
-      if (node.label === "db2") return [makeNode("t2", "table", true)];
-      return [];
-    });
-
-    const entities = await fetchCompletionEntities(MYSQL_CONNECTION, loadSchema);
-    const labels = entities.map((e) => e.label);
-    expect(labels).toContain("t1");
-    expect(labels).toContain("t2");
   });
 });
 
