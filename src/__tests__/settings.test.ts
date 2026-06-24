@@ -8,17 +8,26 @@ vi.mock("@tauri-apps/plugin-fs", () => ({
   writeTextFile: vi.fn(),
 }));
 
-import { exists, readTextFile } from "@tauri-apps/plugin-fs";
+vi.mock("@tauri-apps/plugin-dialog", () => ({
+  save: vi.fn(),
+}));
+
+import { exists, readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
+import { save } from "@tauri-apps/plugin-dialog";
 import {
   DEFAULT_APP_SETTINGS,
+  exportAppSettings,
   loadAppSettings,
   makeResetAppSettings,
   recordRecentFile,
   recordRecentProject,
+  saveAppSettings,
 } from "../lib/settings";
 
 const mockExists = vi.mocked(exists);
 const mockReadTextFile = vi.mocked(readTextFile);
+const mockWriteTextFile = vi.mocked(writeTextFile);
+const mockSave = vi.mocked(save);
 
 describe("loadAppSettings", () => {
   beforeEach(() => {
@@ -31,6 +40,34 @@ describe("loadAppSettings", () => {
     const result = await loadAppSettings();
 
     expect(result).toEqual(DEFAULT_APP_SETTINGS);
+  });
+
+  it("parses version 4 dock widths directly", async () => {
+    mockExists.mockResolvedValue(true);
+    mockReadTextFile.mockResolvedValue(
+      JSON.stringify({
+        version: 4,
+        settings: {
+          layout: {
+            toolWindows: {
+              leftDock: {
+                activeId: "databaseSchemas",
+                order: ["projectFiles", "databaseSchemas"],
+                width: 456,
+              },
+              rightDock: {
+                order: ["searchResults"],
+              },
+              openIds: ["databaseSchemas"],
+            },
+          },
+        },
+      }),
+    );
+
+    const result = await loadAppSettings();
+
+    expect(result.layout.toolWindows.leftDock.width).toBe(456);
   });
 
   it("parses valid version 3 settings with tool-window layout", async () => {
@@ -200,17 +237,12 @@ describe("loadAppSettings", () => {
       leftDock: {
         activeId: undefined,
         order: ["searchResults"],
-        widths: {
-          searchResults: 340,
-        },
+        width: undefined,
       },
       rightDock: {
         activeId: "projectFiles",
         order: ["projectFiles", "databaseSchemas"],
-        widths: {
-          projectFiles: 420,
-          databaseSchemas: 420,
-        },
+        width: 420,
       },
       openIds: ["projectFiles", "databaseSchemas"],
     });
@@ -287,16 +319,12 @@ describe("loadAppSettings", () => {
       leftDock: {
         activeId: "projectFiles",
         order: ["projectFiles", "databaseSchemas", "searchResults"],
-        widths: {
-          projectFiles: 384,
-          databaseSchemas: 384,
-          searchResults: 340,
-        },
+        width: 384,
       },
       rightDock: {
         activeId: undefined,
         order: [],
-        widths: {},
+        width: undefined,
       },
       openIds: ["projectFiles", "databaseSchemas"],
     });
@@ -357,8 +385,7 @@ describe("loadAppSettings", () => {
     expect(result.results.rememberLastOutputFormat).toBe(false);
     expect(result.results.defaultOutputFormats.neo4j).toBe("json");
     expect(result.results.defaultOutputFormats.postgresql).toBe("table");
-    expect(result.layout.toolWindows.leftDock.widths.projectFiles).toBe(384);
-    expect(result.layout.toolWindows.leftDock.widths.databaseSchemas).toBe(384);
+    expect(result.layout.toolWindows.leftDock.width).toBe(384);
     expect(result.layout.editorResultsPaneRatio).toBe(0.56);
     expect(result.notifications).toEqual({
       maxVisibleToasts: 5,
@@ -658,16 +685,12 @@ describe("loadAppSettings", () => {
       leftDock: {
         activeId: "projectFiles",
         order: ["projectFiles", "databaseSchemas", "searchResults"],
-        widths: {
-          projectFiles: 220,
-          databaseSchemas: 220,
-          searchResults: 340,
-        },
+        width: undefined,
       },
       rightDock: {
         activeId: undefined,
         order: [],
-        widths: {},
+        width: undefined,
       },
       openIds: ["projectFiles", "databaseSchemas"],
     });
@@ -705,16 +728,12 @@ describe("loadAppSettings", () => {
       leftDock: {
         activeId: "projectFiles",
         order: ["projectFiles", "databaseSchemas", "searchResults"],
-        widths: {
-          projectFiles: 390,
-          databaseSchemas: 390,
-          searchResults: 340,
-        },
+        width: 390,
       },
       rightDock: {
         activeId: undefined,
         order: [],
-        widths: {},
+        width: undefined,
       },
       openIds: ["projectFiles", "databaseSchemas"],
     });
@@ -863,6 +882,34 @@ describe("loadAppSettings", () => {
     expect(result.results.initialActivePane).toBe("firstResult");
     expect(result.results.rememberLastOutputFormat).toBe(false);
     expect(result.results.showRowNumbers).toBe(true);
+  });
+});
+
+describe("settings persistence version", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("writes version 4 during normal saves", async () => {
+    await saveAppSettings(DEFAULT_APP_SETTINGS);
+
+    const payload = JSON.parse(
+      mockWriteTextFile.mock.calls[0]?.[1] as string,
+    ) as { version: number };
+    expect(payload.version).toBe(4);
+  });
+
+  it("writes version 4 during settings export", async () => {
+    mockSave.mockResolvedValue("/tmp/dbadger-settings.json");
+
+    await exportAppSettings(DEFAULT_APP_SETTINGS);
+
+    const lastCall =
+      mockWriteTextFile.mock.calls[mockWriteTextFile.mock.calls.length - 1];
+    const payload = JSON.parse(
+      lastCall?.[1] as string,
+    ) as { version: number };
+    expect(payload.version).toBe(4);
   });
 });
 

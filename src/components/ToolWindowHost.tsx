@@ -83,7 +83,7 @@ function ActiveToolWindowHost({
 }: ActiveToolWindowHostProps) {
   const definition = TOOL_WINDOW_REGISTRY[activeId];
   const dock = side === "left" ? layout.leftDock : layout.rightDock;
-  const defaultWidth = dock.widths[activeId] ?? definition.defaultWidth;
+  const defaultWidth = dock.width ?? definition.defaultWidth;
   const [width, setWidth] = useState(defaultWidth);
   const widthRef = useRef(defaultWidth);
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -103,7 +103,6 @@ function ActiveToolWindowHost({
       : undefined;
 
     return normalizeToolWindowWidth(
-      activeId,
       maxWidth === undefined ? nextWidth : Math.min(nextWidth, maxWidth),
     );
   }

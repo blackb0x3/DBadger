@@ -181,7 +181,7 @@ export interface AppSettings {
 export interface ToolWindowDockState {
   activeId?: ToolWindowId;
   order: ToolWindowId[];
-  widths: Partial<Record<ToolWindowId, number>>;
+  width?: number;
 }
 
 export interface ToolWindowLayoutState {
@@ -209,7 +209,7 @@ type PathsOf<T, P extends string = ""> = T extends object
 export type AppSettingsPath = PathsOf<AppSettings>;
 
 export interface StoredAppSettings {
-  version: 3;
+  version: 4;
   settings: Partial<AppSettings>;
 }
 

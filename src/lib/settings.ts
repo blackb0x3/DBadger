@@ -178,7 +178,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
 };
 
 const EMPTY_STORE: StoredAppSettings = {
-  version: 3,
+  version: 4,
   settings: DEFAULT_APP_SETTINGS,
 };
 
@@ -205,7 +205,7 @@ export async function loadAppSettings(): Promise<AppSettings> {
 export async function saveAppSettings(settings: AppSettings): Promise<void> {
   await ensureStorageDir();
   const payload: StoredAppSettings = {
-    version: 3,
+    version: 4,
     settings,
   };
 
@@ -231,7 +231,7 @@ export async function exportAppSettings(settings: AppSettings): Promise<string |
   }
 
   const payload: StoredAppSettings = {
-    version: 3,
+    version: 4,
     settings,
   };
 
@@ -825,8 +825,12 @@ function normalizeStoredSettings(data: unknown): AppSettings {
   }
 
   const obj = data as Record<string, unknown>;
-  if (obj.version === 3 && typeof obj.settings === "object" && obj.settings !== null) {
+  if (obj.version === 4 && typeof obj.settings === "object" && obj.settings !== null) {
     return normalizeAppSettings(obj.settings as AppSettingsInput);
+  }
+
+  if (obj.version === 3 && typeof obj.settings === "object" && obj.settings !== null) {
+    return normalizeVersion3AppSettings(obj.settings as AppSettingsInput);
   }
 
   if (obj.version === 2 && typeof obj.settings === "object" && obj.settings !== null) {
@@ -838,6 +842,48 @@ function normalizeStoredSettings(data: unknown): AppSettings {
   }
 
   return DEFAULT_APP_SETTINGS;
+}
+
+function normalizeVersion3AppSettings(settings?: AppSettingsInput): AppSettings {
+  const layout = settings?.layout as Record<string, unknown> | undefined;
+  const toolWindows = layout?.toolWindows as Record<string, unknown> | undefined;
+
+  function migrateDock(dock: unknown): unknown {
+    if (!isRecord(dock) || "width" in dock) {
+      return dock;
+    }
+
+    const widths = isRecord(dock.widths) ? dock.widths : {};
+    const activeId = typeof dock.activeId === "string" ? dock.activeId : undefined;
+    const knownIds = new Set([
+      "projectFiles",
+      "databaseSchemas",
+      "searchResults",
+      "navigator",
+    ]);
+    const activeWidth =
+      activeId && knownIds.has(activeId) ? widths[activeId] : undefined;
+    const { widths: _legacyWidths, ...rest } = dock;
+    void _legacyWidths;
+
+    return typeof activeWidth === "number"
+      ? { ...rest, width: activeWidth }
+      : rest;
+  }
+
+  return normalizeAppSettings({
+    ...settings,
+    layout: {
+      ...layout,
+      toolWindows: toolWindows
+        ? {
+            ...toolWindows,
+            leftDock: migrateDock(toolWindows.leftDock),
+            rightDock: migrateDock(toolWindows.rightDock),
+          }
+        : toolWindows,
+    },
+  });
 }
 
 function normalizeVersion2AppSettings(settings?: AppSettingsInput): AppSettings {
@@ -1476,4 +1522,8 @@ function normalizeIntegerInRange(
   }
 
   return fallback;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
 }

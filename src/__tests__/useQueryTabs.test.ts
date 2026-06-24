@@ -99,8 +99,8 @@ const settings: AppSettings = {
   },
   layout: {
     toolWindows: {
-      leftDock: { order: [], widths: {} },
-      rightDock: { order: [], widths: {} },
+      leftDock: { order: [] },
+      rightDock: { order: [] },
       openIds: [],
     },
     toolWindowDefaults: {

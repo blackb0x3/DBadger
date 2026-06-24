@@ -683,13 +683,13 @@ function App() {
     runQuery(activeTab.query);
   }
 
-  function handleCancelActiveQuery() {
+  const handleCancelActiveQuery = useCallback(() => {
     if (!activeTab) {
       return;
     }
 
     void cancelQuery(activeTab.id);
-  }
+  }, [activeTab, cancelQuery]);
 
   function handleSetEditorFontSize(fontSize: number) {
     handleUpdateSettings({
@@ -914,7 +914,7 @@ function App() {
                           side === "left"
                             ? settings.layout.toolWindows.leftDock
                             : settings.layout.toolWindows.rightDock;
-                        const currentWidth = dock.widths[id];
+                        const currentWidth = dock.width;
 
                         if (
                           currentWidth !== undefined &&
@@ -998,7 +998,7 @@ function App() {
                           side === "left"
                             ? settings.layout.toolWindows.leftDock
                             : settings.layout.toolWindows.rightDock;
-                        const currentWidth = dock.widths[id];
+                        const currentWidth = dock.width;
 
                         if (
                           currentWidth !== undefined &&

@@ -18,16 +18,12 @@ describe("tool window layout helpers", () => {
       leftDock: {
         activeId: "projectFiles",
         order: ["projectFiles", "databaseSchemas", "searchResults"],
-        widths: {
-          projectFiles: 280,
-          databaseSchemas: 320,
-          searchResults: 340,
-        },
+        width: undefined,
       },
       rightDock: {
         activeId: undefined,
         order: [],
-        widths: {},
+        width: undefined,
       },
       openIds: ["projectFiles", "databaseSchemas"],
     });
@@ -43,7 +39,7 @@ describe("tool window layout helpers", () => {
     expect(getToolWindowSide(layout, "projectFiles")).toBe("right");
     expect(getActiveToolWindowIdForSide(layout, "right")).toBe("projectFiles");
     expect(layout.openIds).toEqual(["projectFiles", "databaseSchemas"]);
-    expect(layout.rightDock.widths.projectFiles).toBe(280);
+    expect(layout.rightDock.width).toBeUndefined();
   });
 
   it("reopens a closed tool window on its dock", () => {
@@ -55,7 +51,7 @@ describe("tool window layout helpers", () => {
     expect(getActiveToolWindowIdForSide(reopened, "left")).toBe("databaseSchemas");
   });
 
-  it("persists committed widths in pixels", () => {
+  it("persists a committed width for the whole dock", () => {
     const layout = commitToolWindowWidth(
       createDefaultToolWindowLayout(),
       "databaseSchemas",
@@ -63,7 +59,38 @@ describe("tool window layout helpers", () => {
       412,
     );
 
-    expect(layout.leftDock.widths.databaseSchemas).toBe(412);
+    expect(layout.leftDock.width).toBe(412);
+  });
+
+  it("preserves the dock width when switching tools", () => {
+    const resized = commitToolWindowWidth(
+      createDefaultToolWindowLayout(),
+      "projectFiles",
+      "left",
+      412,
+    );
+    const switched = {
+      ...resized,
+      leftDock: {
+        ...resized.leftDock,
+        activeId: "databaseSchemas" as const,
+      },
+    };
+
+    expect(switched.leftDock.width).toBe(412);
+  });
+
+  it("carries a source width when moving into an un-sized dock", () => {
+    const resized = commitToolWindowWidth(
+      createDefaultToolWindowLayout(),
+      "projectFiles",
+      "left",
+      412,
+    );
+    const moved = moveToolWindow(resized, "projectFiles", "right");
+
+    expect(moved.rightDock.width).toBe(412);
+    expect(moved.leftDock.width).toBe(412);
   });
 
   it("migrates legacy navigator state and ignores unknown ids", () => {
@@ -83,16 +110,12 @@ describe("tool window layout helpers", () => {
       leftDock: {
         activeId: undefined,
         order: ["projectFiles", "databaseSchemas", "searchResults"],
-        widths: {
-          projectFiles: 640,
-          databaseSchemas: 640,
-          searchResults: 340,
-        },
+        width: undefined,
       },
       rightDock: {
         activeId: undefined,
         order: [],
-        widths: {},
+        width: undefined,
       },
       openIds: [],
     });
@@ -119,17 +142,12 @@ describe("tool window layout helpers", () => {
       leftDock: {
         activeId: "databaseSchemas",
         order: ["databaseSchemas", "searchResults"],
-        widths: {
-          databaseSchemas: 320,
-          searchResults: 340,
-        },
+        width: undefined,
       },
       rightDock: {
         activeId: undefined,
         order: ["projectFiles"],
-        widths: {
-          projectFiles: 280,
-        },
+        width: undefined,
       },
       openIds: ["databaseSchemas"],
     });

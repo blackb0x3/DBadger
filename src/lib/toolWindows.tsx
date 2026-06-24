@@ -123,12 +123,12 @@ export function createDefaultToolWindowLayout(
     leftDock: {
       activeId: leftOrder.find((id) => openIds.includes(id)),
       order: [...leftOrder],
-      widths: normalizeToolWindowWidths({}, leftOrder),
+      width: undefined,
     },
     rightDock: {
       activeId: rightOrder.find((id) => openIds.includes(id)),
       order: [...rightOrder],
-      widths: normalizeToolWindowWidths({}, rightOrder),
+      width: undefined,
     },
     openIds: [...openIds],
   };
@@ -147,14 +147,10 @@ export function migrateLegacyNavigatorPaneRatio(
     leftDock: {
       activeId: "projectFiles",
       order: ["projectFiles", "databaseSchemas"],
-      widths: {
-        projectFiles: rawWidth,
-        databaseSchemas: rawWidth,
-      },
+      width: rawWidth,
     },
     rightDock: {
       order: [],
-      widths: {},
     },
     openIds: ["projectFiles", "databaseSchemas"],
   });
@@ -286,13 +282,13 @@ export function moveToolWindow(
   }
 
   const targetDock = getDockState(next, side);
-  const sourceWidth =
+  const sourceDockWidth =
     currentSide && currentSide !== side
-      ? getDockState(layout, currentSide).widths[id]
+      ? getDockState(layout, currentSide).width
       : undefined;
 
-  if (sourceWidth !== undefined && targetDock.widths[id] === undefined) {
-    targetDock.widths[id] = sourceWidth;
+  if (sourceDockWidth !== undefined && targetDock.width === undefined) {
+    targetDock.width = sourceDockWidth;
   }
 
   targetDock.activeId = id;
@@ -332,16 +328,13 @@ export function commitToolWindowWidth(
     return layout;
   }
 
-  const normalizedWidth = normalizeToolWindowWidth(id, width);
+  const normalizedWidth = normalizeToolWindowWidth(width);
 
   return {
     ...layout,
     [side === "left" ? "leftDock" : "rightDock"]: {
       ...dock,
-      widths: {
-        ...dock.widths,
-        [id]: normalizedWidth,
-      },
+      width: normalizedWidth,
     },
   };
 }
@@ -383,19 +376,14 @@ export function getActiveToolWindowIdForSide(
   return visibleIds[0];
 }
 
-export function normalizeToolWindowWidth(
-  id: ToolWindowId,
-  value: unknown,
-): number {
-  const definition = TOOL_WINDOW_REGISTRY[id];
-
+export function normalizeToolWindowWidth(value: unknown): number {
   if (typeof value === "number" && Number.isFinite(value)) {
     return Math.round(
-      Math.min(Math.max(value, definition.minWidth), TOOL_WINDOW_MAX_WIDTH),
+      Math.min(Math.max(value, TOOL_WINDOW_MIN_WIDTH), TOOL_WINDOW_MAX_WIDTH),
     );
   }
 
-  return definition.defaultWidth;
+  return TOOL_WINDOW_MIN_WIDTH;
 }
 
 export function normalizeToolWindowDefaults(value: unknown): ToolWindowDefaults {
@@ -422,12 +410,12 @@ function createBareToolWindowLayout(): ToolWindowLayoutState {
     leftDock: {
       activeId: undefined,
       order: [],
-      widths: {},
+      width: undefined,
     },
     rightDock: {
       activeId: undefined,
       order: [],
-      widths: {},
+      width: undefined,
     },
     openIds: [],
   };
@@ -459,11 +447,15 @@ function normalizeToolWindowDockState(
   const order = Array.isArray(input.order)
     ? normalizeToolWindowIdList(input.order)
     : [...fallback.order];
+  const width =
+    typeof input.width === "number" && Number.isFinite(input.width)
+      ? normalizeToolWindowWidth(input.width)
+      : undefined;
 
   return {
     activeId: isToolWindowId(input.activeId) ? input.activeId : undefined,
     order,
-    widths: normalizeToolWindowWidths(input.widths, order),
+    width,
   };
 }
 
@@ -471,35 +463,14 @@ function finalizeToolWindowDockState(
   dock: ToolWindowDockState,
   openIds: ToolWindowId[],
 ): ToolWindowDockState {
-  const widths: Partial<Record<ToolWindowId, number>> = {};
-
-  for (const id of dock.order) {
-    widths[id] =
-      dock.widths[id] ?? TOOL_WINDOW_REGISTRY[id].defaultWidth;
-  }
-
   return {
     activeId:
       dock.activeId && dock.order.includes(dock.activeId) && openIds.includes(dock.activeId)
         ? dock.activeId
         : dock.order.find((id) => openIds.includes(id)),
     order: [...dock.order],
-    widths,
+    width: dock.width,
   };
-}
-
-function normalizeToolWindowWidths(
-  value: unknown,
-  order: ToolWindowId[],
-): Partial<Record<ToolWindowId, number>> {
-  const input = isRecord(value) ? value : {};
-  const widths: Partial<Record<ToolWindowId, number>> = {};
-
-  for (const id of order) {
-    widths[id] = normalizeToolWindowWidth(id, input[id]);
-  }
-
-  return widths;
 }
 
 function normalizeToolWindowIdList(value: unknown[]): ToolWindowId[] {
@@ -528,10 +499,6 @@ function ensureToolWindowDocked(
   if (!targetDock.order.includes(id)) {
     targetDock.order.push(id);
   }
-
-  if (targetDock.widths[id] === undefined) {
-    targetDock.widths[id] = TOOL_WINDOW_REGISTRY[id].defaultWidth;
-  }
 }
 
 function cloneToolWindowLayout(
@@ -541,12 +508,12 @@ function cloneToolWindowLayout(
     leftDock: {
       activeId: layout.leftDock.activeId,
       order: [...layout.leftDock.order],
-      widths: { ...layout.leftDock.widths },
+      width: layout.leftDock.width,
     },
     rightDock: {
       activeId: layout.rightDock.activeId,
       order: [...layout.rightDock.order],
-      widths: { ...layout.rightDock.widths },
+      width: layout.rightDock.width,
     },
     openIds: [...layout.openIds],
   };
