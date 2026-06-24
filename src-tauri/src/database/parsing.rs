@@ -165,10 +165,7 @@ pub(crate) fn extract_result_labels(script: &str) -> Vec<Option<String>> {
         }
 
         let lower = trimmed.to_ascii_lowercase();
-        if lower.starts_with("select")
-            || lower.starts_with("with")
-            || lower.starts_with("exec")
-        {
+        if lower.starts_with("select") || lower.starts_with("with") || lower.starts_with("exec") {
             labels.push(last_comment.take());
         } else {
             last_comment = None;
@@ -209,10 +206,10 @@ mod tests {
     #[test]
     fn line_comments_containing_semicolons() {
         let result = split_sql_statements("SELECT 1 -- comment; not a separator\n; SELECT 2");
-        assert_eq!(result, vec![
-            "SELECT 1 -- comment; not a separator",
-            "SELECT 2",
-        ]);
+        assert_eq!(
+            result,
+            vec!["SELECT 1 -- comment; not a separator", "SELECT 2",]
+        );
     }
 
     #[test]
@@ -255,12 +252,15 @@ INSERT INTO [tbl;x] VALUES (1); \
 -- line; comment
 SELECT $$tag;body$$";
         let result = split_sql_statements(script);
-        assert_eq!(result, vec![
-            "SELECT 'it''s; fine'",
-            "INSERT INTO [tbl;x] VALUES (1)",
-            "/* block; comment */ SELECT 2",
-            "-- line; comment\nSELECT $$tag;body$$",
-        ]);
+        assert_eq!(
+            result,
+            vec![
+                "SELECT 'it''s; fine'",
+                "INSERT INTO [tbl;x] VALUES (1)",
+                "/* block; comment */ SELECT 2",
+                "-- line; comment\nSELECT $$tag;body$$",
+            ]
+        );
     }
 
     #[test]
@@ -274,10 +274,13 @@ SELECT * FROM Orders WHERE Id = @id;
 -- Order Items
 SELECT * FROM OrderItems WHERE Order_Id = @id;";
         let labels = extract_result_labels(script);
-        assert_eq!(labels, vec![
-            Some("Order Data".to_string()),
-            Some("Order Items".to_string()),
-        ]);
+        assert_eq!(
+            labels,
+            vec![
+                Some("Order Data".to_string()),
+                Some("Order Items".to_string()),
+            ]
+        );
     }
 
     #[test]
@@ -290,11 +293,7 @@ SELECT 2;
 
 SELECT 3;";
         let labels = extract_result_labels(script);
-        assert_eq!(labels, vec![
-            None,
-            Some("Second query".to_string()),
-            None,
-        ]);
+        assert_eq!(labels, vec![None, Some("Second query".to_string()), None,]);
     }
 
     #[test]
@@ -318,10 +317,13 @@ WITH cte AS (SELECT 1) SELECT * FROM cte;
 -- Stored proc
 EXEC sp_help;";
         let labels = extract_result_labels(script);
-        assert_eq!(labels, vec![
-            Some("CTE query".to_string()),
-            Some("Stored proc".to_string()),
-        ]);
+        assert_eq!(
+            labels,
+            vec![
+                Some("CTE query".to_string()),
+                Some("Stored proc".to_string()),
+            ]
+        );
     }
 
     #[test]

@@ -51,7 +51,12 @@ impl DatabaseAdapter for Neo4jAdapter {
 
         while let Some(row) = labels.next().await? {
             let label = row.get::<String>("label")?;
-            nodes.push(schema_node(SchemaNodeKind::Label, &label, vec![label.clone()], true));
+            nodes.push(schema_node(
+                SchemaNodeKind::Label,
+                &label,
+                vec![label.clone()],
+                true,
+            ));
         }
 
         while let Some(row) = relationship_types.next().await? {
@@ -67,7 +72,11 @@ impl DatabaseAdapter for Neo4jAdapter {
         Ok(nodes)
     }
 
-    async fn execute_query(&self, query: &str, row_limit: Option<usize>) -> Result<QueryExecutionResult> {
+    async fn execute_query(
+        &self,
+        query: &str,
+        row_limit: Option<usize>,
+    ) -> Result<QueryExecutionResult> {
         let started_at = Instant::now();
         let graph = self.graph()?;
         let limit = row_limit.unwrap_or(usize::MAX);
@@ -118,7 +127,12 @@ impl DatabaseAdapter for Neo4jAdapter {
 
 impl Neo4jAdapter {
     fn graph(&self) -> Result<Graph> {
-        if let Some(graph) = NEO4J_GRAPH_CACHE.lock().unwrap_or_else(|e| e.into_inner()).get(&self.id).cloned() {
+        if let Some(graph) = NEO4J_GRAPH_CACHE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&self.id)
+            .cloned()
+        {
             return Ok(graph);
         }
 
@@ -140,7 +154,10 @@ impl Neo4jAdapter {
 }
 
 pub(crate) fn invalidate_neo4j_pool(connection_id: &str) {
-    NEO4J_GRAPH_CACHE.lock().unwrap_or_else(|e| e.into_inner()).remove(connection_id);
+    NEO4J_GRAPH_CACHE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(connection_id);
 }
 
 fn neo_row_to_json(row: &neo4rs::Row) -> Value {
@@ -361,7 +378,8 @@ mod tests {
     #[test]
     fn graph_accumulator_single_node() {
         let mut acc = GraphAccumulator::default();
-        acc.nodes.insert("1".to_string(), make_node("1", vec!["Person"]));
+        acc.nodes
+            .insert("1".to_string(), make_node("1", vec!["Person"]));
         let result = acc.into_graph_result().expect("should be Some");
         assert_eq!(result.nodes.len(), 1);
         assert_eq!(result.edges.len(), 0);
@@ -379,7 +397,8 @@ mod tests {
     #[test]
     fn graph_accumulator_add_relation_creates_placeholder_nodes() {
         let mut acc = GraphAccumulator::default();
-        acc.edges.insert("e1".to_string(), make_edge("e1", "KNOWS", "1", "2"));
+        acc.edges
+            .insert("e1".to_string(), make_edge("e1", "KNOWS", "1", "2"));
         acc.ensure_placeholder_node("1");
         acc.ensure_placeholder_node("2");
         let result = acc.into_graph_result().expect("should be Some");
@@ -390,8 +409,11 @@ mod tests {
     #[test]
     fn graph_accumulator_deduplicates_nodes() {
         let mut acc = GraphAccumulator::default();
-        acc.nodes.insert("1".to_string(), make_node("1", vec!["Person"]));
-        acc.nodes.entry("1".to_string()).or_insert_with(|| make_node("1", vec!["Animal"]));
+        acc.nodes
+            .insert("1".to_string(), make_node("1", vec!["Person"]));
+        acc.nodes
+            .entry("1".to_string())
+            .or_insert_with(|| make_node("1", vec!["Animal"]));
         let result = acc.into_graph_result().expect("should be Some");
         assert_eq!(result.nodes.len(), 1);
         assert_eq!(result.nodes[0].labels, vec!["Person"]);

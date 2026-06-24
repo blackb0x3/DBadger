@@ -32,7 +32,11 @@ pub use types::{
 pub trait DatabaseAdapter: Send + Sync {
     async fn test_connection(&self) -> Result<String>;
     async fn fetch_schema(&self, node: Option<SchemaNode>) -> Result<Vec<SchemaNode>>;
-    async fn execute_query(&self, query: &str, row_limit: Option<usize>) -> Result<QueryExecutionResult>;
+    async fn execute_query(
+        &self,
+        query: &str,
+        row_limit: Option<usize>,
+    ) -> Result<QueryExecutionResult>;
 }
 
 // ---------------------------------------------------------------------------
@@ -41,33 +45,76 @@ pub trait DatabaseAdapter: Send + Sync {
 
 pub fn adapter_for(connection: ConnectionConfig) -> Box<dyn DatabaseAdapter> {
     match connection {
-        ConnectionConfig::PostgreSql { id, host, port, database, username, password, ssl, .. } => {
-            Box::new(SqlAdapter {
-                id,
-                data: sql::SqlConnectionData::PostgreSql { host, port, database, username, password, ssl },
-                dialect: SqlDialect::PostgreSql,
-            })
-        }
-        ConnectionConfig::Sqlite { id, file_path, .. } => {
-            Box::new(SqlAdapter {
-                id,
-                data: sql::SqlConnectionData::Sqlite { file_path },
-                dialect: SqlDialect::Sqlite,
-            })
-        }
-        ConnectionConfig::MongoDb { id, connection_string, database, .. } => {
-            Box::new(MongoAdapter {
-                id,
-                connection_string,
-                default_database: database,
-            })
-        }
-        ConnectionConfig::Neo4j { id, uri, username, password, database, .. } => {
-            Box::new(Neo4jAdapter { id, uri, username, password, database })
-        }
-        ConnectionConfig::AzureSql { id, server, port, database, encrypt, trust_server_certificate, schema_visibility, auth, .. } => {
-            Box::new(AzureSqlAdapter { id, server, port, database, encrypt, trust_server_certificate, schema_visibility, auth })
-        }
+        ConnectionConfig::PostgreSql {
+            id,
+            host,
+            port,
+            database,
+            username,
+            password,
+            ssl,
+            ..
+        } => Box::new(SqlAdapter {
+            id,
+            data: sql::SqlConnectionData::PostgreSql {
+                host,
+                port,
+                database,
+                username,
+                password,
+                ssl,
+            },
+            dialect: SqlDialect::PostgreSql,
+        }),
+        ConnectionConfig::Sqlite { id, file_path, .. } => Box::new(SqlAdapter {
+            id,
+            data: sql::SqlConnectionData::Sqlite { file_path },
+            dialect: SqlDialect::Sqlite,
+        }),
+        ConnectionConfig::MongoDb {
+            id,
+            connection_string,
+            database,
+            ..
+        } => Box::new(MongoAdapter {
+            id,
+            connection_string,
+            default_database: database,
+        }),
+        ConnectionConfig::Neo4j {
+            id,
+            uri,
+            username,
+            password,
+            database,
+            ..
+        } => Box::new(Neo4jAdapter {
+            id,
+            uri,
+            username,
+            password,
+            database,
+        }),
+        ConnectionConfig::AzureSql {
+            id,
+            server,
+            port,
+            database,
+            encrypt,
+            trust_server_certificate,
+            schema_visibility,
+            auth,
+            ..
+        } => Box::new(AzureSqlAdapter {
+            id,
+            server,
+            port,
+            database,
+            encrypt,
+            trust_server_certificate,
+            schema_visibility,
+            auth,
+        }),
     }
 }
 
@@ -93,7 +140,12 @@ pub(crate) fn sanitize_sql_identifier(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
 }
 
-pub(crate) fn schema_node(kind: SchemaNodeKind, label: &str, path: Vec<String>, leaf: bool) -> SchemaNode {
+pub(crate) fn schema_node(
+    kind: SchemaNodeKind,
+    label: &str,
+    path: Vec<String>,
+    leaf: bool,
+) -> SchemaNode {
     SchemaNode {
         id: path.join(":"),
         label: label.to_string(),
@@ -105,7 +157,9 @@ pub(crate) fn schema_node(kind: SchemaNodeKind, label: &str, path: Vec<String>, 
     }
 }
 
-pub(crate) fn build_columns(raw: impl IntoIterator<Item = (String, String, Option<bool>)>) -> Vec<SqlResultColumn> {
+pub(crate) fn build_columns(
+    raw: impl IntoIterator<Item = (String, String, Option<bool>)>,
+) -> Vec<SqlResultColumn> {
     let mut seen_names = std::collections::HashMap::new();
     raw.into_iter()
         .map(|(base_name, data_type, nullable)| {

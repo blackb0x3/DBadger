@@ -7,11 +7,11 @@ use std::{
 use anyhow::{Context, Result};
 use async_trait::async_trait;
 use azure_core::credentials::{Secret, TokenCredential};
-use futures::TryStreamExt;
 use azure_identity::{
     ClientSecretCredential, DeveloperToolsCredential, ManagedIdentityCredential,
     ManagedIdentityCredentialOptions, UserAssignedId,
 };
+use futures::TryStreamExt;
 use serde_json::{Map, Value};
 use tiberius::{
     error::Error as TiberiusError, AuthMethod, Client as TiberiusClient, ColumnData, ColumnType,
@@ -34,7 +34,8 @@ static AZURE_SQL_CLIENT_CACHE: LazyLock<Mutex<HashMap<String, AzureSqlClientSlot
 use super::{
     build_columns, bundle_execution_result, extract_result_labels, query_log_entry, schema_node,
     table_result_set, AzureSqlAuth, AzureSqlSchemaVisibility, DatabaseAdapter,
-    QueryExecutionResult, QueryLogEntry, QueryResultSet, SchemaNode, SchemaNodeKind, SqlResultColumn,
+    QueryExecutionResult, QueryLogEntry, QueryResultSet, SchemaNode, SchemaNodeKind,
+    SqlResultColumn,
 };
 
 type AzureSqlClient = TiberiusClient<Compat<TcpStream>>;
@@ -162,14 +163,19 @@ impl DatabaseAdapter for AzureSqlAdapter {
         }
     }
 
-    async fn execute_query(&self, query: &str, row_limit: Option<usize>) -> Result<QueryExecutionResult> {
+    async fn execute_query(
+        &self,
+        query: &str,
+        row_limit: Option<usize>,
+    ) -> Result<QueryExecutionResult> {
         let started_at = Instant::now();
         let result_labels = extract_result_labels(query);
         let mut client = self.acquire_client().await?;
 
         // Send the entire query as a single batch so that variable declarations,
         // temp tables, and other session state persist across statements.
-        let result = azure_query_result_sets(&mut client, query, 1, 0, row_limit, &result_labels).await;
+        let result =
+            azure_query_result_sets(&mut client, query, 1, 0, row_limit, &result_labels).await;
 
         // If the connection was reset (e.g. Azure SQL closed an idle TCP socket),
         // drop the dead client rather than returning it to the pool, then retry
@@ -178,7 +184,9 @@ impl DatabaseAdapter for AzureSqlAdapter {
             if is_connection_reset(e) {
                 drop(client);
                 let mut fresh = self.new_client().await?;
-                let retry = azure_query_result_sets(&mut fresh, query, 1, 0, row_limit, &result_labels).await;
+                let retry =
+                    azure_query_result_sets(&mut fresh, query, 1, 0, row_limit, &result_labels)
+                        .await;
                 self.return_client(fresh);
                 let (result_sets, logs, _) = retry?;
                 return Ok(bundle_execution_result(result_sets, logs, started_at));
@@ -363,7 +371,6 @@ impl AzureSqlAdapter {
             }
         }
     }
-
 }
 
 pub(crate) fn invalidate_azure_sql_pool(connection_id: &str) {
@@ -397,7 +404,11 @@ fn azure_stream_columns(columns: &[tiberius::Column]) -> Vec<SqlResultColumn> {
         } else {
             column.name().to_string()
         };
-        (base_name, azure_column_type_name(column.column_type()), None)
+        (
+            base_name,
+            azure_column_type_name(column.column_type()),
+            None,
+        )
     }))
 }
 
@@ -462,12 +473,14 @@ fn azure_column_data_to_json(value: &ColumnData<'static>) -> Value {
         ColumnData::Binary(Some(value)) => Value::String(format!("binary({} bytes)", value.len())),
         ColumnData::Numeric(Some(value)) => Value::String(value.to_string()),
         ColumnData::Xml(Some(value)) => Value::String(value.to_string()),
-        ColumnData::DateTime(Some(value)) => {
-            Value::String(tiberius_datetime_to_iso(value.days() as i64, value.seconds_fragments() as f64 / 300.0))
-        }
-        ColumnData::SmallDateTime(Some(value)) => {
-            Value::String(tiberius_datetime_to_iso(value.days() as i64, value.seconds_fragments() as f64 / 300.0))
-        }
+        ColumnData::DateTime(Some(value)) => Value::String(tiberius_datetime_to_iso(
+            value.days() as i64,
+            value.seconds_fragments() as f64 / 300.0,
+        )),
+        ColumnData::SmallDateTime(Some(value)) => Value::String(tiberius_datetime_to_iso(
+            value.days() as i64,
+            value.seconds_fragments() as f64 / 300.0,
+        )),
         ColumnData::Time(Some(value)) => {
             Value::String(tiberius_time_to_iso(value.increments(), value.scale()))
         }
@@ -478,7 +491,11 @@ fn azure_column_data_to_json(value: &ColumnData<'static>) -> Value {
         ColumnData::DateTime2(Some(value)) => {
             let date = *DATE_EPOCH_YEAR_1 + chrono::Duration::days(value.date().days() as i64);
             let time = tiberius_increments_to_time(value.time().increments(), value.time().scale());
-            Value::String(chrono::NaiveDateTime::new(date, time).format("%Y-%m-%dT%H:%M:%S").to_string())
+            Value::String(
+                chrono::NaiveDateTime::new(date, time)
+                    .format("%Y-%m-%dT%H:%M:%S")
+                    .to_string(),
+            )
         }
         ColumnData::DateTimeOffset(Some(value)) => {
             let dt2 = value.datetime2();
@@ -511,8 +528,11 @@ fn tiberius_datetime_to_iso(days_since_1900: i64, total_seconds: f64) -> String 
     let date = *DATE_EPOCH_YEAR_1900 + chrono::Duration::days(days_since_1900);
     let secs = total_seconds as u32;
     let nanos = ((total_seconds - secs as f64) * 1_000_000_000.0) as u32;
-    let time = chrono::NaiveTime::from_num_seconds_from_midnight_opt(secs, nanos).unwrap_or_default();
-    chrono::NaiveDateTime::new(date, time).format("%Y-%m-%dT%H:%M:%S").to_string()
+    let time =
+        chrono::NaiveTime::from_num_seconds_from_midnight_opt(secs, nanos).unwrap_or_default();
+    chrono::NaiveDateTime::new(date, time)
+        .format("%Y-%m-%dT%H:%M:%S")
+        .to_string()
 }
 
 /// Convert tiberius Time increments + scale to a NaiveTime.
@@ -525,7 +545,9 @@ fn tiberius_increments_to_time(increments: u64, scale: u8) -> chrono::NaiveTime 
 
 /// Convert tiberius Time to ISO string.
 fn tiberius_time_to_iso(increments: u64, scale: u8) -> String {
-    tiberius_increments_to_time(increments, scale).format("%H:%M:%S").to_string()
+    tiberius_increments_to_time(increments, scale)
+        .format("%H:%M:%S")
+        .to_string()
 }
 
 async fn azure_query_result_sets(
@@ -648,16 +670,46 @@ mod tests {
 
     #[test]
     fn null_variants_map_to_json_null() {
-        assert_eq!(azure_column_data_to_json(&ColumnData::U8(None)), Value::Null);
-        assert_eq!(azure_column_data_to_json(&ColumnData::I16(None)), Value::Null);
-        assert_eq!(azure_column_data_to_json(&ColumnData::I32(None)), Value::Null);
-        assert_eq!(azure_column_data_to_json(&ColumnData::I64(None)), Value::Null);
-        assert_eq!(azure_column_data_to_json(&ColumnData::F32(None)), Value::Null);
-        assert_eq!(azure_column_data_to_json(&ColumnData::F64(None)), Value::Null);
-        assert_eq!(azure_column_data_to_json(&ColumnData::Bit(None)), Value::Null);
-        assert_eq!(azure_column_data_to_json(&ColumnData::String(None)), Value::Null);
-        assert_eq!(azure_column_data_to_json(&ColumnData::Date(None)), Value::Null);
-        assert_eq!(azure_column_data_to_json(&ColumnData::Time(None)), Value::Null);
+        assert_eq!(
+            azure_column_data_to_json(&ColumnData::U8(None)),
+            Value::Null
+        );
+        assert_eq!(
+            azure_column_data_to_json(&ColumnData::I16(None)),
+            Value::Null
+        );
+        assert_eq!(
+            azure_column_data_to_json(&ColumnData::I32(None)),
+            Value::Null
+        );
+        assert_eq!(
+            azure_column_data_to_json(&ColumnData::I64(None)),
+            Value::Null
+        );
+        assert_eq!(
+            azure_column_data_to_json(&ColumnData::F32(None)),
+            Value::Null
+        );
+        assert_eq!(
+            azure_column_data_to_json(&ColumnData::F64(None)),
+            Value::Null
+        );
+        assert_eq!(
+            azure_column_data_to_json(&ColumnData::Bit(None)),
+            Value::Null
+        );
+        assert_eq!(
+            azure_column_data_to_json(&ColumnData::String(None)),
+            Value::Null
+        );
+        assert_eq!(
+            azure_column_data_to_json(&ColumnData::Date(None)),
+            Value::Null
+        );
+        assert_eq!(
+            azure_column_data_to_json(&ColumnData::Time(None)),
+            Value::Null
+        );
     }
 
     // -----------------------------------------------------------------
@@ -666,18 +718,12 @@ mod tests {
 
     #[test]
     fn datetime_epoch_1900_days_0_seconds_0() {
-        assert_eq!(
-            tiberius_datetime_to_iso(0, 0.0),
-            "1900-01-01T00:00:00",
-        );
+        assert_eq!(tiberius_datetime_to_iso(0, 0.0), "1900-01-01T00:00:00",);
     }
 
     #[test]
     fn datetime_epoch_1900_one_day() {
-        assert_eq!(
-            tiberius_datetime_to_iso(1, 0.0),
-            "1900-01-02T00:00:00",
-        );
+        assert_eq!(tiberius_datetime_to_iso(1, 0.0), "1900-01-02T00:00:00",);
     }
 
     #[test]

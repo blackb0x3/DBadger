@@ -2,21 +2,17 @@ use std::{collections::HashMap, path::Path, sync::Mutex, time::Instant};
 
 use anyhow::{Context, Result};
 use async_trait::async_trait;
+use futures::TryStreamExt;
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 use serde_json::{Map, Value};
-use futures::TryStreamExt;
-use sqlx::{
-    any::AnyPoolOptions,
-    AnyPool, Column, Executor, Row, TypeInfo,
-};
+use sqlx::{any::AnyPoolOptions, AnyPool, Column, Executor, Row, TypeInfo};
 
 static SQL_POOL_CACHE: std::sync::LazyLock<Mutex<HashMap<String, AnyPool>>> =
     std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 
 use super::{
-    build_columns, bundle_execution_result, init_sql_drivers, query_log_entry,
-    extract_result_labels, sanitize_sql_identifier, schema_node, split_sql_statements,
-    table_result_set,
+    build_columns, bundle_execution_result, extract_result_labels, init_sql_drivers,
+    query_log_entry, sanitize_sql_identifier, schema_node, split_sql_statements, table_result_set,
     DatabaseAdapter, QueryExecutionResult, SchemaNode, SchemaNodeKind, SqlResultColumn,
 };
 
@@ -60,7 +56,11 @@ impl DatabaseAdapter for SqlAdapter {
         }
     }
 
-    async fn execute_query(&self, query: &str, row_limit: Option<usize>) -> Result<QueryExecutionResult> {
+    async fn execute_query(
+        &self,
+        query: &str,
+        row_limit: Option<usize>,
+    ) -> Result<QueryExecutionResult> {
         let started_at = Instant::now();
         let pool = self.connect_sql(None).await?;
         let mut conn = pool.acquire().await?;
@@ -156,7 +156,12 @@ impl SqlAdapter {
             None => self.id.clone(),
         };
 
-        if let Some(pool) = SQL_POOL_CACHE.lock().unwrap_or_else(|e| e.into_inner()).get(&cache_key).cloned() {
+        if let Some(pool) = SQL_POOL_CACHE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&cache_key)
+            .cloned()
+        {
             return Ok(pool);
         }
 
@@ -184,11 +189,12 @@ impl SqlAdapter {
             .max_connections(5)
             .connect(&url)
             .await
-            .with_context(|| {
-                format!("Failed to connect to {}", self.label())
-            })?;
+            .with_context(|| format!("Failed to connect to {}", self.label()))?;
 
-        SQL_POOL_CACHE.lock().unwrap_or_else(|e| e.into_inner()).insert(cache_key, pool.clone());
+        SQL_POOL_CACHE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(cache_key, pool.clone());
         Ok(pool)
     }
 
@@ -365,14 +371,24 @@ impl SqlAdapter {
 }
 
 fn sql_result_columns(describe: &sqlx::Describe<sqlx::Any>) -> Vec<SqlResultColumn> {
-    build_columns(describe.columns().iter().enumerate().map(|(index, column)| {
-        let base_name = if column.name().is_empty() {
-            format!("column_{}", index + 1)
-        } else {
-            column.name().to_string()
-        };
-        (base_name, column.type_info().name().to_string(), describe.nullable(index))
-    }))
+    build_columns(
+        describe
+            .columns()
+            .iter()
+            .enumerate()
+            .map(|(index, column)| {
+                let base_name = if column.name().is_empty() {
+                    format!("column_{}", index + 1)
+                } else {
+                    column.name().to_string()
+                };
+                (
+                    base_name,
+                    column.type_info().name().to_string(),
+                    describe.nullable(index),
+                )
+            }),
+    )
 }
 
 fn any_row_to_json(row: &sqlx::any::AnyRow, columns: &[SqlResultColumn]) -> Map<String, Value> {
@@ -446,8 +462,8 @@ fn sqlite_url(file_path: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::super::build_columns;
+    use super::*;
 
     // -----------------------------------------------------------------
     // sqlite_url
@@ -460,12 +476,18 @@ mod tests {
 
     #[test]
     fn sqlite_url_absolute_path() {
-        assert_eq!(sqlite_url("/home/user/db.sqlite"), "sqlite:///home/user/db.sqlite");
+        assert_eq!(
+            sqlite_url("/home/user/db.sqlite"),
+            "sqlite:///home/user/db.sqlite"
+        );
     }
 
     #[test]
     fn sqlite_url_relative_path() {
-        assert_eq!(sqlite_url("relative/db.sqlite"), "sqlite:///relative/db.sqlite");
+        assert_eq!(
+            sqlite_url("relative/db.sqlite"),
+            "sqlite:///relative/db.sqlite"
+        );
     }
 
     // -----------------------------------------------------------------

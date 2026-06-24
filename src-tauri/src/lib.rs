@@ -13,7 +13,9 @@ static RUNNING_QUERIES: LazyLock<Mutex<HashMap<String, AbortHandle>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 #[tauri::command]
-async fn test_connection(connection: ConnectionConfig) -> Result<ConnectionTestResult, CommandError> {
+async fn test_connection(
+    connection: ConnectionConfig,
+) -> Result<ConnectionTestResult, CommandError> {
     let adapter = adapter_for(connection);
     adapter
         .test_connection()
@@ -60,22 +62,25 @@ async fn execute_query(
 
     let result = match handle.await {
         Ok(inner) => inner,
-        Err(join_error) if join_error.is_cancelled() => {
-            Err(CommandError::cancelled())
-        }
-        Err(join_error) => {
-            Err(CommandError::new("query", anyhow::anyhow!("{join_error}")))
-        }
+        Err(join_error) if join_error.is_cancelled() => Err(CommandError::cancelled()),
+        Err(join_error) => Err(CommandError::new("query", anyhow::anyhow!("{join_error}"))),
     };
 
-    RUNNING_QUERIES.lock().unwrap_or_else(|e| e.into_inner()).remove(&tab_id);
+    RUNNING_QUERIES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(&tab_id);
 
     result
 }
 
 #[tauri::command]
 fn cancel_query(tab_id: String) {
-    if let Some(handle) = RUNNING_QUERIES.lock().unwrap_or_else(|e| e.into_inner()).remove(&tab_id) {
+    if let Some(handle) = RUNNING_QUERIES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(&tab_id)
+    {
         handle.abort();
     }
 }

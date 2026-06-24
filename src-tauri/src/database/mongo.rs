@@ -55,7 +55,9 @@ impl DatabaseAdapter for MongoAdapter {
                 let databases = client.list_database_names().await?;
                 Ok(databases
                     .into_iter()
-                    .map(|name| schema_node(SchemaNodeKind::Database, &name, vec![name.clone()], false))
+                    .map(|name| {
+                        schema_node(SchemaNodeKind::Database, &name, vec![name.clone()], false)
+                    })
                     .collect())
             }
             Some(node) if node.kind == SchemaNodeKind::Database => {
@@ -83,7 +85,11 @@ impl DatabaseAdapter for MongoAdapter {
         }
     }
 
-    async fn execute_query(&self, query: &str, row_limit: Option<usize>) -> Result<QueryExecutionResult> {
+    async fn execute_query(
+        &self,
+        query: &str,
+        row_limit: Option<usize>,
+    ) -> Result<QueryExecutionResult> {
         let started_at = Instant::now();
         let client = self.client().await?;
         let command: MongoCommand =
@@ -92,7 +98,9 @@ impl DatabaseAdapter for MongoAdapter {
         let database_name = command
             .database
             .or_else(|| self.default_database.clone())
-            .context("MongoDB queries require a `database` field or a default database on the connection.")?;
+            .context(
+            "MongoDB queries require a `database` field or a default database on the connection.",
+        )?;
         let database = client.database(&database_name);
         let operation = command.operation.to_ascii_lowercase();
 
@@ -110,10 +118,7 @@ impl DatabaseAdapter for MongoAdapter {
                     (None, Some(setting)) => setting as i64,
                     (None, None) => 1000,
                 };
-                let cursor = collection
-                    .find(filter)
-                    .limit(effective_limit)
-                    .await?;
+                let cursor = collection.find(filter).limit(effective_limit).await?;
                 let documents = cursor
                     .try_collect::<Vec<Document>>()
                     .await?
@@ -333,10 +338,7 @@ impl DatabaseAdapter for MongoAdapter {
                 let result = collection.delete_one(filter).await?;
                 Ok(single_execution_result(
                     QueryResultSetData::Message {
-                        message: format!(
-                            "{} document deleted.",
-                            result.deleted_count
-                        ),
+                        message: format!("{} document deleted.", result.deleted_count),
                         summary: Some(ResultSummary {
                             rows: Some(result.deleted_count as usize),
                             details: Some(serde_json::to_value(result)?),
@@ -357,10 +359,7 @@ impl DatabaseAdapter for MongoAdapter {
                 let result = collection.update_many(filter, update).await?;
                 Ok(single_execution_result(
                     QueryResultSetData::Message {
-                        message: format!(
-                            "{} document(s) updated.",
-                            result.modified_count
-                        ),
+                        message: format!("{} document(s) updated.", result.modified_count),
                         summary: Some(ResultSummary {
                             rows: Some(result.modified_count as usize),
                             details: Some(serde_json::to_value(result)?),
@@ -395,7 +394,12 @@ impl DatabaseAdapter for MongoAdapter {
 
 impl MongoAdapter {
     async fn client(&self) -> Result<MongoClient> {
-        if let Some(client) = MONGO_CLIENT_CACHE.lock().unwrap_or_else(|e| e.into_inner()).get(&self.id).cloned() {
+        if let Some(client) = MONGO_CLIENT_CACHE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&self.id)
+            .cloned()
+        {
             return Ok(client);
         }
 
@@ -412,7 +416,10 @@ impl MongoAdapter {
 }
 
 pub(crate) fn invalidate_mongo_pool(connection_id: &str) {
-    MONGO_CLIENT_CACHE.lock().unwrap_or_else(|e| e.into_inner()).remove(connection_id);
+    MONGO_CLIENT_CACHE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(connection_id);
 }
 
 fn value_to_document(value: Value) -> Result<Document> {
