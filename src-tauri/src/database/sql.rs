@@ -208,18 +208,19 @@ impl SqlAdapter {
                 .fetch_all(&pool)
                 .await?;
 
-                Ok(rows
-                    .into_iter()
+                rows.into_iter()
                     .map(|row: sqlx::any::AnyRow| {
-                        let database_name = row.try_get::<String, _>("datname").unwrap_or_default();
-                        schema_node(
+                        let database_name: String = row
+                            .try_get("datname")
+                            .context("Failed to decode 'datname' column from pg_database.")?;
+                        Ok(schema_node(
                             SchemaNodeKind::Database,
                             &database_name,
                             vec![database_name.clone()],
                             false,
-                        )
+                        ))
                     })
-                    .collect())
+                    .collect::<Result<Vec<_>>>()
             }
             Some(node) if node.kind == SchemaNodeKind::Database => {
                 let database_name = node
@@ -235,19 +236,20 @@ impl SqlAdapter {
                 .fetch_all(&pool)
                 .await?;
 
-                Ok(rows
+                rows
                     .into_iter()
                     .map(|row: sqlx::any::AnyRow| {
-                        let schema_name =
-                            row.try_get::<String, _>("schema_name").unwrap_or_default();
-                        schema_node(
+                        let schema_name: String = row.try_get("schema_name").context(
+                            "Failed to decode 'schema_name' column from information_schema.schemata.",
+                        )?;
+                        Ok(schema_node(
                             SchemaNodeKind::Schema,
                             &schema_name,
                             vec![database_name.clone(), schema_name.clone()],
                             false,
-                        )
+                        ))
                     })
-                    .collect())
+                    .collect::<Result<Vec<_>>>()
             }
             Some(node) if node.kind == SchemaNodeKind::Schema => {
                 let database_name = node
@@ -274,21 +276,22 @@ impl SqlAdapter {
                 .fetch_all(&pool)
                 .await?;
 
-                Ok(rows
-                    .into_iter()
+                rows.into_iter()
                     .map(|row: sqlx::any::AnyRow| {
-                        let name = row.try_get::<String, _>("name").unwrap_or_default();
-                        let kind_str = row
-                            .try_get::<String, _>("kind")
-                            .unwrap_or_else(|_| "table".to_string());
-                        schema_node(
+                        let name: String = row.try_get("name").context(
+                            "Failed to decode 'name' column from PostgreSQL schema object list.",
+                        )?;
+                        let kind_str: String = row.try_get("kind").context(
+                            "Failed to decode 'kind' column from PostgreSQL schema object list.",
+                        )?;
+                        Ok(schema_node(
                             SchemaNodeKind::from(kind_str.as_str()),
                             &name,
                             vec![database_name.clone(), schema_name.clone(), name.clone()],
                             true,
-                        )
+                        ))
                     })
-                    .collect())
+                    .collect::<Result<Vec<_>>>()
             }
             Some(_) => Ok(vec![]),
         }
@@ -315,27 +318,36 @@ impl SqlAdapter {
                 false,
             )]),
             Some(node) if node.kind == SchemaNodeKind::Database => {
+                let database_label = node
+                    .path
+                    .first()
+                    .context("Missing SQLite database node path.")?
+                    .clone();
                 let pool = self.connect_sql(None).await?;
                 let rows: Vec<sqlx::any::AnyRow> =
                     sqlx::query("PRAGMA database_list").fetch_all(&pool).await?;
 
-                Ok(rows
-                    .into_iter()
+                rows.into_iter()
                     .map(|row: sqlx::any::AnyRow| {
-                        let schema_name = row
-                            .try_get::<String, _>("name")
-                            .unwrap_or_else(|_| "main".to_string());
-                        schema_node(
+                        let schema_name: String = row.try_get("name").context(
+                            "Failed to decode 'name' column from SQLite PRAGMA database_list.",
+                        )?;
+                        Ok(schema_node(
                             SchemaNodeKind::Schema,
                             &schema_name,
-                            vec![node.path[0].clone(), schema_name.clone()],
+                            vec![database_label.clone(), schema_name.clone()],
                             false,
-                        )
+                        ))
                     })
-                    .collect())
+                    .collect::<Result<Vec<_>>>()
             }
             Some(node) if node.kind == SchemaNodeKind::Schema => {
                 let pool = self.connect_sql(None).await?;
+                let database_label = node
+                    .path
+                    .first()
+                    .context("Missing SQLite database node path.")?
+                    .clone();
                 let schema_name = node
                     .path
                     .get(1)
@@ -349,21 +361,22 @@ impl SqlAdapter {
                 );
                 let rows: Vec<sqlx::any::AnyRow> = sqlx::query(&statement).fetch_all(&pool).await?;
 
-                Ok(rows
-                    .into_iter()
+                rows.into_iter()
                     .map(|row: sqlx::any::AnyRow| {
-                        let name = row.try_get::<String, _>("name").unwrap_or_default();
-                        let kind_str = row
-                            .try_get::<String, _>("type")
-                            .unwrap_or_else(|_| "table".to_string());
-                        schema_node(
+                        let name: String = row
+                            .try_get("name")
+                            .context("Failed to decode 'name' column from SQLite sqlite_schema.")?;
+                        let kind_str: String = row
+                            .try_get("type")
+                            .context("Failed to decode 'type' column from SQLite sqlite_schema.")?;
+                        Ok(schema_node(
                             SchemaNodeKind::from(kind_str.as_str()),
                             &name,
-                            vec![node.path[0].clone(), schema_name.clone(), name.clone()],
+                            vec![database_label.clone(), schema_name.clone(), name.clone()],
                             true,
-                        )
+                        ))
                     })
-                    .collect())
+                    .collect::<Result<Vec<_>>>()
             }
             Some(_) => Ok(vec![]),
         }

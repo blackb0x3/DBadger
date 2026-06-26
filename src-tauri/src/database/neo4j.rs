@@ -348,6 +348,9 @@ fn element_properties(
 }
 
 #[cfg(test)]
+// These tests unwrap optional graph results after explicitly constructing
+// non-empty accumulators; keeping the assertion local makes failures clearer.
+#[allow(clippy::expect_used)]
 mod tests {
     use super::*;
 

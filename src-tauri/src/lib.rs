@@ -91,6 +91,9 @@ fn clear_connection_pool(connection_id: String) {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+// Startup cannot return a `Result` through Tauri's generated entry point; a
+// startup failure should terminate loudly instead of leaving a partial app.
+#[allow(clippy::expect_used)]
 pub fn run() {
     init_sql_drivers();
 

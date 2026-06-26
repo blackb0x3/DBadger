@@ -1,0 +1,2 @@
+# Clippy lint levels are configured in Cargo.toml so `cargo clippy --all-targets
+# -- -D warnings` enforces them consistently in local runs and CI.

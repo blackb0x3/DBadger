@@ -85,6 +85,11 @@ impl DatabaseAdapter for AzureSqlAdapter {
                 )])
             }
             Some(node) if node.kind == SchemaNodeKind::Database => {
+                let database_name = node
+                    .path
+                    .first()
+                    .context("Missing Azure SQL database node path.")?
+                    .clone();
                 let mut client = self.acquire_client().await?;
                 let rows = client
                     .query(
@@ -99,8 +104,12 @@ impl DatabaseAdapter for AzureSqlAdapter {
                     .await?;
                 let schema_names = rows
                     .into_iter()
-                    .filter_map(|row| row.get::<&str, _>("name").map(ToOwned::to_owned))
-                    .collect::<Vec<_>>();
+                    .map(|row| {
+                        row.get::<&str, _>("name")
+                            .map(ToOwned::to_owned)
+                            .context("Failed to decode 'name' column from Azure SQL sys.schemas.")
+                    })
+                    .collect::<Result<Vec<_>>>()?;
                 let visible_schema_names = self.visible_schema_names(schema_names);
                 self.return_client(client);
 
@@ -110,13 +119,18 @@ impl DatabaseAdapter for AzureSqlAdapter {
                         schema_node(
                             SchemaNodeKind::Schema,
                             &schema_name,
-                            vec![node.path[0].clone(), schema_name.clone()],
+                            vec![database_name.clone(), schema_name.clone()],
                             false,
                         )
                     })
                     .collect())
             }
             Some(node) if node.kind == SchemaNodeKind::Schema => {
+                let database_name = node
+                    .path
+                    .first()
+                    .context("Missing Azure SQL database node path.")?
+                    .clone();
                 let schema_name = node
                     .path
                     .get(1)
@@ -146,16 +160,23 @@ impl DatabaseAdapter for AzureSqlAdapter {
                 let result = rows
                     .into_iter()
                     .map(|row| {
-                        let name = row.get::<&str, _>("name").unwrap_or_default().to_string();
-                        let kind_str = row.get::<&str, _>("kind").unwrap_or("table");
-                        schema_node(
+                        let name = row
+                            .get::<&str, _>("name")
+                            .context(
+                                "Failed to decode 'name' column from Azure SQL schema object list.",
+                            )?
+                            .to_string();
+                        let kind_str = row.get::<&str, _>("kind").context(
+                            "Failed to decode 'kind' column from Azure SQL schema object list.",
+                        )?;
+                        Ok(schema_node(
                             SchemaNodeKind::from(kind_str),
                             &name,
-                            vec![node.path[0].clone(), schema_name.clone(), name.clone()],
+                            vec![database_name.clone(), schema_name.clone(), name.clone()],
                             true,
-                        )
+                        ))
                     })
-                    .collect();
+                    .collect::<Result<Vec<_>>>()?;
                 self.return_client(client);
                 Ok(result)
             }
@@ -502,16 +523,10 @@ fn azure_column_data_to_json(value: &ColumnData<'static>) -> Value {
             let date = *DATE_EPOCH_YEAR_1 + chrono::Duration::days(dt2.date().days() as i64);
             let time = tiberius_increments_to_time(dt2.time().increments(), dt2.time().scale());
             let naive = chrono::NaiveDateTime::new(date, time);
-            // SAFETY: east_opt(0) is always valid (UTC has zero offset).
-            let offset = chrono::FixedOffset::east_opt(value.offset() as i32 * 60)
-                .unwrap_or_else(|| chrono::FixedOffset::east_opt(0).expect("UTC offset is valid"));
-            Value::String(
-                naive
-                    .and_local_timezone(offset)
-                    .single()
-                    .unwrap_or_else(|| naive.and_utc().fixed_offset())
-                    .to_rfc3339(),
-            )
+            let timestamp = chrono::FixedOffset::east_opt(value.offset() as i32 * 60)
+                .and_then(|offset| naive.and_local_timezone(offset).single())
+                .unwrap_or_else(|| naive.and_utc().fixed_offset());
+            Value::String(timestamp.to_rfc3339())
         }
         _ => Value::Null,
     }
