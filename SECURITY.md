@@ -17,3 +17,11 @@ Removing `unsafe-inline` requires replacing those runtime style attributes or
 adopting a CSP-compatible styling strategy. It must not be removed without
 testing editor layout, result virtualization, split-pane resizing, tool-window
 resizing, and project/schema tree indentation in packaged builds.
+
+## Dependency advisories
+
+`monaco-editor` currently pins `dompurify` to an exact version, so DBadger uses
+an npm override to keep Monaco on the current supported release while applying
+the patched DOMPurify release. Any Monaco upgrade should re-check whether the
+override is still needed and must pass the bundled worker/CSP verification in
+`scripts/verify-monaco-workers.mjs`.
