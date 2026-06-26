@@ -1,23 +1,27 @@
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
 
+import { AboutDialog } from "./components/AboutDialog";
 import { AppMenu } from "./components/AppMenu";
 import { ConnectionManager } from "./components/ConnectionManager";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { KeyboardShortcutsDialog } from "./components/KeyboardShortcutsDialog";
 import { QueryTabs } from "./components/QueryTabs";
 import { ResultsPanel } from "./components/ResultsPanel";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { SplitPane } from "./components/SplitPane";
 import { ToastViewport } from "./components/ToastViewport";
+import { WindowCloseConfirmDialog } from "./components/WindowCloseConfirmDialog";
 import { useAppSettings } from "./hooks/useAppSettings";
 import { useConnections } from "./hooks/useConnections";
+import { useGlobalKeyboardShortcuts } from "./hooks/useGlobalKeyboardShortcuts";
 import { useModalState } from "./hooks/useModalState";
 import { useProjectWorkspace } from "./hooks/useProjectWorkspace";
 import { useProjectSearch } from "./hooks/useProjectSearch";
 import { useQueryTabs } from "./hooks/useQueryTabs";
 import { useToolWindowManager } from "./hooks/useToolWindowManager";
 import { useToasts } from "./hooks/useToasts";
+import { useWindowClose } from "./hooks/useWindowClose";
 import { APP_THEME_ATTRIBUTE } from "./lib/appearance";
 import {
   buildAppMenuModel,
@@ -26,7 +30,6 @@ import {
 } from "./lib/commands/registry";
 import type {
   AppCommandContext,
-  CommandShortcutSection,
   EditorCommandBridge,
   ResultsCommandBridge,
 } from "./lib/commands/types";
@@ -74,11 +77,7 @@ function App() {
     setIsKeyboardShortcutsOpen,
     isSettingsOpen,
     setIsSettingsOpen,
-    windowCloseConfirmMode,
-    setWindowCloseConfirmMode,
-    closingWindow,
-    setClosingWindow,
-    isModalOpen,
+    isModalOpen: isAppDialogOpen,
   } = useModalState();
 
   const { toasts, pushToast, dismissToast, configureToasts } = useToasts();
@@ -159,7 +158,7 @@ function App() {
     activeProject?.rootPath,
     settings,
     pushToast,
-    isModalOpen,
+    isAppDialogOpen,
     {
       onFileOpened: (file) =>
         handleTransformSettings((current) => recordRecentFile(current, file)),
@@ -167,6 +166,30 @@ function App() {
         handleTransformSettings((current) => recordRecentFile(current, file)),
     },
   );
+
+  const persistScratchpadsBeforeClose = useCallback(() => {
+    return saveSettingsPatch({
+      workspace: {
+        scratchpadSession: getScratchpadSession(),
+      },
+    });
+  }, [getScratchpadSession, saveSettingsPatch]);
+
+  const {
+    closingWindow,
+    windowCloseConfirmMode,
+    handleControlledClose,
+    handleWindowCloseSave,
+    handleWindowCloseDiscard,
+    handleWindowCloseCancel,
+  } = useWindowClose({
+    dirtyFileTabs,
+    settings,
+    saveDirtyFileTabs,
+    persistScratchpads: persistScratchpadsBeforeClose,
+  });
+
+  const isModalOpen = isAppDialogOpen || windowCloseConfirmMode !== null;
 
   const handleToolWindowsChange = useCallback(
     (toolWindows: ToolWindowLayoutState) => {
@@ -422,139 +445,6 @@ function App() {
     settings.workspace.rememberActiveConnection,
   ]);
 
-  async function finishWindowClose() {
-    setClosingWindow(true);
-
-    try {
-      await getCurrentWindow().destroy();
-    } finally {
-      setClosingWindow(false);
-    }
-  }
-
-  async function persistScratchpadsBeforeClose() {
-    return saveSettingsPatch({
-      workspace: {
-        scratchpadSession: getScratchpadSession(),
-      },
-    });
-  }
-
-  async function handleWindowCloseSave() {
-    setClosingWindow(true);
-
-    try {
-      const saved = await saveDirtyFileTabs();
-
-      if (!saved) {
-        return;
-      }
-
-      const preserved = await persistScratchpadsBeforeClose();
-
-      if (!preserved) {
-        return;
-      }
-
-      setWindowCloseConfirmMode(null);
-      await finishWindowClose();
-    } finally {
-      setClosingWindow(false);
-    }
-  }
-
-  async function handleWindowCloseDiscard() {
-    setClosingWindow(true);
-
-    try {
-      const preserved = await persistScratchpadsBeforeClose();
-
-      if (!preserved) {
-        return;
-      }
-
-      setWindowCloseConfirmMode(null);
-      await finishWindowClose();
-    } finally {
-      setClosingWindow(false);
-    }
-  }
-
-  function handleWindowCloseCancel() {
-    if (closingWindow) {
-      return;
-    }
-
-    setWindowCloseConfirmMode(null);
-  }
-
-  async function requestControlledClose() {
-    if (closingWindow) {
-      return;
-    }
-
-    const hasDirtyFiles = dirtyFileTabs.length > 0;
-
-    if (hasDirtyFiles && settings.workspace.confirmBeforeClosingDirtyTabs) {
-      setWindowCloseConfirmMode("unsavedChanges");
-      return;
-    }
-
-    if (settings.workspace.confirmBeforeClosingWindow) {
-      setWindowCloseConfirmMode("confirmClose");
-      return;
-    }
-
-    if (!hasDirtyFiles) {
-      const preserved = await persistScratchpadsBeforeClose();
-
-      if (!preserved) {
-        return;
-      }
-
-      await finishWindowClose();
-      return;
-    }
-
-    const preserved = await persistScratchpadsBeforeClose();
-
-    if (!preserved) {
-      return;
-    }
-
-    await finishWindowClose();
-  }
-
-  const handleWindowCloseRequested = useEffectEvent(async () => {
-    await requestControlledClose();
-  });
-
-  function handleControlledClose() {
-    void requestControlledClose();
-  }
-
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-
-    void (async () => {
-      unlisten = await getCurrentWindow().onCloseRequested(async (event) => {
-        event.preventDefault();
-        void handleWindowCloseRequested();
-      });
-    })();
-
-    return () => {
-      unlisten?.();
-    };
-  }, []);
-
-  const handleSaveShortcut = useEffectEvent((mode: "save" | "saveAs" | "saveAll") => {
-    if (!activeTab) return;
-    if (mode === "saveAll") { void saveAllTabs(); return; }
-    if (mode === "saveAs") { void saveActiveTabAs(); return; }
-    void saveActiveTab();
-  });
-
   const handleOpenFindInFiles = useCallback(() => {
     if (!activeProject) {
       return;
@@ -564,40 +454,16 @@ function App() {
     setSearchFocusNonce((current) => current + 1);
   }, [activeProject, openToolWindow]);
 
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (isConnectionManagerOpen || isKeyboardShortcutsOpen || isSettingsOpen) {
-        return;
-      }
-
-      if (!(event.ctrlKey || event.metaKey)) {
-        return;
-      }
-
-      const key = event.key.toLowerCase();
-
-      if (key === "s") {
-        event.preventDefault();
-        if (event.altKey) { handleSaveShortcut("saveAll"); return; }
-        if (event.shiftKey) { handleSaveShortcut("saveAs"); return; }
-        handleSaveShortcut("save");
-        return;
-      }
-
-      if (key === "f" && event.shiftKey && !event.altKey) {
-        event.preventDefault();
-        handleOpenFindInFiles();
-      }
-    }
-
-    window.addEventListener("keydown", handleKeyDown, true);
-    return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [
-    handleOpenFindInFiles,
-    isConnectionManagerOpen,
-    isKeyboardShortcutsOpen,
-    isSettingsOpen,
-  ]);
+  useGlobalKeyboardShortcuts({
+    isModalOpen,
+    onSave: (mode) => {
+      if (!activeTab) return;
+      if (mode === "saveAll") { void saveAllTabs(); return; }
+      if (mode === "saveAs") { void saveActiveTabAs(); return; }
+      void saveActiveTab();
+    },
+    onFindInFiles: handleOpenFindInFiles,
+  });
 
   const handleExportSettings = useCallback(async () => {
     try {
@@ -1069,196 +935,6 @@ function App() {
         defaultErrorDurationMs={settings.notifications.errorToastDurationMs}
       />
     </>
-  );
-}
-
-function AboutDialog({
-  open,
-  onClose,
-}: {
-  open: boolean;
-  onClose: () => void;
-}) {
-  if (!open) {
-    return null;
-  }
-
-  return (
-    <div className="db-overlay fixed inset-0 z-50 flex backdrop-blur-sm">
-      <div className="db-panel m-auto w-[min(520px,92vw)] rounded-[28px] border p-6 shadow-[var(--db-shadow-strong)]">
-        <p className="db-kicker text-xs font-semibold uppercase tracking-[0.22em]">
-          About
-        </p>
-        <h2 className="db-text-primary mt-2 font-display text-2xl">
-          DBadger
-        </h2>
-        <p className="db-text-secondary mt-3 text-sm leading-6">
-          A local-first database workspace for query tabs, project files, and
-          schema browsing.
-        </p>
-        <p className="db-text-muted mt-4 text-sm">
-          Built with Tauri, React, and Monaco.
-        </p>
-        <div className="mt-6 flex justify-end">
-          <button
-            type="button"
-            className="db-button-secondary"
-            onClick={onClose}
-          >
-            Close
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function KeyboardShortcutsDialog({
-  open,
-  sections,
-  onClose,
-}: {
-  open: boolean;
-  sections: CommandShortcutSection[];
-  onClose: () => void;
-}) {
-  if (!open) {
-    return null;
-  }
-
-  return (
-    <div className="db-overlay fixed inset-0 z-50 flex backdrop-blur-sm">
-      <div className="db-panel m-auto w-[min(680px,94vw)] rounded-[28px] border p-6 shadow-[var(--db-shadow-strong)]">
-        <p className="db-kicker text-xs font-semibold uppercase tracking-[0.22em]">
-          Help
-        </p>
-        <h2 className="db-text-primary mt-2 font-display text-2xl">
-          Keyboard Shortcuts
-        </h2>
-        <p className="db-text-secondary mt-3 text-sm leading-6">
-          Menu command shortcuts currently available in DBadger.
-        </p>
-        <div className="mt-6 grid max-h-[60vh] gap-4 overflow-auto pr-1 md:grid-cols-2">
-          {sections.map((section) => (
-            <section
-              key={section.id}
-              className="db-panel-soft rounded-2xl border border-[color:var(--db-border-strong)] p-4"
-            >
-              <h3 className="db-text-primary text-sm font-semibold">{section.label}</h3>
-              <div className="mt-3 space-y-2">
-                {section.items.map((item) => (
-                  <div
-                    key={item.commandId}
-                    className="flex items-center justify-between gap-3 text-sm"
-                  >
-                    <span className="db-text-secondary min-w-0 truncate">
-                      {item.label}
-                    </span>
-                    <kbd className="db-badge shrink-0 rounded-full px-2 py-1 text-[10px] uppercase tracking-[0.14em]">
-                      {item.shortcut}
-                    </kbd>
-                  </div>
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
-        <div className="mt-6 flex justify-end">
-          <button
-            type="button"
-            className="db-button-secondary"
-            onClick={onClose}
-          >
-            Close
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function WindowCloseConfirmDialog({
-  open,
-  mode,
-  dirtyFileCount,
-  closing,
-  onSave,
-  onDiscard,
-  onCancel,
-}: {
-  open: boolean;
-  mode: "confirmClose" | "unsavedChanges";
-  dirtyFileCount: number;
-  closing: boolean;
-  onSave: () => void;
-  onDiscard: () => void;
-  onCancel: () => void;
-}) {
-  if (!open) {
-    return null;
-  }
-
-  const tabLabel = dirtyFileCount === 1 ? "file tab" : "file tabs";
-  const verb = dirtyFileCount === 1 ? "has" : "have";
-  const isUnsavedChangesMode = mode === "unsavedChanges";
-
-  return (
-    <div className="db-overlay fixed inset-0 z-50 flex backdrop-blur-sm">
-      <div className="db-panel m-auto w-[min(520px,92vw)] rounded-[28px] border p-6 shadow-[var(--db-shadow-strong)]">
-        <p className="db-kicker text-xs font-semibold uppercase tracking-[0.22em]">
-          {isUnsavedChangesMode ? "Unsaved file tabs" : "Close window"}
-        </p>
-        <h2 className="db-text-primary mt-2 font-display text-2xl">
-          Close DBadger?
-        </h2>
-        <p className="db-text-secondary mt-3 text-sm leading-6">
-          {isUnsavedChangesMode
-            ? `${dirtyFileCount} ${tabLabel} still ${verb} unsaved changes. Save them before closing, discard the changes, or cancel and stay in the workspace.`
-            : dirtyFileCount > 0
-              ? `${dirtyFileCount} ${tabLabel} still ${verb} unsaved changes and will be discarded when the window closes.`
-              : "Close the current DBadger window and keep the current workspace state saved for the next launch."}
-        </p>
-        <div className="mt-6 flex flex-wrap justify-end gap-3">
-          <button
-            type="button"
-            className="db-button-secondary"
-            disabled={closing}
-            onClick={onCancel}
-          >
-            Cancel
-          </button>
-          {isUnsavedChangesMode ? (
-            <>
-              <button
-                type="button"
-                className="db-button-danger"
-                disabled={closing}
-                onClick={onDiscard}
-              >
-                Discard
-              </button>
-              <button
-                type="button"
-                className="db-button-primary"
-                disabled={closing}
-                onClick={onSave}
-              >
-                {closing ? "Saving…" : "Save"}
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              className="db-button-primary"
-              disabled={closing}
-              onClick={onDiscard}
-            >
-              {closing ? "Closing…" : "Close"}
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
   );
 }
 
