@@ -222,13 +222,34 @@ export function ConnectionManager({
               <h3 className="db-text-muted text-xs font-semibold uppercase tracking-[0.22em]">
                 Actions
               </h3>
-              <button type="button" className="db-button-primary w-full" disabled={saving} onClick={handleSave}>
+              <button
+                type="button"
+                className="db-button-primary w-full"
+                disabled={saving}
+                onClick={() => {
+                  void handleSave();
+                }}
+              >
                 Save connection
               </button>
-              <button type="button" className="db-button-secondary w-full" disabled={saving} onClick={handleTest}>
+              <button
+                type="button"
+                className="db-button-secondary w-full"
+                disabled={saving}
+                onClick={() => {
+                  void handleTest();
+                }}
+              >
                 Test connection
               </button>
-              <button type="button" className="db-button-danger w-full" disabled={saving} onClick={handleDelete}>
+              <button
+                type="button"
+                className="db-button-danger w-full"
+                disabled={saving}
+                onClick={() => {
+                  void handleDelete();
+                }}
+              >
                 Delete
               </button>
               <p className="db-text-secondary text-sm leading-6">

@@ -3,59 +3,112 @@ import { z } from "zod";
 import type {
   ConnectionConfig,
   ConnectionTestResult,
+  GraphResultData,
+  GraphResultEdge,
+  GraphResultNode,
+  JsonValue,
   QueryExecutionResult,
+  QueryLogEntry,
+  QueryResultSet,
+  ResultSummary,
   SchemaNode,
+  SqlResultColumn,
 } from "../types";
 
 // ---------------------------------------------------------------------------
 // Zod schemas — validate IPC response shape at the boundary
 // ---------------------------------------------------------------------------
 
-const SchemaNodeSchema = z.object({
+const JsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
+  z.union([
+    z.null(),
+    z.boolean(),
+    z.number(),
+    z.string(),
+    z.array(JsonValueSchema),
+    z.record(z.string(), JsonValueSchema),
+  ]),
+);
+
+export const SchemaNodeSchema: z.ZodType<SchemaNode> = z.object({
   id: z.string(),
   label: z.string(),
-  kind: z.string(),
+  kind: z.enum([
+    "database",
+    "schema",
+    "table",
+    "view",
+    "function",
+    "procedure",
+    "collection",
+    "label",
+    "relationshipType",
+  ]),
   leaf: z.boolean(),
   path: z.array(z.string()),
   description: z.string().nullish(),
   meta: z.record(z.string(), z.string()).nullish(),
 });
 
-const ConnectionTestResultSchema = z.object({
+const ConnectionTestResultSchema: z.ZodType<ConnectionTestResult> = z.object({
   success: z.boolean(),
   message: z.string(),
 });
 
-const SqlResultColumnSchema = z.object({
+const SqlResultColumnSchema: z.ZodType<SqlResultColumn> = z.object({
   key: z.string(),
   name: z.string(),
   dataType: z.string(),
   nullable: z.boolean().nullish(),
 });
 
+export const ResultSummarySchema: z.ZodType<ResultSummary> = z.object({
+  rows: z.number().nullish(),
+  details: JsonValueSchema.nullish(),
+});
+
+export const GraphResultNodeSchema: z.ZodType<GraphResultNode> = z.object({
+  id: z.string(),
+  labels: z.array(z.string()),
+  properties: z.record(z.string(), JsonValueSchema),
+});
+
+export const GraphResultEdgeSchema: z.ZodType<GraphResultEdge> = z.object({
+  id: z.string(),
+  type: z.string(),
+  startNodeId: z.string(),
+  endNodeId: z.string(),
+  properties: z.record(z.string(), JsonValueSchema),
+});
+
+export const GraphResultDataSchema: z.ZodType<GraphResultData> = z.object({
+  nodes: z.array(GraphResultNodeSchema),
+  edges: z.array(GraphResultEdgeSchema),
+});
+
 const TableResultSetSchema = z.object({
   kind: z.literal("table"),
   columns: z.array(SqlResultColumnSchema),
-  rows: z.array(z.record(z.string(), z.unknown())),
+  rows: z.array(z.record(z.string(), JsonValueSchema)),
   rowCount: z.number(),
   message: z.string().nullish(), // Option<String> in Rust → null when None
 });
 
 const DocumentResultSetSchema = z.object({
   kind: z.literal("documents"),
-  documents: z.array(z.unknown()),
+  documents: z.array(JsonValueSchema),
   rowCount: z.number(),
-  summary: z.unknown().optional(),
-  graph: z.unknown().optional(),
+  summary: ResultSummarySchema.nullish(),
+  graph: GraphResultDataSchema.nullish(),
 });
 
 const MessageResultSetSchema = z.object({
   kind: z.literal("message"),
   message: z.string(),
-  summary: z.unknown().optional(),
+  summary: ResultSummarySchema.nullish(),
 });
 
-const QueryResultSetSchema = z.object({
+const QueryResultSetSchema: z.ZodType<QueryResultSet> = z.object({
   id: z.string(),
   label: z.string(),
   result: z.discriminatedUnion("kind", [
@@ -65,15 +118,15 @@ const QueryResultSetSchema = z.object({
   ]),
 });
 
-const QueryLogEntrySchema = z.object({
+const QueryLogEntrySchema: z.ZodType<QueryLogEntry> = z.object({
   id: z.string(),
-  tone: z.string(),
+  tone: z.enum(["info", "success", "error"]),
   title: z.string(),
   message: z.string().nullish(), // Option<String> in Rust → null when None
-  statementIndex: z.number().optional(),
+  statementIndex: z.number().nullish(),
 });
 
-const QueryExecutionResultSchema = z.object({
+export const QueryExecutionResultSchema: z.ZodType<QueryExecutionResult> = z.object({
   resultSets: z.array(QueryResultSetSchema),
   logs: z.array(QueryLogEntrySchema),
   executionTimeMs: z.number(),
@@ -87,7 +140,7 @@ export async function invokeTestConnection(
   connection: ConnectionConfig,
 ): Promise<ConnectionTestResult> {
   const raw = await invoke("test_connection", { connection });
-  return ConnectionTestResultSchema.parse(raw) as ConnectionTestResult;
+  return ConnectionTestResultSchema.parse(raw);
 }
 
 export async function invokeFetchSchema(
@@ -95,7 +148,7 @@ export async function invokeFetchSchema(
   node?: SchemaNode,
 ): Promise<SchemaNode[]> {
   const raw = await invoke("fetch_schema", { connection, node });
-  return z.array(SchemaNodeSchema).parse(raw) as SchemaNode[];
+  return z.array(SchemaNodeSchema).parse(raw);
 }
 
 export async function invokeExecuteQuery(
@@ -110,7 +163,7 @@ export async function invokeExecuteQuery(
     rowLimit,
     tabId,
   });
-  return QueryExecutionResultSchema.parse(raw) as QueryExecutionResult;
+  return QueryExecutionResultSchema.parse(raw);
 }
 
 export async function invokeCancelQuery(tabId: string): Promise<void> {

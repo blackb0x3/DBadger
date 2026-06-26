@@ -56,9 +56,7 @@ export function useQueryTabs(
     tabId: string,
     options?: CloseTabOptions,
   ) => {
-    return closeTabWithConfirm(tabId, (id) =>
-      closeLifecycleTab(id, options),
-    );
+    return closeTabWithConfirm(tabId, (id) => closeLifecycleTab(id, options));
   }, [closeLifecycleTab, closeTabWithConfirm]);
 
   return {

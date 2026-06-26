@@ -275,7 +275,7 @@ export function useFileOperations(
 
   const closeTabWithConfirm = useCallback(async (
     tabId: string,
-    onClose: (tabId: string) => void,
+    onClose: (tabId: string) => Promise<void> | void,
   ) => {
     const { tabs: currentTabs, confirmBeforeClosingDirtyTabs } =
       closeStateRef.current;
@@ -312,7 +312,7 @@ export function useFileOperations(
       }
     }
 
-    onClose(tabId);
+    await onClose(tabId);
     return true;
   }, []);
 

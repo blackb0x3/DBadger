@@ -409,7 +409,7 @@ function ResultSetBody({
       );
     case "documents":
       if (format === "graph") {
-        return <GraphResultView graph={resultSet.result.graph} />;
+        return <GraphResultView graph={resultSet.result.graph ?? undefined} />;
       }
       if (format === "table") {
         const tableModel = getResultTableModel(resultSet);
@@ -1147,7 +1147,7 @@ function ResultMeta({
   summary,
 }: {
   executionTimeMs: number;
-  summary?: { rows?: number; details?: JsonValue };
+  summary?: { rows?: number | null; details?: JsonValue | null } | null;
 }) {
   return (
     <div className="db-text-muted flex flex-wrap items-center gap-3 text-xs uppercase tracking-[0.2em]">

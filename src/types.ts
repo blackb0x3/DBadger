@@ -250,8 +250,8 @@ export interface SchemaNode {
   kind: SchemaNodeKind;
   leaf: boolean;
   path: string[];
-  description?: string;
-  meta?: Record<string, string>;
+  description?: string | null;
+  meta?: Record<string, string> | null;
 }
 
 export interface WorkspaceProject {
@@ -322,8 +322,8 @@ export interface ConnectionTestResult {
 }
 
 export interface ResultSummary {
-  rows?: number;
-  details?: JsonValue;
+  rows?: number | null;
+  details?: JsonValue | null;
 }
 
 export type QueryLogTone = "info" | "success" | "error";
@@ -340,21 +340,21 @@ export interface TableQueryResultSet {
   columns: SqlResultColumn[];
   rows: Record<string, JsonValue>[];
   rowCount: number;
-  message?: string;
+  message?: string | null;
 }
 
 export interface DocumentQueryResultSet {
   kind: "documents";
   documents: JsonValue[];
   rowCount: number;
-  summary?: ResultSummary;
-  graph?: GraphResultData;
+  summary?: ResultSummary | null;
+  graph?: GraphResultData | null;
 }
 
 export interface MessageQueryResultSet {
   kind: "message";
   message: string;
-  summary?: ResultSummary;
+  summary?: ResultSummary | null;
 }
 
 export type QueryResultSetData =
@@ -391,8 +391,8 @@ export interface QueryLogEntry {
   id: string;
   tone: QueryLogTone;
   title: string;
-  message?: string;
-  statementIndex?: number;
+  message?: string | null;
+  statementIndex?: number | null;
 }
 
 export interface QueryExecutionResult {

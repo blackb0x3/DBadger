@@ -680,7 +680,7 @@ function App() {
       return;
     }
 
-    runQuery(activeTab.query);
+    void runQuery(activeTab.query);
   }
 
   const handleCancelActiveQuery = useCallback(() => {
@@ -782,8 +782,12 @@ function App() {
     actions: {
       file: {
         newQueryTab: addTab,
-        openFile: openFilePicker,
-        openFolder: openProject,
+        openFile: () => {
+          void openFilePicker();
+        },
+        openFolder: () => {
+          void openProject();
+        },
         save: saveActiveTab,
         saveAs: saveActiveTabAs,
         saveAll: saveAllTabs,
@@ -955,7 +959,9 @@ function App() {
                           onAddTab={addTab}
                           onCloseTab={closeTab}
                           onUpdateTab={updateTab}
-                          onRun={runQuery}
+                          onRun={(query) => {
+                            void runQuery(query);
+                          }}
                           onCancel={handleCancelActiveQuery}
                           running={isActiveTabRunning}
                           editorSettings={settings.editor}
@@ -1048,8 +1054,12 @@ function App() {
         mode={windowCloseConfirmMode ?? "confirmClose"}
         dirtyFileCount={dirtyFileTabs.length}
         closing={closingWindow}
-        onSave={handleWindowCloseSave}
-        onDiscard={handleWindowCloseDiscard}
+        onSave={() => {
+          void handleWindowCloseSave();
+        }}
+        onDiscard={() => {
+          void handleWindowCloseDiscard();
+        }}
         onCancel={handleWindowCloseCancel}
       />
       <ToastViewport
