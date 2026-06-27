@@ -1,9 +1,18 @@
 name: Release
 
 on:
+  workflow_dispatch:
+    inputs:
+      artifact_label:
+        description: Artifact label for a non-publishing release-build dry run
+        required: false
+        default: alpha-dry-run
   push:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+*'
+
+env:
+  ARTIFACT_LABEL: ${{ github.event_name == 'workflow_dispatch' && inputs.artifact_label || github.ref_name }}
 
 jobs:
   # ─────────────────────────────────────────────────────────
@@ -18,13 +27,19 @@ jobs:
           fetch-depth: 0
 
       - name: Check versions match tag
+        shell: bash
         run: |
-          TAG="${{ github.ref_name }}"
-          VERSION="${TAG#v}"
-
           PKG=$(node -e "process.stdout.write(JSON.parse(require('fs').readFileSync('package.json','utf8')).version)")
           CARGO=$(grep -m1 '^version = ' src-tauri/Cargo.toml | sed 's/version = "\(.*\)"/\1/')
           TAURI=$(node -e "process.stdout.write(JSON.parse(require('fs').readFileSync('src-tauri/tauri.conf.json','utf8')).version)")
+
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${{ github.ref_name }}"
+            VERSION="${TAG#v}"
+          else
+            VERSION="$PKG"
+            echo "Dry-run release build: validating version files without requiring a tag."
+          fi
 
           FAILED=0
           if [ "$PKG" != "$VERSION" ]; then
@@ -171,7 +186,7 @@ jobs:
         if: matrix.platform == 'linux'
         uses: actions/upload-artifact@v4
         with:
-          name: dbadger-linux-${{ github.ref_name }}
+          name: dbadger-linux-${{ env.ARTIFACT_LABEL }}
           path: |
             src-tauri/target/release/bundle/deb/**/*
             src-tauri/target/release/bundle/rpm/**/*
@@ -182,7 +197,7 @@ jobs:
         if: matrix.platform == 'macos'
         uses: actions/upload-artifact@v4
         with:
-          name: dbadger-macos-${{ github.ref_name }}
+          name: dbadger-macos-${{ env.ARTIFACT_LABEL }}
           path: |
             src-tauri/target/release/bundle/dmg/**/*
             src-tauri/target/release/bundle/macos/**/*
@@ -192,7 +207,7 @@ jobs:
         if: matrix.platform == 'windows'
         uses: actions/upload-artifact@v4
         with:
-          name: dbadger-windows-${{ github.ref_name }}
+          name: dbadger-windows-${{ env.ARTIFACT_LABEL }}
           path: |
             src-tauri/target/release/bundle/msi/**/*
             src-tauri/target/release/bundle/nsis/**/*
@@ -203,6 +218,7 @@ jobs:
   # ─────────────────────────────────────────────────────────
   release:
     name: Create GitHub Release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
     needs: build
     runs-on: ubuntu-latest
     permissions:
