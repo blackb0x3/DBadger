@@ -34,13 +34,13 @@ A desktop query workbench for SQL, document, and graph databases. DBadger lets y
 
 ### Result views
 
-- **Table** — virtualised grid with sortable columns and optional type annotations for SQL databases
+- **Table** — virtualised, paginated grid with sortable columns and optional type annotations for SQL databases
 - **JSON** — collapsible tree for document and Cypher results
 - **Graph** — node-and-edge visualisation for Neo4j queries that return `Node`, `Relationship`, or `Path` values
 
 ### Export
 
-- Copy result set as CSV or export to file
+- Copy result set as CSV or export to file; exports include the complete result set, not only the visible page
 - Export as JSON from any result view
 - Export app settings as a backup
 
@@ -87,9 +87,9 @@ Pre-built installers are attached to each [GitHub Release](https://github.com/bl
 
 ### Prerequisites
 
-| Tool            | Minimum version | Notes                                       |
+| Tool            | Version         | Notes                                       |
 |-----------------|-----------------|---------------------------------------------|
-| Node.js         | LTS             | Recommend using [nvm](https://github.com/nvm-sh/nvm) |
+| Node.js         | 24 recommended  | Matches CI; use [nvm](https://github.com/nvm-sh/nvm) |
 | Rust            | stable          | Install via [rustup](https://rustup.rs)     |
 | Tauri CLI       | 2.x             | Installed automatically via `npm ci`        |
 
@@ -99,7 +99,7 @@ Pre-built installers are attached to each [GitHub Release](https://github.com/bl
 sudo apt-get install -y \
   libssl-dev pkg-config \
   libgtk-3-dev libwebkit2gtk-4.1-dev \
-  libappindicator3-dev librsvg2-dev patchelf
+  libayatana-appindicator3-dev librsvg2-dev patchelf
 ```
 
 ### Steps
@@ -120,19 +120,21 @@ Compiled bundles are written to `src-tauri/target/release/bundle/`.
 
 ```sh
 npm ci
-npm run dev          # start Vite dev server + Tauri window
+npm run tauri dev    # start the desktop app with hot reload
 ```
 
 ### Useful commands
 
 | Command                          | Description                        |
 |----------------------------------|------------------------------------|
-| `npm run dev`                    | Hot-reload dev build               |
+| `npm run tauri dev`              | Desktop app with hot reload        |
+| `npm run dev`                    | Frontend-only Vite dev server      |
 | `npm run build`                  | TypeScript + Vite production build |
 | `npm run test`                   | Vitest unit tests                  |
 | `npm run lint`                   | ESLint                             |
 | `cd src-tauri && cargo test`     | Rust unit tests                    |
-| `cd src-tauri && cargo clippy`   | Rust linting                       |
+| `cd src-tauri && cargo fmt --check` | Rust formatting check           |
+| `cd src-tauri && cargo clippy --all-targets -- -D warnings` | Rust linting |
 | `npm run version:bump <version>` | Sync version across all three manifest files |
 
 ### Project layout
@@ -153,14 +155,17 @@ DBadger/
 │   └── bump-version.mjs   # Version bump utility
 └── .github/workflows/
     ├── ci.yml             # Lint, build, and test on every push and pull request
-    └── release.yml        # Cross-platform builds and GitHub Release on version tags
+    └── release.yml        # Cross-platform dry runs and GitHub Release builds
 ```
 
 ---
 
 ## Releasing
 
-See [RELEASING.md](RELEASING.md) for the full release process.
+See [RELEASING.md](RELEASING.md) for the full release process and
+[ALPHA_RELEASE_READINESS.md](ALPHA_RELEASE_READINESS.md) for the latest alpha
+readiness evidence. The release workflow supports manual artifact dry runs via
+GitHub Actions `workflow_dispatch`; tag pushes still publish GitHub Releases.
 
 ---
 
