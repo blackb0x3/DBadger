@@ -21,6 +21,7 @@ import {
   toJsonExport,
 } from "../lib/resultExport";
 import type { QueryResultSet, SqlResultColumn } from "../types";
+import { makeLargeTableRows } from "./fixtures/largeResults";
 
 const mockSave = vi.mocked(save);
 const mockWriteTextFile = vi.mocked(writeTextFile);
@@ -182,6 +183,23 @@ describe("getResultExportPayload", () => {
       csvText: "id,value\n1,alpha",
       jsonText: expect.stringContaining('"id": 1'),
     });
+  });
+
+  it("exports the complete result set, not only the first visible page", () => {
+    const rows = makeLargeTableRows(1_001);
+    const payload = getResultExportPayload({
+      id: "result-large",
+      label: "Large Result",
+      result: {
+        kind: "table",
+        columns: [col("id"), col("name"), col("status")],
+        rows,
+        rowCount: rows.length,
+      },
+    });
+
+    expect(payload?.csvText).toContain("1001,Row 1001,open");
+    expect(payload?.jsonText).toContain('"name": "Row 1001"');
   });
 
   it("returns json-only compatible exports for message results", () => {

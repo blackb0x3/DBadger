@@ -14,6 +14,7 @@ import {
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   createContext,
+  useDeferredValue,
   useContext,
   useEffect,
   useMemo,
@@ -31,6 +32,7 @@ interface TableResultsViewProps {
   message?: string | null;
   showColumnTypes: boolean;
   showRowNumbers: boolean;
+  pageSize?: number;
 }
 
 interface SelectedTableCell {
@@ -42,6 +44,7 @@ interface SelectedTableCell {
 type TableRowData = Record<string, JsonValue>;
 
 const ROW_HEIGHT = 40;
+const DEFAULT_TABLE_PAGE_SIZE = 1_000;
 const SelectedCellContext = createContext<SelectedTableCell | null>(null);
 
 const localTableFilterFn: FilterFn<TableRowData> = (row, columnId, filterValue) => {
@@ -67,11 +70,23 @@ export function TableResultsView({
   message,
   showColumnTypes,
   showRowNumbers,
+  pageSize = DEFAULT_TABLE_PAGE_SIZE,
 }: TableResultsViewProps) {
   const [selectedCell, setSelectedCell] = useState<SelectedTableCell | null>(null);
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const [openFilterColumnKey, setOpenFilterColumnKey] = useState<string | null>(null);
+  const [pageIndex, setPageIndex] = useState(0);
+  const deferredRows = useDeferredValue(rows);
+  const pageCount = Math.max(1, Math.ceil(deferredRows.length / pageSize));
+  const safePageIndex = Math.min(pageIndex, pageCount - 1);
+  const pageStart = safePageIndex * pageSize;
+  const pageRows = useMemo(
+    () => deferredRows.slice(pageStart, pageStart + pageSize),
+    [deferredRows, pageSize, pageStart],
+  );
+  const pageEnd = Math.min(pageStart + pageRows.length, deferredRows.length);
+  const isRowsPending = deferredRows !== rows;
   const columns = useMemo<ColumnDef<TableRowData>[]>(
     () =>
       resultColumns.map((column) => ({
@@ -94,16 +109,16 @@ export function TableResultsView({
         cell: ({ getValue, row }) => (
           <CellValue
             value={getValue<JsonValue>()}
-            rowIndex={row.index}
+            rowIndex={pageStart + row.index}
             columnKey={column.key}
           />
         ),
       })),
-    [openFilterColumnKey, resultColumns, showColumnTypes],
+    [openFilterColumnKey, pageStart, resultColumns, showColumnTypes],
   );
 
   const table = useReactTable({
-    data: rows,
+    data: pageRows,
     columns,
     state: {
       sorting,
@@ -130,11 +145,12 @@ export function TableResultsView({
     setSorting([]);
     setColumnFilters([]);
     setOpenFilterColumnKey(null);
+    setPageIndex(0);
   }, [resultColumns, rows]);
 
   useEffect(() => {
     setSelectedCell(null);
-  }, [columnFilters, sorting]);
+  }, [columnFilters, pageIndex, sorting]);
 
   async function copySelectedCell() {
     if (!selectedCell || !navigator.clipboard?.writeText) {
@@ -190,9 +206,42 @@ export function TableResultsView({
   return (
     <SelectedCellContext.Provider value={selectedCell}>
       <div className="h-full min-h-0">
-        {message ? (
-          <div className="db-panel-soft db-text-secondary border-b px-4 py-2 text-xs">
-            {message}
+        {message || pageCount > 1 || isRowsPending ? (
+          <div className="db-panel-soft db-text-secondary flex flex-wrap items-center justify-between gap-3 border-b px-4 py-2 text-xs">
+            <div className="space-y-1">
+              {message ? <p>{message}</p> : null}
+              {isRowsPending ? <p>Preparing latest rows…</p> : null}
+              {pageCount > 1 ? (
+                <p>
+                  Showing rows {pageStart + 1}-{pageEnd} of {deferredRows.length}
+                </p>
+              ) : null}
+            </div>
+            {pageCount > 1 ? (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  className="db-pill rounded-full px-3 py-1 text-[11px] uppercase tracking-[0.14em] transition disabled:opacity-45"
+                  disabled={safePageIndex === 0}
+                  onClick={() => setPageIndex((current) => Math.max(0, current - 1))}
+                >
+                  Previous
+                </button>
+                <span className="db-text-muted uppercase tracking-[0.14em]">
+                  Page {safePageIndex + 1} of {pageCount}
+                </span>
+                <button
+                  type="button"
+                  className="db-pill rounded-full px-3 py-1 text-[11px] uppercase tracking-[0.14em] transition disabled:opacity-45"
+                  disabled={safePageIndex >= pageCount - 1}
+                  onClick={() =>
+                    setPageIndex((current) => Math.min(pageCount - 1, current + 1))
+                  }
+                >
+                  Next
+                </button>
+              </div>
+            ) : null}
           </div>
         ) : null}
         <div
@@ -261,12 +310,12 @@ export function TableResultsView({
                   >
                     {showRowNumbers ? (
                       <td className="db-table-cell db-text-muted border-r px-3 py-3 text-right align-top text-xs">
-                        {virtualRow.index + 1}
+                        {pageStart + virtualRow.index + 1}
                       </td>
                     ) : null}
                     {row.getVisibleCells().map((cell) => {
                       const isSelected =
-                        selectedCell?.rowIndex === row.index &&
+                        selectedCell?.rowIndex === pageStart + row.index &&
                         selectedCell?.columnKey === cell.column.id;
                       const cellValue = cell.getValue<JsonValue>();
 
@@ -277,9 +326,14 @@ export function TableResultsView({
                             isSelected ? "db-selection" : ""
                           }`}
                           onClick={(event) =>
-                            handleSelectCell(row.index, cell.column.id, cellValue, event)
+                            handleSelectCell(
+                              pageStart + row.index,
+                              cell.column.id,
+                              cellValue,
+                              event,
+                            )
                           }
-                          data-row-index={row.index}
+                          data-row-index={pageStart + row.index}
                           data-column-key={cell.column.id}
                           data-selected={isSelected ? "true" : "false"}
                           aria-selected={isSelected}
