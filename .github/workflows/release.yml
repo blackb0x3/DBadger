@@ -184,7 +184,7 @@ jobs:
       # ── Upload artifacts ──────────────────────────────────
       - name: Upload Linux artifacts
         if: matrix.platform == 'linux'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dbadger-linux-${{ env.ARTIFACT_LABEL }}
           path: |
@@ -195,7 +195,7 @@ jobs:
 
       - name: Upload macOS artifacts
         if: matrix.platform == 'macos'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dbadger-macos-${{ env.ARTIFACT_LABEL }}
           path: |
@@ -205,7 +205,7 @@ jobs:
 
       - name: Upload Windows artifacts
         if: matrix.platform == 'windows'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dbadger-windows-${{ env.ARTIFACT_LABEL }}
           path: |
