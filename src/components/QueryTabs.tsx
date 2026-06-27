@@ -1,6 +1,7 @@
 import Editor, { type BeforeMount, type OnMount } from "@monaco-editor/react";
 import { memo, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { editor } from "monaco-editor";
+import { useCompletionPrewarm } from "../hooks/useCompletionPrewarm";
 
 import { getMonacoThemeName } from "../lib/appearance";
 import {
@@ -8,12 +9,6 @@ import {
   resolveQueryToRun,
 } from "../lib/commands/editorBridge";
 import type { EditorCommandBridge } from "../lib/commands/types";
-import {
-  clearConnectionContext,
-  fetchCompletionEntities,
-  setCompletionEntities,
-  setConnectionContext,
-} from "../lib/completions";
 import { configureMonaco } from "../lib/monaco";
 import {
   databaseLabel,
@@ -85,31 +80,15 @@ export const QueryTabs = memo(function QueryTabs({
     onRunRef.current = onRun;
   }, [onRun]);
 
-  useEffect(() => {
-    if (!activeConnection) {
-      clearConnectionContext(); // also resets completionEntities internally
-      return;
-    }
-    // setConnectionContext resets completionEntities and any in-flight promise
-    // so the async provider starts fresh for this connection.
-    setConnectionContext(activeConnection, onLoadSchema);
-    // Pre-warm: kick off the schema fetch in the background so entities are
-    // cached before the user's first autocomplete trigger.
-    let cancelled = false;
-    fetchCompletionEntities(activeConnection, onLoadSchema)
-      .then((entities) => {
-        if (!cancelled) setCompletionEntities(entities);
-      })
-      .catch((err: unknown) => {
-        console.error("[completions] failed to load schema entities", err);
-      });
-    return () => {
-      cancelled = true;
-    };
-    // onLoadSchema is stable (defined at App level) — re-run only when the
-    // connection itself changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeConnection?.id]);
+  useCompletionPrewarm({
+    connection: activeConnection,
+    onLoadSchema,
+    configureConnectionContext: true,
+    clearContextOnMissingConnection: true,
+    onError: (error) => {
+      console.error("[completions] failed to load schema entities", error);
+    },
+  });
 
   useEffect(() => {
     const editorInstance = editorInstanceRef.current;
