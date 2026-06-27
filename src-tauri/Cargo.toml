@@ -19,26 +19,26 @@ name = "dbadger_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2.6.3", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["image-png"] }
-tauri-plugin-opener = "2"
-tauri-plugin-fs = "2.4.5"
+tauri = { version = "2.11.3", features = ["image-png"] }
+tauri-plugin-opener = "2.5.4"
+tauri-plugin-fs = "2.5.1"
 async-trait = "0.1.89"
-anyhow = "1.0.102"
-azure_core = "0.30.1"
-azure_identity = { version = "0.30.0", features = ["tokio"] }
+anyhow = "1.0.103"
+azure_core = "1.0.0"
+azure_identity = { version = "1.0.0", features = ["tokio"] }
 futures = "0.3.32"
-mongodb = "3.5.1"
-neo4rs = { version = "0.9.0-rc.9", features = ["json"] }
+mongodb = "3.7.0"
+neo4rs = { version = "0.9.0-rc.10", features = ["json"] }
 percent-encoding = "2"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-chrono = { version = "0.4", features = ["serde"] }
+serde_json = "1.0.150"
+chrono = { version = "0.4.45", features = ["serde"] }
 sqlx = { version = "0.8.6", features = ["runtime-tokio-rustls", "postgres", "sqlite", "json"] }
 tiberius = { version = "0.12.3", default-features = false, features = ["rustls", "tds73", "tokio"] }
-tokio = { version = "1", features = ["macros", "net", "rt-multi-thread"] }
-tokio-util = { version = "0.7", features = ["compat"] }
-tauri-plugin-dialog = "2.6.0"
-tauri-plugin-persisted-scope = "2.3.5"
+tokio = { version = "1.52.3", features = ["macros", "net", "rt-multi-thread"] }
+tokio-util = { version = "0.7.18", features = ["compat"] }
+tauri-plugin-dialog = "2.7.1"
+tauri-plugin-persisted-scope = "2.3.7"
