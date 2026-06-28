@@ -153,6 +153,25 @@ function makeResult(): QueryExecutionResult {
   return { resultSets: [], logs: [], executionTimeMs: 1 };
 }
 
+function makeTableResult(value: number): QueryExecutionResult {
+  return {
+    resultSets: [
+      {
+        id: "result-1",
+        label: "Result 1",
+        result: {
+          kind: "table",
+          columns: [{ key: "value", name: "value", dataType: "int4" }],
+          rows: [{ value }],
+          rowCount: 1,
+        },
+      },
+    ],
+    logs: [],
+    executionTimeMs: 1,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -338,7 +357,7 @@ describe("useQueryTabs", () => {
     let runningTabIds: Set<string> = new Set();
     let activeTabId: string | undefined = undefined;
     let addTab!: () => void;
-    let runQuery!: (q: string) => Promise<void>;
+    let runQuery!: (tabId: string, q: string) => Promise<void>;
 
     const Wrapper = () => {
       const r = useQueryTabs(
@@ -365,7 +384,7 @@ describe("useQueryTabs", () => {
     const tabId = activeTabId ?? "";
 
     await act(async () => {
-      await runQuery("SELECT 1");
+      await runQuery(tabId, "SELECT 1");
     });
 
     expect(runningTabIds.has(tabId)).toBe(false);
@@ -385,7 +404,7 @@ describe("useQueryTabs", () => {
     let resultsByTab: Record<string, QueryResultState | undefined> = {};
     let activeTabId: string | undefined = undefined;
     let addTab!: () => void;
-    let runQuery!: (q: string) => Promise<void>;
+    let runQuery!: (tabId: string, q: string) => Promise<void>;
 
     const Wrapper = () => {
       const r = useQueryTabs(
@@ -412,12 +431,70 @@ describe("useQueryTabs", () => {
     const tabId = activeTabId ?? "";
 
     await act(async () => {
-      await runQuery("INVALID SQL");
+      await runQuery(tabId, "INVALID SQL");
     });
 
     expect(runningTabIds.has(tabId)).toBe(false);
     expect(errorsByTab[tabId]).toBe("connection refused");
     expect(resultsByTab[tabId]).toBeUndefined();
+
+    act(() => root.unmount());
+  });
+
+  it("stores query results under the tab that initiated execution", async () => {
+    vi.mocked(invokeExecuteQuery)
+      .mockResolvedValueOnce(makeTableResult(1))
+      .mockResolvedValueOnce(makeTableResult(4));
+
+    let tabs: ReturnType<typeof useQueryTabs>["tabs"] = [];
+    let activeTabId: string | undefined = undefined;
+    let resultsByTab: Record<string, QueryResultState | undefined> = {};
+    let addTab!: () => void;
+    let setActiveTabId!: (tabId: string) => void;
+    let runQuery!: (tabId: string, q: string) => Promise<void>;
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        postgresConnections,
+        "conn-1",
+        undefined,
+        settings,
+        noopToast,
+        false,
+      );
+      tabs = r.tabs;
+      activeTabId = r.activeTabId;
+      resultsByTab = r.resultsByTab;
+      addTab = r.addTab;
+      setActiveTabId = r.setActiveTabId;
+      runQuery = r.runQuery;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+
+    act(() => addTab());
+    const tabAId = activeTabId ?? "";
+    act(() => addTab());
+    const tabBId = activeTabId ?? "";
+
+    await act(async () => {
+      await runQuery(tabBId, "select 1, 2, 3");
+    });
+
+    act(() => setActiveTabId(tabAId));
+
+    await act(async () => {
+      await runQuery(tabAId, "select 4, 5, 6");
+    });
+
+    act(() => setActiveTabId(tabBId));
+
+    expect(tabs.map((tab) => tab.id)).toEqual([tabAId, tabBId]);
+    expect(activeTabId).toBe(tabBId);
+    expect(resultsByTab[tabBId]?.execution).toEqual(makeTableResult(1));
+    expect(resultsByTab[tabAId]?.execution).toEqual(makeTableResult(4));
 
     act(() => root.unmount());
   });

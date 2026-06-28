@@ -52,7 +52,7 @@ interface UseAppCommandContextOptions {
   setIsAboutOpen: (open: boolean) => void;
   setIsKeyboardShortcutsOpen: (open: boolean) => void;
   closeApp: () => void;
-  runQuery: (query: string) => Promise<void>;
+  runQuery: (tabId: string, query: string) => Promise<void>;
   cancelQuery: (tabId: string) => Promise<void>;
   toggleToolWindow: (id: ToolWindowId) => void;
   moveToolWindow: (id: ToolWindowId, side: ToolWindowSide) => void;
@@ -178,7 +178,7 @@ export function useAppCommandContext({
       return;
     }
 
-    void runQuery(activeTab.query);
+    void runQuery(activeTab.id, activeTab.query);
   }, [activeTab, runQuery]);
 
   const handleCancelActiveQuery = useCallback(() => {

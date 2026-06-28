@@ -32,7 +32,7 @@ interface QueryTabsProps {
   onAddTab: () => void;
   onCloseTab: (tabId: string) => Promise<boolean>;
   onUpdateTab: (tabId: string, patch: Partial<QueryTab>) => void;
-  onRun: (query: string) => void;
+  onRun: (tabId: string, query: string) => void;
   onCancel: () => void;
   running: boolean;
   editorSettings: AppSettings["editor"];
@@ -134,7 +134,7 @@ export const QueryTabs = memo(function QueryTabs({
       return;
     }
 
-    onRun(resolveQueryToRun(editorInstanceRef.current, activeTab.query));
+    onRun(activeTab.id, resolveQueryToRun(editorInstanceRef.current, activeTab.query));
   });
 
   useEffect(() => {
@@ -152,7 +152,10 @@ export const QueryTabs = memo(function QueryTabs({
         getEditor: () => editorInstanceRef.current,
         getQuery: () => activeTabRef.current?.query,
         onRun: (query) => {
-          onRunRef.current(query);
+          const tabId = activeTabRef.current?.id;
+          if (tabId) {
+            onRunRef.current(tabId, query);
+          }
         },
       }),
     );

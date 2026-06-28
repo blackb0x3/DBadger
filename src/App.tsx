@@ -523,8 +523,8 @@ function App() {
           onAddTab: addTab,
           onCloseTab: closeTab,
           onUpdateTab: updateTab,
-          onRun: (query) => {
-            void runQuery(query);
+          onRun: (tabId, query) => {
+            void runQuery(tabId, query);
           },
           onCancel: handleCancelActiveQuery,
           running: isActiveTabRunning,

@@ -10,7 +10,7 @@ import type {
 import { extractErrorMessage } from "../types";
 
 export function useQueryExecution(
-  activeTab: QueryTab | undefined,
+  tabs: QueryTab[],
   connections: ConnectionConfig[],
   activeConnectionId: string | undefined,
   settings: AppSettings,
@@ -23,19 +23,21 @@ export function useQueryExecution(
   >,
   setRunningTabIds: React.Dispatch<React.SetStateAction<Set<string>>>,
 ) {
-  const runQuery = useCallback(async (query: string) => {
-    if (!activeTab) {
+  const runQuery = useCallback(async (tabId: string, query: string) => {
+    const tab = tabs.find((entry) => entry.id === tabId);
+
+    if (!tab) {
       return;
     }
 
     const connection = connections.find(
-      (entry) => entry.id === (activeTab.connectionId ?? activeConnectionId),
+      (entry) => entry.id === (tab.connectionId ?? activeConnectionId),
     );
 
     if (!connection) {
       setErrorsByTab((current) => ({
         ...current,
-        [activeTab.id]: "Select a connection before running a query.",
+        [tab.id]: "Select a connection before running a query.",
       }));
       return;
     }
@@ -43,16 +45,16 @@ export function useQueryExecution(
     if (query.trim().length === 0) {
       setErrorsByTab((current) => ({
         ...current,
-        [activeTab.id]:
+        [tab.id]:
           "Enter a query or select non-empty text before running.",
       }));
       return;
     }
 
-    setRunningTabIds((current) => new Set(current).add(activeTab.id));
+    setRunningTabIds((current) => new Set(current).add(tab.id));
     setErrorsByTab((current) => ({
       ...current,
-      [activeTab.id]: undefined,
+      [tab.id]: undefined,
     }));
 
     try {
@@ -60,13 +62,13 @@ export function useQueryExecution(
         connection,
         query,
         settings.results.rowLimit,
-        activeTab.id,
+        tab.id,
       );
 
       startTransition(() => {
         setResultsByTab((current) => ({
           ...current,
-          [activeTab.id]: {
+          [tab.id]: {
             databaseKind: connection.kind,
             execution: result,
           },
@@ -75,23 +77,23 @@ export function useQueryExecution(
     } catch (error) {
       setErrorsByTab((current) => ({
         ...current,
-        [activeTab.id]: extractErrorMessage(error),
+        [tab.id]: extractErrorMessage(error),
       }));
     } finally {
       setRunningTabIds((current) => {
         const next = new Set(current);
-        next.delete(activeTab.id);
+        next.delete(tab.id);
         return next;
       });
     }
   }, [
     activeConnectionId,
-    activeTab,
     connections,
     settings.results.rowLimit,
     setErrorsByTab,
     setResultsByTab,
     setRunningTabIds,
+    tabs,
   ]);
 
   const cancelQuery = useCallback(async (tabId: string) => {

@@ -40,7 +40,7 @@ export function useQueryTabs(
   );
 
   const execution = useQueryExecution(
-    lifecycle.activeTab,
+    lifecycle.tabs,
     connections,
     activeConnectionId,
     settings,
