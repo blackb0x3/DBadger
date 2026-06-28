@@ -60,7 +60,7 @@ export function ToolWindowFrame({
         getLabel={getLabel}
         onSelect={onSelect}
       />
-      <div className="min-h-0 flex-1">{children}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">{children}</div>
     </section>
   );
 }
