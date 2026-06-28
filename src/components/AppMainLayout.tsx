@@ -52,7 +52,11 @@ export function AppMainLayout({
   return (
     <div className="db-surface-app relative h-full overflow-hidden">
       <div className="flex h-full flex-col">
-        <header className="db-header-bar relative z-10 flex h-10 shrink-0 items-center gap-3 border-b px-3 backdrop-blur-xl">
+        <header
+          className={`db-header-bar relative ${
+            isAppMenuOpen ? "z-50" : "z-10"
+          } flex h-10 shrink-0 items-center gap-3 border-b px-3 backdrop-blur-xl`}
+        >
           {isAppMenuOpen ? (
             <div className="flex min-w-0 flex-1 items-center">
               {appMenu}
