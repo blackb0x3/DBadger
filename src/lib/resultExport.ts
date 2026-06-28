@@ -103,10 +103,16 @@ export async function exportResultSet(
 }
 
 export function escapeCsvField(value: string): string {
-  if (value.includes(",") || value.includes('"') || value.includes("\n")) {
-    return `"${value.replace(/"/g, '""')}"`;
+  const safeValue = neutralizeSpreadsheetFormula(value);
+  if (
+    safeValue.includes(",") ||
+    safeValue.includes('"') ||
+    safeValue.includes("\n") ||
+    safeValue.includes("\r")
+  ) {
+    return `"${safeValue.replace(/"/g, '""')}"`;
   }
-  return value;
+  return safeValue;
 }
 
 export function formatCsvValue(value: JsonValue): string {
@@ -123,4 +129,8 @@ function sanitizeExportBaseName(label: string) {
     .replace(/^-+|-+$/g, "");
 
   return normalized || "results";
+}
+
+function neutralizeSpreadsheetFormula(value: string): string {
+  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
 }

@@ -94,6 +94,21 @@ describe("escapeCsvField", () => {
   it("returns empty string unchanged", () => {
     expect(escapeCsvField("")).toBe("");
   });
+
+  it.each(["=formula", "+formula", "-formula", "@formula", "\tformula"])(
+    "neutralizes spreadsheet formula prefix %s",
+    (value) => {
+      expect(escapeCsvField(value)).toBe(`'${value}`);
+    },
+  );
+
+  it("neutralizes and quotes carriage-return-prefixed values", () => {
+    expect(escapeCsvField("\rformula")).toBe('"\'\rformula"');
+  });
+
+  it("quotes neutralized values when CSV escaping is also required", () => {
+    expect(escapeCsvField('=cmd,"x"')).toBe('"\'=cmd,""x"""');
+  });
 });
 
 describe("formatCsvValue", () => {
@@ -153,6 +168,12 @@ describe("toCsv", () => {
     const columns = [col("a,b")];
     const rows = [{ "a,b": 1 }];
     expect(toCsv(columns, rows)).toBe('"a,b"\n1');
+  });
+
+  it("neutralizes spreadsheet formulas in exported cells", () => {
+    const columns = [col("payload")];
+    const rows = [{ payload: "=cmd|' /C calc'!A0" }];
+    expect(toCsv(columns, rows)).toBe("payload\n'=cmd|' /C calc'!A0");
   });
 });
 
