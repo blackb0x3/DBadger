@@ -15,6 +15,12 @@ interface SearchProjectFilesOptions {
   signal?: AbortSignal;
 }
 
+const MAX_SEARCH_REGEX_LENGTH = 256;
+const UNSAFE_NESTED_QUANTIFIER_REGEXES = [
+  /\((?:[^()\\]|\\.)*[+*](?:[^()\\]|\\.)*\)\s*[+*?{]/,
+  /\((?:[^()\\]|\\.)*\{[^}]+}(?:[^()\\]|\\.)*\)\s*[+*?{]/,
+];
+
 export async function searchProjectFiles(
   rootPath: string,
   query: string,
@@ -102,33 +108,49 @@ export function findSearchMatches(
   }
 
   const caseSensitive = options?.caseSensitive ?? false;
-  const normalizedQuery = caseSensitive ? query : query.toLowerCase();
+  const regex = compileSearchRegex(query, caseSensitive);
+
+  if (!regex) {
+    return [];
+  }
+
   const lines = content.split(/\r?\n/);
   const matches: ProjectSearchMatch[] = [];
 
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
     const lineText = lines[lineIndex] ?? "";
-    const normalizedLine = caseSensitive ? lineText : lineText.toLowerCase();
-    let fromIndex = 0;
+    regex.lastIndex = 0;
 
-    while (fromIndex <= normalizedLine.length - normalizedQuery.length) {
-      const index = normalizedLine.indexOf(normalizedQuery, fromIndex);
-
-      if (index === -1) {
-        break;
-      }
-
+    for (let match = regex.exec(lineText); match; match = regex.exec(lineText)) {
       matches.push({
         lineNumber: lineIndex + 1,
-        column: index + 1,
+        column: match.index + 1,
         lineText,
       });
 
-      fromIndex = index + Math.max(normalizedQuery.length, 1);
+      if (match[0].length === 0) {
+        regex.lastIndex += 1;
+      }
     }
   }
 
   return matches;
+}
+
+function compileSearchRegex(query: string, caseSensitive: boolean): RegExp | null {
+  if (query.length > MAX_SEARCH_REGEX_LENGTH) {
+    return null;
+  }
+
+  if (UNSAFE_NESTED_QUANTIFIER_REGEXES.some((pattern) => pattern.test(query))) {
+    return null;
+  }
+
+  try {
+    return new RegExp(query, caseSensitive ? "g" : "gi");
+  } catch {
+    return null;
+  }
 }
 
 function toRelativeProjectPath(rootPath: string, path: string) {

@@ -31,6 +31,20 @@ describe("findSearchMatches", () => {
       }),
     ).toEqual([{ lineNumber: 1, column: 1, lineText: "Alpha" }]);
   });
+
+  it("matches regex patterns", () => {
+    expect(findSearchMatches("aaaaab", "a+b")).toEqual([
+      { lineNumber: 1, column: 1, lineText: "aaaaab" },
+    ]);
+  });
+
+  it("returns no matches for invalid regex patterns", () => {
+    expect(findSearchMatches("select 1", "[")).toEqual([]);
+  });
+
+  it("rejects nested quantified regex patterns", () => {
+    expect(findSearchMatches("aaaaaaaaaaaaaaaa!", "(a+)+!")).toEqual([]);
+  });
 });
 
 describe("searchProjectFiles", () => {
