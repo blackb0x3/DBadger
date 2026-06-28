@@ -98,10 +98,10 @@ impl DatabaseAdapter for SqlAdapter {
                     label,
                     columns,
                     payload,
-                    if row_count == 0 {
-                        Some("Query returned 0 rows.".to_string())
-                    } else if limited {
+                    if limited {
                         Some(format!("Row limit of {} applied.", limit))
+                    } else if row_count == 0 {
+                        Some("Query returned 0 rows.".to_string())
                     } else {
                         None
                     },
@@ -476,6 +476,7 @@ fn sqlite_url(file_path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::super::build_columns;
+    use super::super::QueryResultSetData;
     use super::*;
 
     // -----------------------------------------------------------------
@@ -529,5 +530,42 @@ mod tests {
         assert_eq!(cols[2].key, "value__3");
         // Display name stays original
         assert!(cols.iter().all(|c| c.name == "value"));
+    }
+
+    #[tokio::test]
+    async fn sqlite_row_limit_zero_reports_truncation_when_rows_exist() -> Result<()> {
+        let db_path = std::env::temp_dir().join(format!(
+            "dbadger-row-limit-zero-{}.sqlite",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&db_path);
+        let _file = std::fs::File::create(&db_path)?;
+
+        let adapter = SqlAdapter {
+            id: format!("sqlite-row-limit-zero-{}", std::process::id()),
+            data: SqlConnectionData::Sqlite {
+                file_path: db_path.to_string_lossy().to_string(),
+            },
+            dialect: SqlDialect::Sqlite,
+        };
+
+        let result = adapter
+            .execute_query(
+                "CREATE TABLE qa(id INTEGER PRIMARY KEY);
+                 INSERT INTO qa(id) VALUES (1);
+                 SELECT id FROM qa;",
+                Some(0),
+            )
+            .await?;
+
+        let message = match result.result_sets.first().map(|set| &set.result) {
+            Some(QueryResultSetData::Table { message, .. }) => message.as_deref(),
+            _ => None,
+        };
+
+        assert_eq!(message, Some("Row limit of 0 applied."));
+
+        let _ = std::fs::remove_file(db_path);
+        Ok(())
     }
 }
