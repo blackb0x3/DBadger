@@ -130,7 +130,7 @@ export function AppMenu({
   }
 
   return (
-    <div className={`relative z-20 ${open ? "flex min-w-0 flex-1" : ""}`} ref={menuRef}>
+    <div className={`relative z-50 ${open ? "flex min-w-0 flex-1" : ""}`} ref={menuRef}>
       {!open ? (
         <button
           type="button"
@@ -153,35 +153,49 @@ export function AppMenu({
           </svg>
         </button>
       ) : (
-        <nav className="flex min-w-0 items-center gap-1" aria-label="Application menu" role="menubar">
-          {menuTabs.map((tab) => {
-            const isActive = activeTab === tab.id;
+        <>
+          <button
+            type="button"
+            className="fixed inset-0 z-40 cursor-default bg-transparent"
+            aria-label="Close application menu"
+            onMouseDown={(event) => {
+              event.preventDefault();
+              closeMenu();
+            }}
+          />
+          <nav
+            className="relative z-50 flex min-w-0 items-center gap-1"
+            aria-label="Application menu"
+            role="menubar"
+          >
+            {menuTabs.map((tab) => {
+              const isActive = activeTab === tab.id;
 
-            return (
-              <div
-                key={tab.id}
-                className="relative"
-                onMouseEnter={() => {
-                  setActiveTab(tab.id);
-                  setSubmenuPath([]);
-                }}
-              >
-                <button
-                  ref={(node) => setTabRef(tabRefs.current, tab.id, node)}
-                  type="button"
-                  role="menuitem"
-                  className={`db-menubar-tab ${isActive ? "db-menubar-tab-active" : ""}`}
-                  aria-haspopup="menu"
-                  aria-expanded={isActive}
-                  onClick={() => {
-                    if (isActive) {
-                      closeMenu();
-                      return;
-                    }
-
+              return (
+                <div
+                  key={tab.id}
+                  className="relative"
+                  onMouseEnter={() => {
                     setActiveTab(tab.id);
                     setSubmenuPath([]);
                   }}
+                >
+                  <button
+                    ref={(node) => setTabRef(tabRefs.current, tab.id, node)}
+                    type="button"
+                    role="menuitem"
+                    className={`db-menubar-tab ${isActive ? "db-menubar-tab-active" : ""}`}
+                    aria-haspopup="menu"
+                    aria-expanded={isActive}
+                    onClick={() => {
+                      if (isActive) {
+                        closeMenu();
+                        return;
+                      }
+
+                      setActiveTab(tab.id);
+                      setSubmenuPath([]);
+                    }}
                   onKeyDown={(event) => {
                     switch (event.key) {
                       case "ArrowRight":
@@ -244,8 +258,9 @@ export function AppMenu({
                 ) : null}
               </div>
             );
-          })}
-        </nav>
+            })}
+          </nav>
+        </>
       )}
     </div>
   );
@@ -280,7 +295,7 @@ function MenuPanel({
   const panelClassName =
     level === 0
       ? "db-menu absolute left-0 top-full z-50 mt-2 min-w-72 rounded-xl border py-1 shadow-[var(--db-shadow-strong)]"
-      : "db-menu absolute left-full top-0 z-50 ml-1 min-w-64 rounded-xl border py-1 shadow-[var(--db-shadow-strong)]";
+      : "db-menu absolute left-[calc(100%+0.25rem)] top-0 z-50 min-w-64 rounded-xl border py-1 shadow-[var(--db-shadow-strong)]";
 
   function focusRelative(currentEntryId: string, direction: 1 | -1) {
     const enabledEntries = entries.filter((entry) => !entry.disabled);
@@ -336,7 +351,7 @@ function MenuPanel({
               return (
                 <div
                   key={entry.id}
-                  className="relative"
+                  className="relative overflow-visible"
                   onMouseEnter={() => {
                     if (entry.disabled) {
                       return;
