@@ -1,7 +1,6 @@
 import { useCallback, useRef } from "react";
 import { invokeCancelQuery, invokeExecuteQuery } from "../lib/ipc";
 import { createInitialResultsUiState } from "../lib/queryWorkspace";
-import { debugQueryState } from "../lib/queryDebug";
 import type {
   AppSettings,
   AppToast,
@@ -37,10 +36,6 @@ export function useQueryExecution(
     );
 
     if (!workspaceTab) {
-      debugQueryState("execute.missing-workspace", {
-        tabId,
-        workspaceIds: workspaceTabsRef.current.map((entry) => entry.tab.id),
-      });
       return;
     }
 
@@ -51,12 +46,6 @@ export function useQueryExecution(
     );
 
     if (!connection) {
-      debugQueryState("execute.missing-connection", {
-        tabId: tab.id,
-        tabConnectionId: tab.connectionId,
-        activeConnectionId: activeConnectionIdRef.current,
-        connectionIds: connectionsRef.current.map((entry) => entry.id),
-      });
       setWorkspaceTabs((current) =>
         current.map((entry) =>
           entry.tab.id === tab.id
@@ -76,7 +65,6 @@ export function useQueryExecution(
     }
 
     if (query.trim().length === 0) {
-      debugQueryState("execute.empty-query", { tabId: tab.id });
       setWorkspaceTabs((current) =>
         current.map((entry) =>
           entry.tab.id === tab.id
@@ -97,13 +85,6 @@ export function useQueryExecution(
 
     executionSequenceRef.current += 1;
     const executionId = `${tab.id}:${executionSequenceRef.current}`;
-    debugQueryState("execute.start", {
-      tabId: tab.id,
-      executionId,
-      connectionId: connection.id,
-      rowLimit: settingsSnapshot.results.rowLimit,
-      query,
-    });
 
     setWorkspaceTabs((current) =>
       current.map((entry) =>
@@ -135,10 +116,6 @@ export function useQueryExecution(
             entry.tab.id === tab.id &&
             entry.execution.executionId === executionId
           ) {
-            debugQueryState("execute.commit", {
-              tabId: tab.id,
-              executionId,
-            });
             return {
                 ...entry,
                 execution: {
@@ -153,33 +130,10 @@ export function useQueryExecution(
               };
           }
 
-          if (entry.tab.id === tab.id) {
-            debugQueryState("execute.stale-completion", {
-              tabId: tab.id,
-              executionId,
-              currentExecutionId: entry.execution.executionId,
-              status: entry.execution.status,
-            });
-          }
-
           return entry;
         }),
       );
-      debugQueryState("execute.success", {
-        tabId: tab.id,
-        executionId,
-        resultSetIds: result.resultSets.map((entry) => entry.id),
-        rowCounts: result.resultSets.map((entry) =>
-          "rowCount" in entry.result ? entry.result.rowCount : undefined,
-        ),
-        logs: result.logs.length,
-      });
     } catch (error) {
-      debugQueryState("execute.error", {
-        tabId: tab.id,
-        executionId,
-        message: extractErrorMessage(error),
-      });
       setWorkspaceTabs((current) =>
         current.map((entry) =>
           entry.tab.id === tab.id &&

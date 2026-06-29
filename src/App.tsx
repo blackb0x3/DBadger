@@ -21,7 +21,6 @@ import {
   buildCommandShortcutSections,
   runAppCommand,
 } from "./lib/commands/registry";
-import { debugQueryState } from "./lib/queryDebug";
 import type { EditorCommandBridge, ResultsCommandBridge } from "./lib/commands/types";
 import {
   recordRecentFile,
@@ -523,12 +522,6 @@ function App() {
           onCloseTab: closeTab,
           onUpdateTab: updateTab,
           onRun: (tabId, query) => {
-            debugQueryState("app.run-request", {
-              tabId,
-              activeTabId,
-              activeWorkspaceTabId: activeWorkspaceTab?.tab.id,
-              query,
-            });
             void runQuery(tabId, query);
           },
           onCancel: handleCancelActiveQuery,

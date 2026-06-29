@@ -21,7 +21,6 @@ import {
   resolveNextTabId,
 } from "../lib/tabs";
 import { createQueryWorkspaceTab } from "../lib/queryWorkspace";
-import { debugQueryState } from "../lib/queryDebug";
 import type {
   AppSettings,
   ConnectionConfig,
@@ -307,10 +306,6 @@ export function useTabLifecycle(
       settings,
     });
     const nextTab = makeQueryTab(tabs.length, connection);
-    debugQueryState("tab.add", {
-      tabId: nextTab.id,
-      connectionId: nextTab.connectionId,
-    });
     setWorkspaceTabs((current) => [...current, createQueryWorkspaceTab(nextTab)]);
     setActiveTabId(nextTab.id);
   }, [
