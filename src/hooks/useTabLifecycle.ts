@@ -21,6 +21,7 @@ import {
   resolveNextTabId,
 } from "../lib/tabs";
 import { createQueryWorkspaceTab } from "../lib/queryWorkspace";
+import { debugQueryState } from "../lib/queryDebug";
 import type {
   AppSettings,
   ConnectionConfig,
@@ -300,17 +301,22 @@ export function useTabLifecycle(
   }, []);
 
   const addTab = useCallback(() => {
-    const connection =
-      settings.workspace.defaultNewTabConnectionMode === "active"
-        ? connections.find((entry) => entry.id === activeConnectionId)
-        : undefined;
+    const connection = resolveNewTabConnection({
+      connections,
+      activeConnectionId,
+      settings,
+    });
     const nextTab = makeQueryTab(tabs.length, connection);
+    debugQueryState("tab.add", {
+      tabId: nextTab.id,
+      connectionId: nextTab.connectionId,
+    });
     setWorkspaceTabs((current) => [...current, createQueryWorkspaceTab(nextTab)]);
     setActiveTabId(nextTab.id);
   }, [
     activeConnectionId,
     connections,
-    settings.workspace.defaultNewTabConnectionMode,
+    settings,
     tabs.length,
   ]);
 
@@ -431,4 +437,20 @@ function reconcileWorkspaceTabs(
 
     return { ...existing, tab };
   });
+}
+
+function resolveNewTabConnection({
+  connections,
+  activeConnectionId,
+  settings,
+}: {
+  connections: ConnectionConfig[];
+  activeConnectionId: string | undefined;
+  settings: AppSettings;
+}) {
+  if (settings.workspace.defaultNewTabConnectionMode !== "active") {
+    return undefined;
+  }
+
+  return connections.find((entry) => entry.id === activeConnectionId);
 }

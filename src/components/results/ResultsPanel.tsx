@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import type {
   AppSettings,
   DatabaseKind,
@@ -6,6 +7,7 @@ import type {
   QueryResultOutputFormat,
 } from "../../types";
 import type { ResultsCommandBridge } from "../../lib/commands/types";
+import { debugQueryState } from "../../lib/queryDebug";
 import { LogsView } from "./LogsView";
 import { ResultSetBody } from "./ResultSetBody";
 import { ResultsHeader } from "./ResultsHeader";
@@ -47,6 +49,24 @@ export function ResultsPanel({
   onCancel,
   onResultsBridgeChange,
 }: ResultsPanelProps) {
+  useEffect(() => {
+    debugQueryState("results.render", {
+      running,
+      error,
+      resultRenderKey,
+      databaseKind,
+      resultSetIds: result?.resultSets.map((entry) => entry.id) ?? [],
+      activeViewId: resultsUiState?.activeViewId,
+    });
+  }, [
+    databaseKind,
+    error,
+    result,
+    resultRenderKey,
+    resultsUiState?.activeViewId,
+    running,
+  ]);
+
   const {
     activeResultSet,
     activeView,

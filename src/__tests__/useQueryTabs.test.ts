@@ -316,7 +316,7 @@ describe("useQueryTabs", () => {
   it("restoreScratchpadSession populates tabs when hook starts empty", () => {
     let tabs: ReturnType<typeof useQueryTabs>["tabs"] = [];
     let activeTabId: string | undefined = undefined;
-    let restore!: (s: ScratchpadSession) => void;
+    let restore!: ReturnType<typeof useQueryTabs>["restoreScratchpadSession"];
 
     const Wrapper = () => {
       const r = useQueryTabs(
@@ -389,6 +389,61 @@ describe("useQueryTabs", () => {
 
     expect(tabs).toHaveLength(1);
     expect(activeTabId).toBe(existingTabId);
+
+    act(() => root.unmount());
+  });
+
+  it("runQuery uses the latest workspace when called from a stale handler", async () => {
+    const activeConnectionSettings: AppSettings = {
+      ...settings,
+      workspace: {
+        ...settings.workspace,
+        defaultNewTabConnectionMode: "active",
+      },
+    };
+    vi.mocked(invokeExecuteQuery).mockResolvedValue(makeTableResult(1));
+
+    let activeTabId: string | undefined = undefined;
+    let activeWorkspaceTab: QueryWorkspaceTab | undefined;
+    let addTab!: () => void;
+    let runQuery!: (tabId: string, q: string) => Promise<void>;
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        postgresConnections,
+        "conn-1",
+        undefined,
+        activeConnectionSettings,
+        noopToast,
+        false,
+      );
+      activeTabId = r.activeTabId;
+      activeWorkspaceTab = r.activeWorkspaceTab;
+      addTab = r.addTab;
+      runQuery = r.runQuery;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+
+    const runQueryCapturedBeforeTabExists = runQuery;
+
+    act(() => addTab());
+    const tabId = activeTabId ?? "";
+
+    await act(async () => {
+      await runQueryCapturedBeforeTabExists(tabId, "SELECT 1");
+    });
+
+    expect(invokeExecuteQuery).toHaveBeenCalledWith(
+      postgresConnections[0],
+      "SELECT 1",
+      activeConnectionSettings.results.rowLimit,
+      tabId,
+    );
+    expect(activeWorkspaceTab?.execution.result).toEqual(makeTableResult(1));
+    expect(activeWorkspaceTab?.resultsUi.activeViewId).toBe("result-1");
 
     act(() => root.unmount());
   });
