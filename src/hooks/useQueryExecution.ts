@@ -1,4 +1,4 @@
-import { startTransition, useCallback, useRef } from "react";
+import { useCallback, useRef } from "react";
 import { invokeCancelQuery, invokeExecuteQuery } from "../lib/ipc";
 import { createInitialResultsUiState } from "../lib/queryWorkspace";
 import type {
@@ -96,26 +96,25 @@ export function useQueryExecution(
         tab.id,
       );
 
-      startTransition(() => {
-        setWorkspaceTabs((current) =>
-          current.map((entry) =>
-            entry.tab.id === tab.id &&
-            entry.execution.executionId === executionId
-              ? {
-                  ...entry,
-                  execution: {
-                    status: "idle",
-                    databaseKind: connection.kind,
-                    result,
-                    error: undefined,
-                    executionId: undefined,
-                  },
-                  resultsUi: createInitialResultsUiState(result, settings),
-                }
-              : entry,
-          ),
-        );
-      });
+      setWorkspaceTabs((current) =>
+        current.map((entry) =>
+          entry.tab.id === tab.id &&
+          entry.execution.executionId === executionId
+            ? {
+                ...entry,
+                execution: {
+                  status: "idle",
+                  databaseKind: connection.kind,
+                  result,
+                  resultKey: executionId,
+                  error: undefined,
+                  executionId: undefined,
+                },
+                resultsUi: createInitialResultsUiState(result, settings),
+              }
+            : entry,
+        ),
+      );
     } catch (error) {
       setWorkspaceTabs((current) =>
         current.map((entry) =>
@@ -127,22 +126,6 @@ export function useQueryExecution(
                   ...entry.execution,
                   status: "idle",
                   error: extractErrorMessage(error),
-                  executionId: undefined,
-                },
-              }
-            : entry,
-        ),
-      );
-    } finally {
-      setWorkspaceTabs((current) =>
-        current.map((entry) =>
-          entry.tab.id === tab.id &&
-          entry.execution.executionId === executionId
-            ? {
-                ...entry,
-                execution: {
-                  ...entry.execution,
-                  status: "idle",
                   executionId: undefined,
                 },
               }

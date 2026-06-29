@@ -13,6 +13,7 @@ import { useResultsPanelController } from "./useResultsPanelController";
 
 interface ResultsPanelProps {
   result?: QueryExecutionResult;
+  resultRenderKey?: string;
   databaseKind?: DatabaseKind;
   error?: string;
   running: boolean;
@@ -33,6 +34,7 @@ interface ResultsPanelProps {
 
 export function ResultsPanel({
   result,
+  resultRenderKey,
   databaseKind,
   error,
   running,
@@ -140,6 +142,7 @@ export function ResultsPanel({
           <LogsView logs={result.logs} />
         ) : activeResultSet ? (
           <ResultSetBody
+            key={`${resultRenderKey ?? "standalone"}:${activeResultSet.id}:${effectiveFormat ?? "default"}`}
             resultSet={activeResultSet}
             format={effectiveFormat}
             showColumnTypes={showColumnTypes}

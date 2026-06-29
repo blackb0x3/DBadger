@@ -671,6 +671,54 @@ describe("useQueryTabs", () => {
     act(() => root.unmount());
   });
 
+  it("assigns a new result render key for each completed run", async () => {
+    vi.mocked(invokeExecuteQuery)
+      .mockResolvedValueOnce(makeTableResult(1))
+      .mockResolvedValueOnce(makeTableResult(2));
+
+    let activeTabId: string | undefined = undefined;
+    let activeWorkspaceTab: QueryWorkspaceTab | undefined;
+    let addTab!: () => void;
+    let runQuery!: (tabId: string, q: string) => Promise<void>;
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        postgresConnections,
+        "conn-1",
+        undefined,
+        settings,
+        noopToast,
+        false,
+      );
+      activeTabId = r.activeTabId;
+      activeWorkspaceTab = r.activeWorkspaceTab;
+      addTab = r.addTab;
+      runQuery = r.runQuery;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+
+    act(() => addTab());
+    const tabId = activeTabId ?? "";
+
+    await act(async () => {
+      await runQuery(tabId, "select 1");
+    });
+    const firstResultKey = activeWorkspaceTab?.execution.resultKey;
+
+    await act(async () => {
+      await runQuery(tabId, "select 2");
+    });
+
+    expect(firstResultKey).toBeTruthy();
+    expect(activeWorkspaceTab?.execution.resultKey).toBeTruthy();
+    expect(activeWorkspaceTab?.execution.resultKey).not.toBe(firstResultKey);
+
+    act(() => root.unmount());
+  });
+
   it("preserves result UI state per tab while switching tabs", async () => {
     vi.mocked(invokeExecuteQuery)
       .mockResolvedValueOnce(makeMultiResult())

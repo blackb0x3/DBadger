@@ -533,6 +533,7 @@ function App() {
         }}
         resultsPanelProps={{
           result: activeWorkspaceTab?.execution.result,
+          resultRenderKey: activeWorkspaceTab?.execution.resultKey,
           databaseKind: activeWorkspaceTab?.execution.databaseKind,
           error: activeWorkspaceTab?.execution.error,
           running: isActiveTabRunning,

@@ -412,6 +412,7 @@ export interface QueryTabExecutionState {
   status: QueryExecutionStatus;
   databaseKind?: DatabaseKind;
   result?: QueryExecutionResult;
+  resultKey?: string;
   error?: string;
   executionId?: string;
 }

@@ -89,6 +89,7 @@ function makeLoggedResult(rows: Record<string, JsonValue>[]): QueryExecutionResu
 function renderResults(
   result: QueryExecutionResult,
   options?: {
+    resultRenderKey?: string;
     settings?: AppSettings;
     onRememberDefaultOutputFormat?: (
       databaseKind: DatabaseKind,
@@ -103,10 +104,15 @@ function renderResults(
   const settings = options?.settings ?? DEFAULT_APP_SETTINGS;
 
   function render(nextResult: QueryExecutionResult) {
+    renderWithKey(nextResult, options?.resultRenderKey);
+  }
+
+  function renderWithKey(nextResult: QueryExecutionResult, resultRenderKey?: string) {
     act(() => {
       root.render(
         <ResultsPanel
           result={nextResult}
+          resultRenderKey={resultRenderKey}
           databaseKind="postgresql"
           error={undefined}
           running={false}
@@ -125,6 +131,7 @@ function renderResults(
   return {
     container,
     rerender: render,
+    rerenderWithKey: renderWithKey,
     unmount() {
       act(() => {
         root.unmount();
@@ -455,6 +462,24 @@ describe("table cell selection and copy", () => {
     );
 
     expect(nextCell?.dataset.selected).toBe("false");
+  });
+
+  it("renders the new execution body when result-set ids repeat", () => {
+    mountedRoot = renderResults(
+      makeResult([{ id: 1, value: "Alpha", payload: { status: "old" } }]),
+      { resultRenderKey: "tab-a:1" },
+    );
+    const root = getMountedRoot();
+
+    expect(root.container.textContent).toContain("Alpha");
+
+    root.rerenderWithKey(
+      makeResult([{ id: 2, value: "Beta", payload: { status: "new" } }]),
+      "tab-b:1",
+    );
+
+    expect(root.container.textContent).toContain("Beta");
+    expect(root.container.textContent).not.toContain("Alpha");
   });
 
   it("opens logs first when the setting prefers logs", () => {
