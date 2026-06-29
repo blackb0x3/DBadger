@@ -105,15 +105,15 @@ function App() {
   const {
     tabs,
     activeTab,
+    activeWorkspaceTab,
     activeTabId,
     dirtyFileTabs,
     setActiveTabId,
-    resultsByTab,
-    errorsByTab,
-    runningTabIds,
+    isActiveTabRunning,
     addTab,
     closeTab,
     updateTab,
+    updateTabResultsUi,
     openFile,
     openFilePicker,
     saveActiveTab,
@@ -412,8 +412,6 @@ function App() {
     onFindInFiles: handleOpenFindInFiles,
   });
 
-  const isActiveTabRunning = activeTab ? runningTabIds.has(activeTab.id) : false;
-
   const handleCancelActiveQuery = useCallback(() => {
     if (!activeTab) {
       return;
@@ -534,13 +532,17 @@ function App() {
           onLoadSchema: handleLoadSchema,
         }}
         resultsPanelProps={{
-          result: activeTab ? resultsByTab[activeTab.id]?.execution : undefined,
-          databaseKind: activeTab ? resultsByTab[activeTab.id]?.databaseKind : undefined,
-          error: activeTab ? errorsByTab[activeTab.id] : undefined,
+          result: activeWorkspaceTab?.execution.result,
+          databaseKind: activeWorkspaceTab?.execution.databaseKind,
+          error: activeWorkspaceTab?.execution.error,
           running: isActiveTabRunning,
           showColumnTypes: settings.results.showColumnTypes,
           showRowNumbers: settings.results.showRowNumbers,
           settings,
+          resultsUiState: activeWorkspaceTab?.resultsUi,
+          onResultsUiStateChange: activeWorkspaceTab
+            ? (value) => updateTabResultsUi(activeWorkspaceTab.tab.id, value)
+            : undefined,
           onRememberDefaultOutputFormat: (databaseKind, format) =>
             handleUpdateSettings({
               results: {

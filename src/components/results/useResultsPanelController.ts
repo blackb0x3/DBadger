@@ -1,14 +1,19 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import type {
   AppSettings,
   DatabaseKind,
   QueryExecutionResult,
+  QueryResultsUiState,
   QueryResultOutputFormat,
   QueryResultSetData,
 } from "../../types";
 import { createResultsCommandBridge } from "../../lib/commands/resultsBridge";
 import type { ResultsCommandBridge } from "../../lib/commands/types";
+import {
+  createDefaultResultsUiState,
+  createInitialResultsUiState,
+} from "../../lib/queryWorkspace";
 import {
   getAvailableResultOutputFormats,
   getDefaultResultOutputFormat,
@@ -26,6 +31,10 @@ interface UseResultsPanelControllerOptions {
     databaseKind: DatabaseKind,
     format: QueryResultOutputFormat,
   ) => void;
+  resultsUiState?: QueryResultsUiState;
+  onResultsUiStateChange?: (
+    value: React.SetStateAction<QueryResultsUiState>,
+  ) => void;
   onResultsBridgeChange?: (bridge: ResultsCommandBridge | null) => void;
 }
 
@@ -36,36 +45,44 @@ export function useResultsPanelController({
   running,
   settings,
   onRememberDefaultOutputFormat,
+  resultsUiState,
+  onResultsUiStateChange,
   onResultsBridgeChange,
 }: UseResultsPanelControllerOptions) {
-  const [activeViewId, setActiveViewId] = useState<string>();
-  const [labelOverrides, setLabelOverrides] = useState<Record<string, string>>({});
-  const [editingTabId, setEditingTabId] = useState<string | null>(null);
-  const [selectedFormats, setSelectedFormats] = useState<Record<string, QueryResultOutputFormat>>({});
+  const [internalResultsUiState, setInternalResultsUiState] =
+    useState<QueryResultsUiState>(() => createDefaultResultsUiState());
+  const isControlled = Boolean(resultsUiState && onResultsUiStateChange);
+  const resolvedResultsUiState = resultsUiState ?? internalResultsUiState;
+  const setResultsUiState = useCallback((
+    value: React.SetStateAction<QueryResultsUiState>,
+  ) => {
+    if (resultsUiState && onResultsUiStateChange) {
+      onResultsUiStateChange(value);
+      return;
+    }
+
+    setInternalResultsUiState(value);
+  }, [onResultsUiStateChange, resultsUiState]);
 
   useEffect(() => {
+    if (isControlled) {
+      return;
+    }
+
     if (!result) {
-      setActiveViewId(undefined);
-      setLabelOverrides({});
-      setEditingTabId(null);
-      setSelectedFormats({});
+      setInternalResultsUiState(createDefaultResultsUiState());
       return;
     }
 
-    if (settings.results.initialActivePane === "logs" && result.logs.length > 0) {
-      setActiveViewId("logs");
-      setSelectedFormats({});
-      return;
-    }
-
-    setActiveViewId(result.resultSets[0]?.id ?? (result.logs.length > 0 ? "logs" : undefined));
-    setSelectedFormats({});
-  }, [result, settings.results.initialActivePane]);
+    setInternalResultsUiState(createInitialResultsUiState(result, settings));
+  }, [isControlled, result, settings]);
 
   const hasLogs = result ? result.logs.length > 0 : false;
   const activeResultSet =
-    result?.resultSets.find((entry) => entry.id === activeViewId) ?? result?.resultSets[0];
-  const activeView: "logs" | "result" = activeViewId === "logs" && hasLogs ? "logs" : "result";
+    result?.resultSets.find((entry) => entry.id === resolvedResultsUiState.activeViewId) ??
+    result?.resultSets[0];
+  const activeView: "logs" | "result" =
+    resolvedResultsUiState.activeViewId === "logs" && hasLogs ? "logs" : "result";
 
   useEffect(() => {
     if (!onResultsBridgeChange) {
@@ -98,10 +115,10 @@ export function useResultsPanelController({
       : [];
   const preferredFormat =
     activeResultSet && databaseKind
-      ? selectedFormats[activeResultSet.id] ??
+      ? resolvedResultsUiState.selectedFormats[activeResultSet.id] ??
         getDefaultResultOutputFormat(settings, databaseKind)
       : activeResultSet
-        ? selectedFormats[activeResultSet.id] ??
+        ? resolvedResultsUiState.selectedFormats[activeResultSet.id] ??
           (getAvailableResultOutputFormats(activeResultSet)[0] ?? "json")
         : undefined;
   const effectiveFormat =
@@ -124,24 +141,28 @@ export function useResultsPanelController({
     activeResultSet,
     activeView,
     availableFormats,
-    editingTabId,
+    editingTabId: resolvedResultsUiState.editingTabId,
     effectiveFormat,
     exportPayload,
     hasLogs,
-    labelOverrides,
-    setActiveViewId,
-    setEditingTabId,
+    labelOverrides: resolvedResultsUiState.labelOverrides,
+    setActiveViewId(activeViewId: string) {
+      setResultsUiState((current) => ({ ...current, activeViewId }));
+    },
+    setEditingTabId(editingTabId: string | null) {
+      setResultsUiState((current) => ({ ...current, editingTabId }));
+    },
     shouldShowTabs,
     summary,
     setLabelOverride(tabId: string, value: string | null) {
-      setLabelOverrides((current) => {
-        const next = { ...current };
+      setResultsUiState((current) => {
+        const labelOverrides = { ...current.labelOverrides };
         if (value) {
-          next[tabId] = value;
+          labelOverrides[tabId] = value;
         } else {
-          delete next[tabId];
+          delete labelOverrides[tabId];
         }
-        return next;
+        return { ...current, labelOverrides };
       });
     },
     selectFormat(format: QueryResultOutputFormat) {
@@ -149,9 +170,12 @@ export function useResultsPanelController({
         return;
       }
 
-      setSelectedFormats((current) => ({
+      setResultsUiState((current) => ({
         ...current,
-        [activeResultSet.id]: format,
+        selectedFormats: {
+          ...current.selectedFormats,
+          [activeResultSet.id]: format,
+        },
       }));
 
       if (

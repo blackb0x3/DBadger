@@ -406,6 +406,29 @@ export interface QueryResultState {
   execution: QueryExecutionResult;
 }
 
+export type QueryExecutionStatus = "idle" | "running";
+
+export interface QueryTabExecutionState {
+  status: QueryExecutionStatus;
+  databaseKind?: DatabaseKind;
+  result?: QueryExecutionResult;
+  error?: string;
+  executionId?: string;
+}
+
+export interface QueryResultsUiState {
+  activeViewId?: string;
+  labelOverrides: Record<string, string>;
+  editingTabId: string | null;
+  selectedFormats: Record<string, QueryResultOutputFormat>;
+}
+
+export interface QueryWorkspaceTab {
+  tab: QueryTab;
+  execution: QueryTabExecutionState;
+  resultsUi: QueryResultsUiState;
+}
+
 export interface CommandError {
   code: string;
   message: string;

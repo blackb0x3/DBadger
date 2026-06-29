@@ -3,6 +3,7 @@ import {
   useMemo,
   useEffect,
   useEffectEvent,
+  useRef,
   useState,
 } from "react";
 import {
@@ -19,12 +20,14 @@ import {
   resolveTabIdAfterClose,
   resolveNextTabId,
 } from "../lib/tabs";
+import { createQueryWorkspaceTab } from "../lib/queryWorkspace";
 import type {
   AppSettings,
   ConnectionConfig,
-  QueryResultState,
+  QueryResultsUiState,
   QueryTab,
   ScratchpadSession,
+  QueryWorkspaceTab,
 } from "../types";
 
 interface TabSwitchSession {
@@ -43,22 +46,38 @@ export function useTabLifecycle(
   settings: AppSettings,
   isModalOpen: boolean,
 ) {
-  const [tabs, setTabs] = useState<QueryTab[]>([]);
+  const [workspaceTabs, setWorkspaceTabs] = useState<QueryWorkspaceTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string>();
   const [tabHistory, setTabHistory] = useState<string[]>([]);
   const [tabSwitchSession, setTabSwitchSession] =
     useState<TabSwitchSession | null>(null);
-  const [resultsByTab, setResultsByTab] = useState<
-    Record<string, QueryResultState | undefined>
-  >({});
-  const [errorsByTab, setErrorsByTab] = useState<
-    Record<string, string | undefined>
-  >({});
-  const [runningTabIds, setRunningTabIds] = useState<Set<string>>(new Set());
+
+  const stableTabsRef = useRef<QueryTab[]>([]);
+  const tabs = useMemo(() => {
+    const nextTabs = workspaceTabs.map((entry) => entry.tab);
+    const currentTabs = stableTabsRef.current;
+
+    if (
+      currentTabs.length === nextTabs.length &&
+      currentTabs.every((tab, index) => tab === nextTabs[index])
+    ) {
+      return currentTabs;
+    }
+
+    stableTabsRef.current = nextTabs;
+    return nextTabs;
+  }, [workspaceTabs]);
 
   const activeTab = useMemo(
     () => tabs.find((tab) => tab.id === activeTabId) ?? tabs[0],
     [tabs, activeTabId],
+  );
+
+  const activeWorkspaceTab = useMemo(
+    () =>
+      workspaceTabs.find((entry) => entry.tab.id === activeTab?.id) ??
+      workspaceTabs[0],
+    [activeTab?.id, workspaceTabs],
   );
 
   const dirtyFileTabs = useMemo(
@@ -69,6 +88,19 @@ export function useTabLifecycle(
   // A stable primitive derived from connection identity — changes only when the
   // set of IDs changes, not on every render where the array is a new reference.
   const connectionIds = connections.map((c) => c.id).join(",");
+
+  const setTabs = useCallback<React.Dispatch<React.SetStateAction<QueryTab[]>>>(
+    (value) => {
+      setWorkspaceTabs((current) => {
+        const currentTabs = current.map((entry) => entry.tab);
+        const nextTabs =
+          typeof value === "function" ? value(currentTabs) : value;
+
+        return reconcileWorkspaceTabs(current, nextTabs);
+      });
+    },
+    [],
+  );
 
   // Sync tabs with connections — clear connectionId on any tab whose connection
   // has been deleted.
@@ -81,7 +113,7 @@ export function useTabLifecycle(
           : tab,
       ),
     );
-  }, [connectionIds]);
+  }, [connectionIds, setTabs]);
 
   // Ensure active tab exists
   useEffect(() => {
@@ -273,7 +305,7 @@ export function useTabLifecycle(
         ? connections.find((entry) => entry.id === activeConnectionId)
         : undefined;
     const nextTab = makeQueryTab(tabs.length, connection);
-    setTabs((current) => [...current, nextTab]);
+    setWorkspaceTabs((current) => [...current, createQueryWorkspaceTab(nextTab)]);
     setActiveTabId(nextTab.id);
   }, [
     activeConnectionId,
@@ -297,11 +329,11 @@ export function useTabLifecycle(
     );
 
     if (remainingTabs.length === 0) {
-      setTabs([]);
+      setWorkspaceTabs([]);
       setActiveTabId(undefined);
       setTabHistory([]);
     } else {
-      setTabs(remainingTabs);
+      setWorkspaceTabs((current) => reconcileWorkspaceTabs(current, remainingTabs));
       setTabHistory(remainingHistory);
 
       if (activeTabId === tabId) {
@@ -315,21 +347,28 @@ export function useTabLifecycle(
       }
     }
 
-    setResultsByTab((current) => {
-      const next = { ...current };
-      delete next[tabId];
-      return next;
-    });
-    setErrorsByTab((current) => {
-      const next = { ...current };
-      delete next[tabId];
-      return next;
-    });
   }, [activeTabId, tabHistory, tabs]);
 
   const updateTab = useCallback((tabId: string, patch: Partial<QueryTab>) => {
     setTabs((current) =>
       current.map((tab) => (tab.id === tabId ? { ...tab, ...patch } : tab)),
+    );
+  }, [setTabs]);
+
+  const updateTabResultsUi = useCallback((
+    tabId: string,
+    value: React.SetStateAction<QueryResultsUiState>,
+  ) => {
+    setWorkspaceTabs((current) =>
+      current.map((entry) => {
+        if (entry.tab.id !== tabId) {
+          return entry;
+        }
+
+        const nextResultsUi =
+          typeof value === "function" ? value(entry.resultsUi) : value;
+        return { ...entry, resultsUi: nextResultsUi };
+      }),
     );
   }, []);
 
@@ -345,7 +384,7 @@ export function useTabLifecycle(
         ? session.activeTabId
         : restoredTabs[0]?.id;
 
-    setTabs(restoredTabs);
+    setWorkspaceTabs(restoredTabs.map(createQueryWorkspaceTab));
     setActiveTabId(nextActiveTabId);
     setTabHistory(nextActiveTabId ? [nextActiveTabId] : []);
   }
@@ -357,20 +396,39 @@ export function useTabLifecycle(
   return {
     tabs,
     setTabs,
+    workspaceTabs,
+    setWorkspaceTabs,
+    activeWorkspaceTab,
     activeTab,
     activeTabId,
     dirtyFileTabs,
     setActiveTabId,
-    resultsByTab,
-    setResultsByTab,
-    errorsByTab,
-    setErrorsByTab,
-    runningTabIds,
-    setRunningTabIds,
     addTab,
     closeTab,
     updateTab,
+    updateTabResultsUi,
     restoreScratchpadSession,
     getScratchpadSession,
   };
+}
+
+function reconcileWorkspaceTabs(
+  current: QueryWorkspaceTab[],
+  nextTabs: QueryTab[],
+) {
+  const currentById = new Map(current.map((entry) => [entry.tab.id, entry]));
+
+  return nextTabs.map((tab) => {
+    const existing = currentById.get(tab.id);
+
+    if (!existing) {
+      return createQueryWorkspaceTab(tab);
+    }
+
+    if (existing.tab === tab) {
+      return existing;
+    }
+
+    return { ...existing, tab };
+  });
 }

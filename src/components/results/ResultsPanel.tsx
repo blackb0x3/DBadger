@@ -2,6 +2,7 @@ import type {
   AppSettings,
   DatabaseKind,
   QueryExecutionResult,
+  QueryResultsUiState,
   QueryResultOutputFormat,
 } from "../../types";
 import type { ResultsCommandBridge } from "../../lib/commands/types";
@@ -22,6 +23,10 @@ interface ResultsPanelProps {
     databaseKind: DatabaseKind,
     format: QueryResultOutputFormat,
   ) => void;
+  resultsUiState?: QueryResultsUiState;
+  onResultsUiStateChange?: (
+    value: React.SetStateAction<QueryResultsUiState>,
+  ) => void;
   onCancel?: () => void;
   onResultsBridgeChange?: (bridge: ResultsCommandBridge | null) => void;
 }
@@ -35,6 +40,8 @@ export function ResultsPanel({
   showRowNumbers,
   settings,
   onRememberDefaultOutputFormat,
+  resultsUiState,
+  onResultsUiStateChange,
   onCancel,
   onResultsBridgeChange,
 }: ResultsPanelProps) {
@@ -60,6 +67,8 @@ export function ResultsPanel({
     running,
     settings,
     onRememberDefaultOutputFormat,
+    resultsUiState,
+    onResultsUiStateChange,
     onResultsBridgeChange,
   });
 

@@ -40,14 +40,12 @@ export function useQueryTabs(
   );
 
   const execution = useQueryExecution(
-    lifecycle.tabs,
+    lifecycle.workspaceTabs,
     connections,
     activeConnectionId,
     settings,
     pushToast,
-    lifecycle.setResultsByTab,
-    lifecycle.setErrorsByTab,
-    lifecycle.setRunningTabIds,
+    lifecycle.setWorkspaceTabs,
   );
   const { closeTabWithConfirm } = fileOps;
   const { closeTab: closeLifecycleTab } = lifecycle;
@@ -61,16 +59,18 @@ export function useQueryTabs(
 
   return {
     tabs: lifecycle.tabs,
+    workspaceTabs: lifecycle.workspaceTabs,
     activeTab: lifecycle.activeTab,
+    activeWorkspaceTab: lifecycle.activeWorkspaceTab,
     activeTabId: lifecycle.activeTabId,
     dirtyFileTabs: lifecycle.dirtyFileTabs,
     setActiveTabId: lifecycle.setActiveTabId,
-    resultsByTab: lifecycle.resultsByTab,
-    errorsByTab: lifecycle.errorsByTab,
-    runningTabIds: lifecycle.runningTabIds,
+    isActiveTabRunning:
+      lifecycle.activeWorkspaceTab?.execution.status === "running",
     addTab: lifecycle.addTab,
     closeTab,
     updateTab: lifecycle.updateTab,
+    updateTabResultsUi: lifecycle.updateTabResultsUi,
     openFile: fileOps.openFile,
     openFilePicker: fileOps.openFilePicker,
     saveActiveTab: fileOps.saveActiveTab,

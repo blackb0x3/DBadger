@@ -50,8 +50,8 @@ import type {
   AppSettings,
   ConnectionConfig,
   QueryExecutionResult,
-  QueryResultState,
   ScratchpadSession,
+  QueryWorkspaceTab,
 } from "../types";
 
 // ---------------------------------------------------------------------------
@@ -172,6 +172,53 @@ function makeTableResult(value: number): QueryExecutionResult {
   };
 }
 
+function makeMultiResult(): QueryExecutionResult {
+  return {
+    resultSets: [
+      {
+        id: "result-1",
+        label: "Result 1",
+        result: {
+          kind: "table",
+          columns: [{ key: "value", name: "value", dataType: "int4" }],
+          rows: [{ value: 1 }],
+          rowCount: 1,
+        },
+      },
+      {
+        id: "result-2",
+        label: "Result 2",
+        result: {
+          kind: "table",
+          columns: [{ key: "value", name: "value", dataType: "int4" }],
+          rows: [{ value: 2 }],
+          rowCount: 1,
+        },
+      },
+    ],
+    logs: [
+      {
+        id: "log-1",
+        tone: "info",
+        title: "Log",
+        message: "ok",
+      },
+    ],
+    executionTimeMs: 1,
+  };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+
+  return { promise, resolve, reject };
+}
+
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -225,10 +272,9 @@ describe("useQueryTabs", () => {
     act(() => root.unmount());
   });
 
-  it("closeTab removes the tab and clears its result/error entries", async () => {
+  it("closeTab removes the tab workspace", async () => {
     let tabs: ReturnType<typeof useQueryTabs>["tabs"] = [];
-    let resultsByTab: Record<string, QueryResultState | undefined> = {};
-    let errorsByTab: Record<string, string | undefined> = {};
+    let workspaceTabs: QueryWorkspaceTab[] = [];
     let addTab!: () => void;
     let closeTab!: ReturnType<typeof useQueryTabs>["closeTab"];
 
@@ -242,8 +288,7 @@ describe("useQueryTabs", () => {
         false,
       );
       tabs = r.tabs;
-      resultsByTab = r.resultsByTab;
-      errorsByTab = r.errorsByTab;
+      workspaceTabs = r.workspaceTabs;
       addTab = r.addTab;
       closeTab = r.closeTab;
       return null;
@@ -263,8 +308,7 @@ describe("useQueryTabs", () => {
     });
 
     expect(tabs).toHaveLength(1);
-    expect(resultsByTab[tabId]).toBeUndefined();
-    expect(errorsByTab[tabId]).toBeUndefined();
+    expect(workspaceTabs.some((entry) => entry.tab.id === tabId)).toBe(false);
 
     act(() => root.unmount());
   });
@@ -352,9 +396,8 @@ describe("useQueryTabs", () => {
   it("runQuery sets result on success and clears running state", async () => {
     vi.mocked(invokeExecuteQuery).mockResolvedValue(makeResult());
 
-    let resultsByTab: Record<string, QueryResultState | undefined> = {};
-    let errorsByTab: Record<string, string | undefined> = {};
-    let runningTabIds: Set<string> = new Set();
+    let activeWorkspaceTab: QueryWorkspaceTab | undefined;
+    let isActiveTabRunning = false;
     let activeTabId: string | undefined = undefined;
     let addTab!: () => void;
     let runQuery!: (tabId: string, q: string) => Promise<void>;
@@ -368,9 +411,8 @@ describe("useQueryTabs", () => {
         noopToast,
         false,
       );
-      resultsByTab = r.resultsByTab;
-      errorsByTab = r.errorsByTab;
-      runningTabIds = r.runningTabIds;
+      activeWorkspaceTab = r.activeWorkspaceTab;
+      isActiveTabRunning = r.isActiveTabRunning;
       activeTabId = r.activeTabId;
       addTab = r.addTab;
       runQuery = r.runQuery;
@@ -387,21 +429,20 @@ describe("useQueryTabs", () => {
       await runQuery(tabId, "SELECT 1");
     });
 
-    expect(runningTabIds.has(tabId)).toBe(false);
-    expect(resultsByTab[tabId]).toBeDefined();
-    expect(errorsByTab[tabId]).toBeUndefined();
+    expect(isActiveTabRunning).toBe(false);
+    expect(activeWorkspaceTab?.execution.result).toEqual(makeResult());
+    expect(activeWorkspaceTab?.execution.error).toBeUndefined();
 
     act(() => root.unmount());
   });
 
-  it("runQuery sets errorsByTab on failure", async () => {
+  it("runQuery sets tab execution error on failure", async () => {
     vi.mocked(invokeExecuteQuery).mockRejectedValue(
       new Error("connection refused"),
     );
 
-    let errorsByTab: Record<string, string | undefined> = {};
-    let runningTabIds: Set<string> = new Set();
-    let resultsByTab: Record<string, QueryResultState | undefined> = {};
+    let activeWorkspaceTab: QueryWorkspaceTab | undefined;
+    let isActiveTabRunning = false;
     let activeTabId: string | undefined = undefined;
     let addTab!: () => void;
     let runQuery!: (tabId: string, q: string) => Promise<void>;
@@ -415,9 +456,8 @@ describe("useQueryTabs", () => {
         noopToast,
         false,
       );
-      errorsByTab = r.errorsByTab;
-      runningTabIds = r.runningTabIds;
-      resultsByTab = r.resultsByTab;
+      activeWorkspaceTab = r.activeWorkspaceTab;
+      isActiveTabRunning = r.isActiveTabRunning;
       activeTabId = r.activeTabId;
       addTab = r.addTab;
       runQuery = r.runQuery;
@@ -434,9 +474,9 @@ describe("useQueryTabs", () => {
       await runQuery(tabId, "INVALID SQL");
     });
 
-    expect(runningTabIds.has(tabId)).toBe(false);
-    expect(errorsByTab[tabId]).toBe("connection refused");
-    expect(resultsByTab[tabId]).toBeUndefined();
+    expect(isActiveTabRunning).toBe(false);
+    expect(activeWorkspaceTab?.execution.error).toBe("connection refused");
+    expect(activeWorkspaceTab?.execution.result).toBeUndefined();
 
     act(() => root.unmount());
   });
@@ -448,7 +488,7 @@ describe("useQueryTabs", () => {
 
     let tabs: ReturnType<typeof useQueryTabs>["tabs"] = [];
     let activeTabId: string | undefined = undefined;
-    let resultsByTab: Record<string, QueryResultState | undefined> = {};
+    let workspaceTabs: QueryWorkspaceTab[] = [];
     let addTab!: () => void;
     let setActiveTabId!: (tabId: string) => void;
     let runQuery!: (tabId: string, q: string) => Promise<void>;
@@ -464,7 +504,7 @@ describe("useQueryTabs", () => {
       );
       tabs = r.tabs;
       activeTabId = r.activeTabId;
-      resultsByTab = r.resultsByTab;
+      workspaceTabs = r.workspaceTabs;
       addTab = r.addTab;
       setActiveTabId = r.setActiveTabId;
       runQuery = r.runQuery;
@@ -493,8 +533,211 @@ describe("useQueryTabs", () => {
 
     expect(tabs.map((tab) => tab.id)).toEqual([tabAId, tabBId]);
     expect(activeTabId).toBe(tabBId);
-    expect(resultsByTab[tabBId]?.execution).toEqual(makeTableResult(1));
-    expect(resultsByTab[tabAId]?.execution).toEqual(makeTableResult(4));
+    expect(
+      workspaceTabs.find((entry) => entry.tab.id === tabBId)?.execution.result,
+    ).toEqual(makeTableResult(1));
+    expect(
+      workspaceTabs.find((entry) => entry.tab.id === tabAId)?.execution.result,
+    ).toEqual(makeTableResult(4));
+
+    act(() => root.unmount());
+  });
+
+  it("stores concurrent query results under their originating tabs", async () => {
+    const tabAExecution = deferred<QueryExecutionResult>();
+    const tabBExecution = deferred<QueryExecutionResult>();
+    vi.mocked(invokeExecuteQuery)
+      .mockReturnValueOnce(tabAExecution.promise)
+      .mockReturnValueOnce(tabBExecution.promise);
+
+    let activeTabId: string | undefined = undefined;
+    let workspaceTabs: QueryWorkspaceTab[] = [];
+    let addTab!: () => void;
+    let runQuery!: (tabId: string, q: string) => Promise<void>;
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        postgresConnections,
+        "conn-1",
+        undefined,
+        settings,
+        noopToast,
+        false,
+      );
+      activeTabId = r.activeTabId;
+      workspaceTabs = r.workspaceTabs;
+      addTab = r.addTab;
+      runQuery = r.runQuery;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+
+    act(() => addTab());
+    const tabAId = activeTabId ?? "";
+    act(() => addTab());
+    const tabBId = activeTabId ?? "";
+
+    let runA!: Promise<void>;
+    let runB!: Promise<void>;
+    act(() => {
+      runA = runQuery(tabAId, "select 1");
+      runB = runQuery(tabBId, "select 2");
+    });
+
+    await act(async () => {
+      tabBExecution.resolve(makeTableResult(2));
+      await runB;
+    });
+
+    expect(
+      workspaceTabs.find((entry) => entry.tab.id === tabBId)?.execution.result,
+    ).toEqual(makeTableResult(2));
+    expect(
+      workspaceTabs.find((entry) => entry.tab.id === tabAId)?.execution.status,
+    ).toBe("running");
+
+    await act(async () => {
+      tabAExecution.resolve(makeTableResult(1));
+      await runA;
+    });
+
+    expect(
+      workspaceTabs.find((entry) => entry.tab.id === tabAId)?.execution.result,
+    ).toEqual(makeTableResult(1));
+    expect(
+      workspaceTabs.find((entry) => entry.tab.id === tabBId)?.execution.result,
+    ).toEqual(makeTableResult(2));
+
+    act(() => root.unmount());
+  });
+
+  it("ignores stale completions from older runs in the same tab", async () => {
+    const firstExecution = deferred<QueryExecutionResult>();
+    const secondExecution = deferred<QueryExecutionResult>();
+    vi.mocked(invokeExecuteQuery)
+      .mockReturnValueOnce(firstExecution.promise)
+      .mockReturnValueOnce(secondExecution.promise);
+
+    let activeTabId: string | undefined = undefined;
+    let activeWorkspaceTab: QueryWorkspaceTab | undefined;
+    let addTab!: () => void;
+    let runQuery!: (tabId: string, q: string) => Promise<void>;
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        postgresConnections,
+        "conn-1",
+        undefined,
+        settings,
+        noopToast,
+        false,
+      );
+      activeTabId = r.activeTabId;
+      activeWorkspaceTab = r.activeWorkspaceTab;
+      addTab = r.addTab;
+      runQuery = r.runQuery;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+
+    act(() => addTab());
+    const tabId = activeTabId ?? "";
+
+    let firstRun!: Promise<void>;
+    let secondRun!: Promise<void>;
+    act(() => {
+      firstRun = runQuery(tabId, "select 1");
+      secondRun = runQuery(tabId, "select 2");
+    });
+
+    await act(async () => {
+      secondExecution.resolve(makeTableResult(2));
+      await secondRun;
+    });
+
+    expect(activeWorkspaceTab?.execution.result).toEqual(makeTableResult(2));
+
+    await act(async () => {
+      firstExecution.resolve(makeTableResult(1));
+      await firstRun;
+    });
+
+    expect(activeWorkspaceTab?.execution.result).toEqual(makeTableResult(2));
+
+    act(() => root.unmount());
+  });
+
+  it("preserves result UI state per tab while switching tabs", async () => {
+    vi.mocked(invokeExecuteQuery)
+      .mockResolvedValueOnce(makeMultiResult())
+      .mockResolvedValueOnce(makeMultiResult());
+
+    let activeTabId: string | undefined = undefined;
+    let activeWorkspaceTab: QueryWorkspaceTab | undefined;
+    let addTab!: () => void;
+    let setActiveTabId!: (tabId: string) => void;
+    let runQuery!: (tabId: string, q: string) => Promise<void>;
+    let updateTabResultsUi!: ReturnType<typeof useQueryTabs>["updateTabResultsUi"];
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        postgresConnections,
+        "conn-1",
+        undefined,
+        settings,
+        noopToast,
+        false,
+      );
+      activeTabId = r.activeTabId;
+      activeWorkspaceTab = r.activeWorkspaceTab;
+      addTab = r.addTab;
+      setActiveTabId = r.setActiveTabId;
+      runQuery = r.runQuery;
+      updateTabResultsUi = r.updateTabResultsUi;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+
+    act(() => addTab());
+    const tabAId = activeTabId ?? "";
+    act(() => addTab());
+    const tabBId = activeTabId ?? "";
+
+    await act(async () => {
+      await runQuery(tabAId, "select 1");
+      await runQuery(tabBId, "select 2");
+    });
+
+    act(() => {
+      updateTabResultsUi(tabAId, (current) => ({
+        ...current,
+        activeViewId: "logs",
+        labelOverrides: { "result-1": "A result" },
+      }));
+      updateTabResultsUi(tabBId, (current) => ({
+        ...current,
+        activeViewId: "result-2",
+        selectedFormats: { "result-2": "json" },
+      }));
+    });
+
+    act(() => setActiveTabId(tabAId));
+    expect(activeWorkspaceTab?.resultsUi.activeViewId).toBe("logs");
+    expect(activeWorkspaceTab?.resultsUi.labelOverrides["result-1"]).toBe(
+      "A result",
+    );
+
+    act(() => setActiveTabId(tabBId));
+    expect(activeWorkspaceTab?.resultsUi.activeViewId).toBe("result-2");
+    expect(activeWorkspaceTab?.resultsUi.selectedFormats["result-2"]).toBe(
+      "json",
+    );
 
     act(() => root.unmount());
   });
