@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { fireEvent, render } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { QueryTabs } from "../components/QueryTabs";
 import { DEFAULT_APP_SETTINGS } from "../lib/settings";
@@ -19,11 +19,24 @@ const tabs: QueryTab[] = [
   {
     id: "tab-1",
     title: "Query 1",
+    connectionId: "conn-1",
     query: "select 1;",
     source: { kind: "scratchpad" },
   },
 ];
-const connections: ConnectionConfig[] = [];
+const connections: ConnectionConfig[] = [
+  {
+    id: "conn-1",
+    name: "Local",
+    kind: "postgresql",
+    host: "localhost",
+    port: 5432,
+    database: "app",
+    username: "postgres",
+    password: "",
+    ssl: false,
+  },
+];
 const onSelectTab = vi.fn();
 const onAddTab = vi.fn();
 const onCloseTab = vi.fn(async () => true);
@@ -31,6 +44,10 @@ const onUpdateTab = vi.fn();
 const onRun = vi.fn();
 const onCancel = vi.fn();
 const onLoadSchema = vi.fn(async () => []);
+
+afterEach(() => {
+  cleanup();
+});
 
 function Harness() {
   const [resultCount, setResultCount] = useState(0);
@@ -61,6 +78,15 @@ function Harness() {
 }
 
 describe("QueryTabs memoization", () => {
+  it("runs the active tab query from the toolbar button", () => {
+    onRun.mockClear();
+    const view = render(<Harness />);
+
+    fireEvent.click(view.getByRole("button", { name: "Run query" }));
+
+    expect(onRun).toHaveBeenCalledWith("tab-1", "select 1;");
+  });
+
   it("does not rerender when an unrelated result is delivered", () => {
     editorRender.mockClear();
     const view = render(<Harness />);
