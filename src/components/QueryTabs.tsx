@@ -1,5 +1,5 @@
 import Editor, { type BeforeMount, type OnMount } from "@monaco-editor/react";
-import { memo, useEffect, useEffectEvent, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import type { editor } from "monaco-editor";
 import { useCompletionPrewarm } from "../hooks/useCompletionPrewarm";
 
@@ -32,7 +32,7 @@ interface QueryTabsProps {
   onAddTab: () => void;
   onCloseTab: (tabId: string) => Promise<boolean>;
   onUpdateTab: (tabId: string, patch: Partial<QueryTab>) => void;
-  onRun: (query: string) => void;
+  onRun: (tabId: string, query: string) => void;
   onCancel: () => void;
   running: boolean;
   editorSettings: AppSettings["editor"];
@@ -129,13 +129,15 @@ export const QueryTabs = memo(function QueryTabs({
     renameInputRef.current?.select();
   }, [editingTabId, tabs]);
 
-  const runActiveQuery = useEffectEvent(() => {
-    if (!activeTab) {
+  const runActiveQuery = useCallback(() => {
+    const tab = activeTabRef.current;
+    if (!tab) {
       return;
     }
 
-    onRun(resolveQueryToRun(editorInstanceRef.current, activeTab.query));
-  });
+    const query = resolveQueryToRun(editorInstanceRef.current, tab.query);
+    onRunRef.current(tab.id, query);
+  }, []);
 
   useEffect(() => {
     if (!onEditorBridgeChange) {
@@ -152,7 +154,10 @@ export const QueryTabs = memo(function QueryTabs({
         getEditor: () => editorInstanceRef.current,
         getQuery: () => activeTabRef.current?.query,
         onRun: (query) => {
-          onRunRef.current(query);
+          const tabId = activeTabRef.current?.id;
+          if (tabId) {
+            onRunRef.current(tabId, query);
+          }
         },
       }),
     );

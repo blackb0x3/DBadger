@@ -1,98 +1,157 @@
-import { startTransition, useCallback } from "react";
+import { useCallback, useRef } from "react";
 import { invokeCancelQuery, invokeExecuteQuery } from "../lib/ipc";
+import { createInitialResultsUiState } from "../lib/queryWorkspace";
 import type {
   AppSettings,
   AppToast,
   ConnectionConfig,
-  QueryResultState,
-  QueryTab,
+  QueryWorkspaceTab,
 } from "../types";
 import { extractErrorMessage } from "../types";
 
 export function useQueryExecution(
-  activeTab: QueryTab | undefined,
+  workspaceTabs: QueryWorkspaceTab[],
   connections: ConnectionConfig[],
   activeConnectionId: string | undefined,
   settings: AppSettings,
   pushToast: (toast: Omit<AppToast, "id">) => void,
-  setResultsByTab: React.Dispatch<
-    React.SetStateAction<Record<string, QueryResultState | undefined>>
-  >,
-  setErrorsByTab: React.Dispatch<
-    React.SetStateAction<Record<string, string | undefined>>
-  >,
-  setRunningTabIds: React.Dispatch<React.SetStateAction<Set<string>>>,
+  setWorkspaceTabs: React.Dispatch<React.SetStateAction<QueryWorkspaceTab[]>>,
 ) {
-  const runQuery = useCallback(async (query: string) => {
-    if (!activeTab) {
+  const executionSequenceRef = useRef(0);
+  const workspaceTabsRef = useRef(workspaceTabs);
+  const connectionsRef = useRef(connections);
+  const activeConnectionIdRef = useRef(activeConnectionId);
+  const settingsRef = useRef(settings);
+
+  workspaceTabsRef.current = workspaceTabs;
+  connectionsRef.current = connections;
+  activeConnectionIdRef.current = activeConnectionId;
+  settingsRef.current = settings;
+
+  // Command/editor handlers can outlive the render that created them; resolve
+  // the tab workspace at execution time so newly-created tabs are visible.
+  const runQuery = useCallback(async (tabId: string, query: string) => {
+    const workspaceTab = workspaceTabsRef.current.find(
+      (entry) => entry.tab.id === tabId,
+    );
+
+    if (!workspaceTab) {
       return;
     }
 
-    const connection = connections.find(
-      (entry) => entry.id === (activeTab.connectionId ?? activeConnectionId),
+    const { tab } = workspaceTab;
+    const settingsSnapshot = settingsRef.current;
+    const connection = connectionsRef.current.find(
+      (entry) => entry.id === (tab.connectionId ?? activeConnectionIdRef.current),
     );
 
     if (!connection) {
-      setErrorsByTab((current) => ({
-        ...current,
-        [activeTab.id]: "Select a connection before running a query.",
-      }));
+      setWorkspaceTabs((current) =>
+        current.map((entry) =>
+          entry.tab.id === tab.id
+            ? {
+                ...entry,
+                execution: {
+                  ...entry.execution,
+                  status: "idle",
+                  error: "Select a connection before running a query.",
+                  executionId: undefined,
+                },
+              }
+            : entry,
+        ),
+      );
       return;
     }
 
     if (query.trim().length === 0) {
-      setErrorsByTab((current) => ({
-        ...current,
-        [activeTab.id]:
-          "Enter a query or select non-empty text before running.",
-      }));
+      setWorkspaceTabs((current) =>
+        current.map((entry) =>
+          entry.tab.id === tab.id
+            ? {
+                ...entry,
+                execution: {
+                  ...entry.execution,
+                  status: "idle",
+                  error: "Enter a query or select non-empty text before running.",
+                  executionId: undefined,
+                },
+              }
+            : entry,
+        ),
+      );
       return;
     }
 
-    setRunningTabIds((current) => new Set(current).add(activeTab.id));
-    setErrorsByTab((current) => ({
-      ...current,
-      [activeTab.id]: undefined,
-    }));
+    executionSequenceRef.current += 1;
+    const executionId = `${tab.id}:${executionSequenceRef.current}`;
+
+    setWorkspaceTabs((current) =>
+      current.map((entry) =>
+        entry.tab.id === tab.id
+          ? {
+              ...entry,
+              execution: {
+                ...entry.execution,
+                status: "running",
+                error: undefined,
+                executionId,
+              },
+            }
+          : entry,
+      ),
+    );
 
     try {
       const result = await invokeExecuteQuery(
         connection,
         query,
-        settings.results.rowLimit,
-        activeTab.id,
+        settingsSnapshot.results.rowLimit,
+        tab.id,
       );
 
-      startTransition(() => {
-        setResultsByTab((current) => ({
-          ...current,
-          [activeTab.id]: {
-            databaseKind: connection.kind,
-            execution: result,
-          },
-        }));
-      });
+      setWorkspaceTabs((current) =>
+        current.map((entry) => {
+          if (
+            entry.tab.id === tab.id &&
+            entry.execution.executionId === executionId
+          ) {
+            return {
+                ...entry,
+                execution: {
+                  status: "idle",
+                  databaseKind: connection.kind,
+                  result,
+                  resultKey: executionId,
+                  error: undefined,
+                  executionId: undefined,
+                },
+                resultsUi: createInitialResultsUiState(result, settingsSnapshot),
+              };
+          }
+
+          return entry;
+        }),
+      );
     } catch (error) {
-      setErrorsByTab((current) => ({
-        ...current,
-        [activeTab.id]: extractErrorMessage(error),
-      }));
-    } finally {
-      setRunningTabIds((current) => {
-        const next = new Set(current);
-        next.delete(activeTab.id);
-        return next;
-      });
+      setWorkspaceTabs((current) =>
+        current.map((entry) =>
+          entry.tab.id === tab.id &&
+          entry.execution.executionId === executionId
+            ? {
+                ...entry,
+                execution: {
+                  ...entry.execution,
+                  status: "idle",
+                  error: extractErrorMessage(error),
+                  executionId: undefined,
+                },
+              }
+            : entry,
+        ),
+      );
     }
-  }, [
-    activeConnectionId,
-    activeTab,
-    connections,
-    settings.results.rowLimit,
-    setErrorsByTab,
-    setResultsByTab,
-    setRunningTabIds,
-  ]);
+  }, [setWorkspaceTabs]);
 
   const cancelQuery = useCallback(async (tabId: string) => {
     try {
