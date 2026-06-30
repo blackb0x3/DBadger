@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   databaseLabel,
+  getConnectionForQueryTab,
   getDefaultQuery,
   getLanguageForConnection,
   isFileQueryTab,
@@ -239,6 +240,24 @@ describe("getDefaultQuery", () => {
 
   it("returns a SQL query for undefined connection", () => {
     expect(getDefaultQuery(undefined)).toContain("SELECT");
+  });
+});
+
+describe("getConnectionForQueryTab", () => {
+  it("resolves a tab-specific connection", () => {
+    const connection = pgConn("App");
+    const tab = {
+      ...makeQueryTab(0),
+      connectionId: connection.id,
+    };
+
+    expect(getConnectionForQueryTab(tab, [connection])).toBe(connection);
+  });
+
+  it("returns undefined for an unassigned tab", () => {
+    const tab = makeQueryTab(0);
+
+    expect(getConnectionForQueryTab(tab, [pgConn()])).toBeUndefined();
   });
 });
 

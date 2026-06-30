@@ -23,6 +23,7 @@ import {
 } from "./lib/commands/registry";
 import type { EditorCommandBridge, ResultsCommandBridge } from "./lib/commands/types";
 import {
+  getConnectionForQueryTab,
   isFileQueryTab,
   isQueryTabDirty,
 } from "./lib/query";
@@ -388,6 +389,11 @@ function App() {
     onLoadSchema: handleLoadSchema,
   });
 
+  const activeTabConnection = useMemo(
+    () => getConnectionForQueryTab(activeTab, connections),
+    [activeTab, connections],
+  );
+
   useEffect(() => {
     configureToasts({
       maxVisibleToasts: settings.notifications.maxVisibleToasts,
@@ -554,7 +560,8 @@ function App() {
       <AppMainLayout
         appMenu={appMenu}
         isAppMenuOpen={isAppMenuOpen}
-        activeConnection={activeConnection}
+        activeQueryTab={activeTab}
+        activeQueryTabConnection={activeTabConnection}
         dirtyFileCount={dirtyFileTabs.length}
         loadingConnections={loadingConnections}
         settings={settings}

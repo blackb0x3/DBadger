@@ -71,6 +71,17 @@ export function getDefaultQuery(connection?: ConnectionConfig): string {
   }
 }
 
+export function getConnectionForQueryTab(
+  tab: QueryTab | undefined,
+  connections: ConnectionConfig[],
+): ConnectionConfig | undefined {
+  if (!tab?.connectionId) {
+    return undefined;
+  }
+
+  return connections.find((connection) => connection.id === tab.connectionId);
+}
+
 export function makeQueryTab(
   tabCount: number,
   connection?: ConnectionConfig,

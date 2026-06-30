@@ -10,6 +10,7 @@ import type { ToolWindowRenderContext } from "../lib/toolWindows";
 import type {
   AppSettings,
   ConnectionConfig,
+  QueryTab,
   ToolWindowId,
   ToolWindowSide,
 } from "../types";
@@ -17,7 +18,8 @@ import type {
 interface AppMainLayoutProps {
   appMenu: ReactNode;
   isAppMenuOpen: boolean;
-  activeConnection?: ConnectionConfig;
+  activeQueryTab?: QueryTab;
+  activeQueryTabConnection?: ConnectionConfig;
   dirtyFileCount: number;
   loadingConnections: boolean;
   settings: AppSettings;
@@ -35,7 +37,8 @@ interface AppMainLayoutProps {
 export function AppMainLayout({
   appMenu,
   isAppMenuOpen,
-  activeConnection,
+  activeQueryTab,
+  activeQueryTabConnection,
   dirtyFileCount,
   loadingConnections,
   settings,
@@ -68,12 +71,14 @@ export function AppMainLayout({
                 DBadger
               </span>
               <div className="flex min-w-0 flex-1 items-center justify-center gap-3">
-                {activeConnection ? (
+                {activeQueryTab ? (
                   <span className="db-text-secondary truncate text-xs">
-                    {activeConnection.name}
-                    <span className="db-text-subtle ml-1.5">
-                      {databaseLabel(activeConnection.kind)}
-                    </span>
+                    {activeQueryTab.title}
+                    {activeQueryTabConnection ? (
+                      <span className="db-text-subtle ml-1.5">
+                        {databaseLabel(activeQueryTabConnection.kind)}
+                      </span>
+                    ) : null}
                   </span>
                 ) : null}
                 {dirtyFileCount > 0 ? (
