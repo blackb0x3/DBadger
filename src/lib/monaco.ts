@@ -6,6 +6,7 @@ import {
   getCompletionEntities,
   CYPHER_KEYWORDS,
   SQL_KEYWORDS,
+  type CompletionEntity,
 } from "./completions";
 import type { SchemaNodeKind } from "../types";
 
@@ -122,6 +123,76 @@ const MONACO_THEMES: Record<string, editor.IStandaloneThemeData> = {
   },
 };
 
+const SQL_ENTITY_KINDS = new Set<SchemaNodeKind>([
+  "table",
+  "view",
+  "function",
+  "procedure",
+]);
+const CYPHER_ENTITY_KINDS = new Set<SchemaNodeKind>([
+  "label",
+  "relationshipType",
+]);
+const MONGO_ENTITY_KINDS = new Set<SchemaNodeKind>(["collection", "field"]);
+
+export function normalizeCompletionIdentifier(identifier: string): string {
+  return identifier.replace(/^(?:"|'|`|\[)|(?:"|'|`|\])$/g, "");
+}
+
+export function getQualifiedCompletionParent(
+  linePrefix: string,
+): string | undefined {
+  const match = linePrefix.match(
+    /(?:"([^"]+)"|'([^']+)'|`([^`]+)`|\[([^\]]+)\]|([A-Za-z_][\w$]*))\.$/,
+  );
+  return match?.slice(1).find((value): value is string => value !== undefined);
+}
+
+export function filterSqlCompletionEntities(
+  entities: CompletionEntity[],
+  parentLabel?: string,
+): CompletionEntity[] {
+  if (parentLabel) {
+    const normalizedParent =
+      normalizeCompletionIdentifier(parentLabel).toLocaleLowerCase();
+    return entities.filter(
+      (entity) =>
+        entity.kind === "column" &&
+        entity.parentLabel?.toLocaleLowerCase() === normalizedParent,
+    );
+  }
+
+  return entities.filter(
+    (entity) => SQL_ENTITY_KINDS.has(entity.kind) || entity.kind === "column",
+  );
+}
+
+export function filterCypherCompletionEntities(
+  entities: CompletionEntity[],
+  parentLabel?: string,
+): CompletionEntity[] {
+  if (parentLabel) {
+    return entities.filter((entity) => entity.kind === "property");
+  }
+
+  return entities.filter(
+    (entity) =>
+      CYPHER_ENTITY_KINDS.has(entity.kind) || entity.kind === "property",
+  );
+}
+
+function getMongoJsonCompletionMode(
+  linePrefix: string,
+): "collection" | "field" | "none" {
+  if (/"collection"\s*:\s*"[^"]*$/.test(linePrefix)) {
+    return "collection";
+  }
+  if (/(?:\{|,)\s*"[^"]*$/.test(linePrefix)) {
+    return "field";
+  }
+  return "none";
+}
+
 export function configureMonaco(monaco: Monaco) {
   if (didInit) {
     return;
@@ -178,13 +249,19 @@ export function configureMonaco(monaco: Monaco) {
   // Completion providers
   // -------------------------------------------------------------------------
 
-  function entityKindToMonacoKind(kind: SchemaNodeKind): languages.CompletionItemKind {
+  function entityKindToMonacoKind(
+    kind: SchemaNodeKind,
+  ): languages.CompletionItemKind {
     switch (kind) {
       case "schema":
         return monaco.languages.CompletionItemKind.Module;
       case "table":
       case "collection":
         return monaco.languages.CompletionItemKind.Class;
+      case "column":
+      case "field":
+      case "property":
+        return monaco.languages.CompletionItemKind.Field;
       case "view":
         return monaco.languages.CompletionItemKind.Interface;
       case "function":
@@ -198,9 +275,6 @@ export function configureMonaco(monaco: Monaco) {
         return monaco.languages.CompletionItemKind.Value;
     }
   }
-
-  const SQL_ENTITY_KINDS = new Set<SchemaNodeKind>(["table", "view", "function", "procedure"]);
-  const CYPHER_ENTITY_KINDS = new Set<SchemaNodeKind>(["label", "relationshipType"]);
 
   monaco.languages.registerCompletionItemProvider("sql", {
     triggerCharacters: [" ", "."],
@@ -223,6 +297,24 @@ export function configureMonaco(monaco: Monaco) {
         startColumn: word.startColumn,
         endColumn: word.endColumn,
       };
+      const linePrefix = model
+        .getLineContent(position.lineNumber)
+        .slice(0, word.startColumn - 1);
+      const parentLabel = getQualifiedCompletionParent(linePrefix);
+      const entitySuggestions = filterSqlCompletionEntities(
+        getCompletionEntities(),
+        parentLabel,
+      ).map((e) => ({
+        label: e.label,
+        kind: entityKindToMonacoKind(e.kind),
+        detail: e.detail,
+        insertText: e.label,
+        range,
+      }));
+
+      if (parentLabel) {
+        return { suggestions: entitySuggestions };
+      }
 
       const suggestions: languages.CompletionItem[] = [
         ...SQL_KEYWORDS.map((kw) => ({
@@ -231,23 +323,15 @@ export function configureMonaco(monaco: Monaco) {
           insertText: kw,
           range,
         })),
-        ...getCompletionEntities()
-          .filter((e) => SQL_ENTITY_KINDS.has(e.kind))
-          .map((e) => ({
-            label: e.label,
-            kind: entityKindToMonacoKind(e.kind),
-            detail: e.detail,
-            insertText: e.label,
-            range,
-          })),
+        ...entitySuggestions,
       ];
 
       return { suggestions };
     },
   });
 
-  monaco.languages.registerCompletionItemProvider("cypher", {
-    triggerCharacters: [" "],
+  monaco.languages.registerCompletionItemProvider("json", {
+    triggerCharacters: ['"', ".", ":"],
     provideCompletionItems(
       model: editor.ITextModel,
       position: Position,
@@ -261,6 +345,66 @@ export function configureMonaco(monaco: Monaco) {
         startColumn: word.startColumn,
         endColumn: word.endColumn,
       };
+      const linePrefix = model
+        .getLineContent(position.lineNumber)
+        .slice(0, position.column - 1);
+      const mode = getMongoJsonCompletionMode(linePrefix);
+      if (mode === "none") {
+        return { suggestions: [] };
+      }
+
+      const suggestions = getCompletionEntities()
+        .filter((entity) => MONGO_ENTITY_KINDS.has(entity.kind))
+        .filter((entity) =>
+          mode === "collection"
+            ? entity.kind === "collection"
+            : entity.kind === "field",
+        )
+        .map((entity) => ({
+          label: entity.label,
+          kind: entityKindToMonacoKind(entity.kind),
+          detail: entity.detail,
+          insertText: entity.label,
+          range,
+        }));
+
+      return { suggestions };
+    },
+  });
+
+  monaco.languages.registerCompletionItemProvider("cypher", {
+    triggerCharacters: [" ", "."],
+    provideCompletionItems(
+      model: editor.ITextModel,
+      position: Position,
+    ): languages.CompletionList {
+      void ensureEntitiesLoaded();
+
+      const word = model.getWordUntilPosition(position);
+      const range = {
+        startLineNumber: position.lineNumber,
+        endLineNumber: position.lineNumber,
+        startColumn: word.startColumn,
+        endColumn: word.endColumn,
+      };
+      const linePrefix = model
+        .getLineContent(position.lineNumber)
+        .slice(0, word.startColumn - 1);
+      const parentLabel = getQualifiedCompletionParent(linePrefix);
+      const entitySuggestions = filterCypherCompletionEntities(
+        getCompletionEntities(),
+        parentLabel,
+      ).map((e) => ({
+        label: e.label,
+        kind: entityKindToMonacoKind(e.kind),
+        detail: e.detail,
+        insertText: e.label,
+        range,
+      }));
+
+      if (parentLabel) {
+        return { suggestions: entitySuggestions };
+      }
 
       const suggestions: languages.CompletionItem[] = [
         ...CYPHER_KEYWORDS.map((kw) => ({
@@ -269,15 +413,7 @@ export function configureMonaco(monaco: Monaco) {
           insertText: kw,
           range,
         })),
-        ...getCompletionEntities()
-          .filter((e) => CYPHER_ENTITY_KINDS.has(e.kind))
-          .map((e) => ({
-            label: e.label,
-            kind: entityKindToMonacoKind(e.kind),
-            detail: e.detail,
-            insertText: e.label,
-            range,
-          })),
+        ...entitySuggestions,
       ];
 
       return { suggestions };

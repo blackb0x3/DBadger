@@ -12,8 +12,9 @@ static SQL_POOL_CACHE: std::sync::LazyLock<Mutex<HashMap<String, AnyPool>>> =
 
 use super::{
     build_columns, bundle_execution_result, extract_result_labels, init_sql_drivers,
-    query_log_entry, sanitize_sql_identifier, schema_node, split_sql_statements, table_result_set,
-    DatabaseAdapter, QueryExecutionResult, SchemaNode, SchemaNodeKind, SqlResultColumn,
+    query_log_entry, sanitize_sql_identifier, schema_node, schema_node_with_meta,
+    split_sql_statements, table_result_set, DatabaseAdapter, QueryExecutionResult, SchemaNode,
+    SchemaNodeKind, SqlResultColumn,
 };
 
 pub(crate) enum SqlDialect {
@@ -284,11 +285,63 @@ impl SqlAdapter {
                         let kind_str: String = row.try_get("kind").context(
                             "Failed to decode 'kind' column from PostgreSQL schema object list.",
                         )?;
+                        let kind = SchemaNodeKind::from(kind_str.as_str());
+                        let leaf = !matches!(kind, SchemaNodeKind::Table | SchemaNodeKind::View);
                         Ok(schema_node(
-                            SchemaNodeKind::from(kind_str.as_str()),
+                            kind,
                             &name,
                             vec![database_name.clone(), schema_name.clone(), name.clone()],
-                            true,
+                            leaf,
+                        ))
+                    })
+                    .collect::<Result<Vec<_>>>()
+            }
+            Some(node) if matches!(node.kind, SchemaNodeKind::Table | SchemaNodeKind::View) => {
+                let database_name = node
+                    .path
+                    .first()
+                    .context("Missing database name in PostgreSQL object node path.")?;
+                let schema_name = node
+                    .path
+                    .get(1)
+                    .context("Missing schema name in PostgreSQL object node path.")?;
+                let object_name = node
+                    .path
+                    .get(2)
+                    .context("Missing object name in PostgreSQL object node path.")?;
+                let pool = self.connect_sql(Some(database_name)).await?;
+                let rows: Vec<sqlx::any::AnyRow> = sqlx::query(
+                    "SELECT column_name, data_type, is_nullable
+                     FROM information_schema.columns
+                     WHERE table_schema = $1 AND table_name = $2
+                     ORDER BY ordinal_position",
+                )
+                .bind(schema_name)
+                .bind(object_name)
+                .fetch_all(&pool)
+                .await?;
+
+                rows.into_iter()
+                    .map(|row: sqlx::any::AnyRow| {
+                        let name: String = row.try_get("column_name").context(
+                            "Failed to decode 'column_name' column from PostgreSQL columns.",
+                        )?;
+                        let data_type: String = row.try_get("data_type").context(
+                            "Failed to decode 'data_type' column from PostgreSQL columns.",
+                        )?;
+                        let is_nullable: String = row.try_get("is_nullable").context(
+                            "Failed to decode 'is_nullable' column from PostgreSQL columns.",
+                        )?;
+                        Ok(column_schema_node(
+                            &name,
+                            vec![
+                                database_name.clone(),
+                                schema_name.clone(),
+                                object_name.clone(),
+                                name.clone(),
+                            ],
+                            Some(data_type),
+                            Some(is_nullable == "YES"),
                         ))
                     })
                     .collect::<Result<Vec<_>>>()
@@ -369,11 +422,63 @@ impl SqlAdapter {
                         let kind_str: String = row
                             .try_get("type")
                             .context("Failed to decode 'type' column from SQLite sqlite_schema.")?;
+                        let kind = SchemaNodeKind::from(kind_str.as_str());
                         Ok(schema_node(
-                            SchemaNodeKind::from(kind_str.as_str()),
+                            kind,
                             &name,
                             vec![database_label.clone(), schema_name.clone(), name.clone()],
-                            true,
+                            false,
+                        ))
+                    })
+                    .collect::<Result<Vec<_>>>()
+            }
+            Some(node) if matches!(node.kind, SchemaNodeKind::Table | SchemaNodeKind::View) => {
+                let pool = self.connect_sql(None).await?;
+                let database_label = node
+                    .path
+                    .first()
+                    .context("Missing SQLite database node path.")?
+                    .clone();
+                let schema_name = node
+                    .path
+                    .get(1)
+                    .context("Missing SQLite schema name in object path.")?;
+                let object_name = node
+                    .path
+                    .get(2)
+                    .context("Missing SQLite object name in path.")?;
+                let statement = format!(
+                    "PRAGMA {}.table_info({})",
+                    sanitize_sql_identifier(schema_name),
+                    sanitize_sql_identifier(object_name)
+                );
+                let rows: Vec<sqlx::any::AnyRow> = sqlx::query(&statement).fetch_all(&pool).await?;
+
+                rows.into_iter()
+                    .map(|row: sqlx::any::AnyRow| {
+                        let name: String = row
+                            .try_get("name")
+                            .context("Failed to decode 'name' column from SQLite table_info.")?;
+                        let data_type: String = row
+                            .try_get("type")
+                            .context("Failed to decode 'type' column from SQLite table_info.")?;
+                        let not_null: i64 = row
+                            .try_get("notnull")
+                            .context("Failed to decode 'notnull' column from SQLite table_info.")?;
+                        Ok(column_schema_node(
+                            &name,
+                            vec![
+                                database_label.clone(),
+                                schema_name.clone(),
+                                object_name.clone(),
+                                name.clone(),
+                            ],
+                            if data_type.is_empty() {
+                                None
+                            } else {
+                                Some(data_type)
+                            },
+                            Some(not_null == 0),
                         ))
                     })
                     .collect::<Result<Vec<_>>>()
@@ -381,6 +486,29 @@ impl SqlAdapter {
             Some(_) => Ok(vec![]),
         }
     }
+}
+
+fn column_schema_node(
+    name: &str,
+    path: Vec<String>,
+    data_type: Option<String>,
+    nullable: Option<bool>,
+) -> SchemaNode {
+    let mut meta = HashMap::new();
+    if let Some(data_type) = data_type {
+        meta.insert("dataType".to_string(), data_type);
+    }
+    if let Some(nullable) = nullable {
+        meta.insert("nullable".to_string(), nullable.to_string());
+    }
+
+    schema_node_with_meta(
+        SchemaNodeKind::Column,
+        name,
+        path,
+        true,
+        if meta.is_empty() { None } else { Some(meta) },
+    )
 }
 
 fn sql_result_columns(describe: &sqlx::Describe<sqlx::Any>) -> Vec<SqlResultColumn> {
@@ -529,5 +657,36 @@ mod tests {
         assert_eq!(cols[2].key, "value__3");
         // Display name stays original
         assert!(cols.iter().all(|c| c.name == "value"));
+    }
+
+    #[test]
+    fn column_schema_node_includes_type_and_nullability_metadata() {
+        let node = column_schema_node(
+            "email",
+            vec![
+                "app".to_string(),
+                "public".to_string(),
+                "users".to_string(),
+                "email".to_string(),
+            ],
+            Some("text".to_string()),
+            Some(true),
+        );
+
+        assert_eq!(node.kind, SchemaNodeKind::Column);
+        assert_eq!(node.label, "email");
+        assert!(node.leaf);
+        assert_eq!(
+            node.meta
+                .as_ref()
+                .and_then(|meta| meta.get("dataType").map(String::as_str)),
+            Some("text")
+        );
+        assert_eq!(
+            node.meta
+                .as_ref()
+                .and_then(|meta| meta.get("nullable").map(String::as_str)),
+            Some("true")
+        );
     }
 }

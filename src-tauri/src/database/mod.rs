@@ -146,6 +146,16 @@ pub(crate) fn schema_node(
     path: Vec<String>,
     leaf: bool,
 ) -> SchemaNode {
+    schema_node_with_meta(kind, label, path, leaf, None)
+}
+
+pub(crate) fn schema_node_with_meta(
+    kind: SchemaNodeKind,
+    label: &str,
+    path: Vec<String>,
+    leaf: bool,
+    meta: Option<std::collections::HashMap<String, String>>,
+) -> SchemaNode {
     SchemaNode {
         id: path.join(":"),
         label: label.to_string(),
@@ -153,7 +163,7 @@ pub(crate) fn schema_node(
         leaf,
         path,
         description: None,
-        meta: None,
+        meta,
     }
 }
 

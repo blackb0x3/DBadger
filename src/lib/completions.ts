@@ -8,6 +8,9 @@ export interface CompletionEntity {
   label: string;
   kind: SchemaNodeKind;
   detail: string;
+  path: string[];
+  parentLabel?: string;
+  meta?: Record<string, string> | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -168,9 +171,6 @@ export async function fetchCompletionEntities(
   connection: ConnectionConfig,
   loadSchema: LoadSchemaFn,
 ): Promise<CompletionEntity[]> {
-  // MongoDB uses the JSON language — Monaco handles that natively.
-  if (connection.kind === "mongodb") return [];
-
   const cached = entityCache.get(connection.id);
   if (cached !== undefined) return cached;
 
@@ -185,7 +185,7 @@ export async function fetchCompletionEntities(
 }
 
 // ---------------------------------------------------------------------------
-// Schema traversal (up to 3 levels deep)
+// Schema traversal
 // ---------------------------------------------------------------------------
 
 const KIND_DETAIL: Partial<Record<SchemaNodeKind, string>> = {
@@ -196,7 +196,10 @@ const KIND_DETAIL: Partial<Record<SchemaNodeKind, string>> = {
   function: "Function",
   procedure: "Procedure",
   collection: "Collection",
+  column: "Column",
+  field: "Field",
   label: "Label",
+  property: "Property",
   relationshipType: "Relationship type",
 };
 
@@ -204,8 +207,23 @@ function toCompletionEntity(node: SchemaNode): CompletionEntity {
   return {
     label: node.label,
     kind: node.kind,
-    detail: KIND_DETAIL[node.kind] ?? node.kind,
+    detail: completionDetail(node),
+    path: node.path,
+    parentLabel:
+      node.path.length >= 2 ? node.path[node.path.length - 2] : undefined,
+    meta: node.meta,
   };
+}
+
+function completionDetail(node: SchemaNode): string {
+  const base = KIND_DETAIL[node.kind] ?? node.kind;
+  if (node.meta?.dataType && node.meta?.nullable) {
+    return `${base} (${node.meta.dataType}, ${node.meta.nullable === "true" ? "nullable" : "not null"})`;
+  }
+  if (node.meta?.dataType) {
+    return `${base} (${node.meta.dataType})`;
+  }
+  return base;
 }
 
 /**
@@ -236,39 +254,56 @@ async function buildEntities(
     : rootNodes;
 
   for (const root of filteredRoots) {
-    if (root.leaf) {
-      // e.g. Neo4j labels / relationship types, MongoDB collections
-      entities.push(toCompletionEntity(root));
-      continue;
-    }
-
-    // Level 2: schemas (for SQL), databases (for MongoDB)
-    let level2: SchemaNode[];
-    try {
-      level2 = await loadSchema(connection, root);
-    } catch {
-      continue;
-    }
-
-    for (const node2 of level2) {
-      if (node2.leaf) {
-        entities.push(toCompletionEntity(node2));
-        continue;
-      }
-
-      // Level 3: tables, views, functions, procedures
-      let level3: SchemaNode[];
-      try {
-        level3 = await loadSchema(connection, node2);
-      } catch {
-        continue;
-      }
-
-      for (const node3 of level3) {
-        entities.push(toCompletionEntity(node3));
-      }
-    }
+    await collectCompletionEntities(connection, loadSchema, root, entities, 0);
   }
 
   return entities;
+}
+
+const MAX_SCHEMA_CHILD_DEPTH = 3;
+
+const COMPLETION_NODE_KINDS = new Set<SchemaNodeKind>([
+  "table",
+  "view",
+  "function",
+  "procedure",
+  "collection",
+  "column",
+  "field",
+  "label",
+  "property",
+  "relationshipType",
+]);
+
+async function collectCompletionEntities(
+  connection: ConnectionConfig,
+  loadSchema: LoadSchemaFn,
+  node: SchemaNode,
+  entities: CompletionEntity[],
+  depth: number,
+): Promise<void> {
+  if (COMPLETION_NODE_KINDS.has(node.kind)) {
+    entities.push(toCompletionEntity(node));
+  }
+
+  if (node.leaf || depth >= MAX_SCHEMA_CHILD_DEPTH) {
+    return;
+  }
+
+  let children: SchemaNode[];
+  try {
+    children = await loadSchema(connection, node);
+  } catch {
+    return;
+  }
+
+  for (const child of children) {
+    await collectCompletionEntities(
+      connection,
+      loadSchema,
+      child,
+      entities,
+      depth + 1,
+    );
+  }
 }

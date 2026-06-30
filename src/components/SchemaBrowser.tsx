@@ -260,7 +260,10 @@ function NodeKindBadge({ kind }: { kind: SchemaNode["kind"] }) {
     function: "fn",
     procedure: "proc",
     collection: "col",
+    column: "fld",
+    field: "fld",
     label: "lbl",
+    property: "prop",
     relationshipType: "rel",
   };
 
