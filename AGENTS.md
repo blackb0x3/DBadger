@@ -122,8 +122,9 @@ patterns. For any new IPC payload:
 
 ### Preserve settings compatibility
 
-Settings currently migrate through version 4. Version 4 includes dock-scoped
-tool-window widths rather than per-tool-window widths.
+Settings currently migrate through version 5. Version 4 includes dock-scoped
+tool-window widths rather than per-tool-window widths. Version 5 adds the
+project Find + Replace auto-refresh preference.
 
 When changing persisted settings:
 

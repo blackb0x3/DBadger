@@ -7,9 +7,14 @@ export interface SearchResultsToolWindowProps {
   project?: WorkspaceProject;
   searchState: ProjectSearchState;
   focusNonce: number;
+  autoRefresh: boolean;
   onQueryChange: (query: string) => void;
+  onReplacementChange: (replacement: string) => void;
   onCaseSensitiveChange: (caseSensitive: boolean) => void;
+  onAutoRefreshChange: (autoRefresh: boolean) => void;
   onSearch: () => void;
+  onReplaceAll: () => void;
+  onReplaceFile: (path: string) => void;
   onCancel: () => void;
   onOpenFile: (path: string) => void;
 }
@@ -18,13 +23,28 @@ export function SearchResultsToolWindow({
   project,
   searchState,
   focusNonce,
+  autoRefresh,
   onQueryChange,
+  onReplacementChange,
   onCaseSensitiveChange,
+  onAutoRefreshChange,
   onSearch,
+  onReplaceAll,
+  onReplaceFile,
   onCancel,
   onOpenFile,
 }: SearchResultsToolWindowProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const previewIsCurrent =
+    searchState.submittedQuery.length > 0 &&
+    searchState.query.trim() === searchState.submittedQuery &&
+    searchState.replacement === searchState.submittedReplacement &&
+    searchState.caseSensitive === searchState.submittedCaseSensitive;
+  const canReplace =
+    previewIsCurrent &&
+    searchState.files.some((file) => (file.replacementCount ?? 0) > 0) &&
+    !searchState.running &&
+    !searchState.applying;
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -35,7 +55,7 @@ export function SearchResultsToolWindow({
     return (
       <section className="db-panel-muted rounded-2xl border p-3.5">
         <p className="db-text-muted text-[10px] font-semibold uppercase tracking-[0.18em]">
-          Search
+          Find + Replace
         </p>
         <h3 className="db-text-primary mt-1.5 font-display text-base">
           No folder open
@@ -58,25 +78,42 @@ export function SearchResultsToolWindow({
         }}
       >
         <label className="db-text-muted text-[10px] font-semibold uppercase tracking-[0.18em]">
-          Find in files
+          Find + Replace
         </label>
         <input
           ref={inputRef}
           type="search"
           value={searchState.query}
           onChange={(event) => onQueryChange(event.currentTarget.value)}
-          placeholder={`Search in ${project.name}`}
+          placeholder={`Find in ${project.name}`}
+          className="db-input mt-2 w-full"
+        />
+        <input
+          type="text"
+          value={searchState.replacement}
+          onChange={(event) => onReplacementChange(event.currentTarget.value)}
+          placeholder="Replace with"
           className="db-input mt-2 w-full"
         />
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <label className="db-text-secondary inline-flex items-center gap-2 text-xs">
-            <input
-              type="checkbox"
-              checked={searchState.caseSensitive}
-              onChange={(event) => onCaseSensitiveChange(event.currentTarget.checked)}
-            />
-            Case sensitive
-          </label>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="db-text-secondary inline-flex items-center gap-2 text-xs">
+              <input
+                type="checkbox"
+                checked={searchState.caseSensitive}
+                onChange={(event) => onCaseSensitiveChange(event.currentTarget.checked)}
+              />
+              Case sensitive
+            </label>
+            <label className="db-text-secondary inline-flex items-center gap-2 text-xs">
+              <input
+                type="checkbox"
+                checked={autoRefresh}
+                onChange={(event) => onAutoRefreshChange(event.currentTarget.checked)}
+              />
+              Auto refresh
+            </label>
+          </div>
           <div className="flex items-center gap-2">
             {searchState.running ? (
               <button
@@ -94,6 +131,14 @@ export function SearchResultsToolWindow({
             >
               Find
             </button>
+            <button
+              type="button"
+              className="db-button-secondary"
+              disabled={!canReplace}
+              onClick={onReplaceAll}
+            >
+              {searchState.applying ? "Replacing" : "Replace All"}
+            </button>
           </div>
         </div>
       </form>
@@ -102,6 +147,9 @@ export function SearchResultsToolWindow({
         <SearchResultsBody
           project={project}
           searchState={searchState}
+          previewIsCurrent={previewIsCurrent}
+          canReplace={canReplace}
+          onReplaceFile={onReplaceFile}
           onOpenFile={onOpenFile}
         />
       </div>
@@ -112,17 +160,23 @@ export function SearchResultsToolWindow({
 function SearchResultsBody({
   project,
   searchState,
+  previewIsCurrent,
+  canReplace,
+  onReplaceFile,
   onOpenFile,
 }: {
   project: WorkspaceProject;
   searchState: ProjectSearchState;
+  previewIsCurrent: boolean;
+  canReplace: boolean;
+  onReplaceFile: (path: string) => void;
   onOpenFile: (path: string) => void;
 }) {
   if (searchState.running) {
     return (
       <div className="db-panel-muted rounded-2xl border p-4">
         <p className="db-text-primary text-sm font-medium">
-          Searching for "{searchState.submittedQuery}"…
+          Finding "{searchState.submittedQuery}"…
         </p>
         <p className="db-text-muted mt-2 text-xs">
           Scanning files in {project.rootPath}
@@ -142,10 +196,48 @@ function SearchResultsBody({
   if (searchState.submittedQuery.length === 0) {
     return (
       <div className="db-panel-muted rounded-2xl border border-dashed p-4">
-        <p className="db-text-primary text-sm font-medium">Search a project folder</p>
+        <p className="db-text-primary text-sm font-medium">Find in a project folder</p>
         <p className="db-text-muted mt-2 text-sm">
-          Enter a phrase above to scan files in {project.name}.
+          Enter a regex above to preview matches and replacements in {project.name}.
         </p>
+      </div>
+    );
+  }
+
+  const applyResult = searchState.applyResult;
+  const appliedMessage =
+    applyResult && applyResult.appliedReplacementCount > 0
+      ? `Replaced ${applyResult.appliedReplacementCount} match${
+          applyResult.appliedReplacementCount === 1 ? "" : "es"
+        } in ${applyResult.appliedFileCount} file${
+          applyResult.appliedFileCount === 1 ? "" : "s"
+        }.`
+      : undefined;
+  const blockedMessages = [
+    ...(applyResult?.dirtyFiles.length
+      ? [`Save or close ${applyResult.dirtyFiles.length} dirty file tab${
+          applyResult.dirtyFiles.length === 1 ? "" : "s"
+        } before replacing.`]
+      : []),
+    ...(applyResult?.changedFiles.length
+      ? [`${applyResult.changedFiles.length} file${
+          applyResult.changedFiles.length === 1 ? " changed" : "s changed"
+        } on disk after the preview and were skipped.`]
+      : []),
+    ...(applyResult?.failedFiles.length
+      ? [`${applyResult.failedFiles.length} file${
+          applyResult.failedFiles.length === 1 ? "" : "s"
+        } could not be updated.`]
+      : []),
+  ];
+
+  if (searchState.files.length === 0 && appliedMessage) {
+    return (
+      <div className="db-panel-muted rounded-2xl border p-4">
+        <p className="db-text-primary text-sm font-medium">{appliedMessage}</p>
+        {blockedMessages.length > 0 ? (
+          <p className="db-text-muted mt-2 text-xs">{blockedMessages.join(" ")}</p>
+        ) : null}
       </div>
     );
   }
@@ -172,9 +264,21 @@ function SearchResultsBody({
           {searchState.matchedFileCount} file{searchState.matchedFileCount === 1 ? "" : "s"}
         </p>
         <p className="db-text-muted mt-1 text-xs">
-          Query: "{searchState.submittedQuery}" • Scanned {searchState.scannedFileCount} file
+          Find: "{searchState.submittedQuery}" • Replace: "{searchState.submittedReplacement}" •
+          Scanned {searchState.scannedFileCount} file
           {searchState.scannedFileCount === 1 ? "" : "s"}
         </p>
+        {!previewIsCurrent ? (
+          <p className="db-text-muted mt-2 text-xs">
+            Run Find again before replacing with the current values.
+          </p>
+        ) : null}
+        {appliedMessage ? (
+          <p className="db-text-primary mt-2 text-xs">{appliedMessage}</p>
+        ) : null}
+        {blockedMessages.length > 0 ? (
+          <p className="db-text-muted mt-2 text-xs">{blockedMessages.join(" ")}</p>
+        ) : null}
       </div>
 
       {searchState.files.map((file) => (
@@ -182,10 +286,10 @@ function SearchResultsBody({
           key={file.path}
           className="db-panel-soft overflow-hidden rounded-2xl border"
         >
-          <header className="border-b border-[color:var(--db-border-strong)] px-3 py-3">
+          <header className="flex items-start justify-between gap-3 border-b border-[color:var(--db-border-strong)] px-3 py-3">
             <button
               type="button"
-              className="w-full text-left"
+              className="min-w-0 flex-1 text-left"
               onClick={() => onOpenFile(file.path)}
             >
               <p className="db-text-primary truncate text-sm font-medium">
@@ -194,6 +298,14 @@ function SearchResultsBody({
               <p className="db-text-muted mt-1 truncate text-[11px]" title={file.path}>
                 {file.path}
               </p>
+            </button>
+            <button
+              type="button"
+              className="db-button-secondary shrink-0"
+              disabled={!canReplace || (file.replacementCount ?? 0) === 0}
+              onClick={() => onReplaceFile(file.path)}
+            >
+              Replace
             </button>
           </header>
           <div className="divide-y divide-[color:var(--db-border-subtle)]">
@@ -207,8 +319,16 @@ function SearchResultsBody({
                 <span className="db-badge mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[10px] uppercase tracking-[0.14em]">
                   {match.lineNumber}:{match.column}
                 </span>
-                <span className="db-text-secondary min-w-0 flex-1 truncate font-mono text-xs">
-                  {match.lineText.trim() || "(blank line)"}
+                <span className="min-w-0 flex-1 space-y-1">
+                  <span className="db-text-secondary block truncate font-mono text-xs">
+                    {match.lineText.trim() || "(blank line)"}
+                  </span>
+                  {match.replacementLineText !== undefined &&
+                  match.replacementLineText !== match.lineText ? (
+                    <span className="db-text-primary block truncate font-mono text-xs">
+                      {match.replacementLineText.trim() || "(blank line)"}
+                    </span>
+                  ) : null}
                 </span>
               </button>
             ))}

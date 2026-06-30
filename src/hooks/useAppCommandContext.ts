@@ -272,7 +272,7 @@ export function useAppCommandContext({
         side: getToolWindowSide(settings.layout.toolWindows, "databaseSchemas") ?? "left",
       },
       searchResults: {
-        label: "Search",
+        label: "Find + Replace",
         open: settings.layout.toolWindows.openIds.includes("searchResults"),
         side: getToolWindowSide(settings.layout.toolWindows, "searchResults") ?? "left",
       },

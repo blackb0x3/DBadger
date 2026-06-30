@@ -68,6 +68,7 @@ describe("loadAppSettings", () => {
     const result = await loadAppSettings();
 
     expect(result.layout.toolWindows.leftDock.width).toBe(456);
+    expect(result.project.findReplaceAutoRefresh).toBe(true);
   });
 
   it("parses valid version 3 settings with tool-window layout", async () => {
@@ -163,6 +164,7 @@ describe("loadAppSettings", () => {
             showHiddenFiles: false,
             fileFilterMode: "queryFiles",
             restoreExpandedFolders: true,
+            findReplaceAutoRefresh: false,
             expandedPaths: ["/tmp/project/queries", "/tmp/project/queries"],
           },
           recentFiles: [
@@ -274,6 +276,7 @@ describe("loadAppSettings", () => {
       showHiddenFiles: false,
       fileFilterMode: "queryFiles",
       restoreExpandedFolders: true,
+      findReplaceAutoRefresh: false,
       expandedPaths: ["/tmp/project/queries"],
     });
     expect(result.recentFiles).toEqual([
@@ -400,6 +403,7 @@ describe("loadAppSettings", () => {
       showHiddenFiles: true,
       fileFilterMode: "all",
       restoreExpandedFolders: false,
+      findReplaceAutoRefresh: true,
       expandedPaths: [],
     });
     expect(result.activeProjectRootPath).toBe("/tmp/project");
@@ -496,6 +500,7 @@ describe("loadAppSettings", () => {
       showHiddenFiles: true,
       fileFilterMode: "all",
       restoreExpandedFolders: false,
+      findReplaceAutoRefresh: true,
       expandedPaths: [],
     });
   });
@@ -830,6 +835,7 @@ describe("loadAppSettings", () => {
             showHiddenFiles: "no",
             fileFilterMode: "everything",
             restoreExpandedFolders: "maybe",
+            findReplaceAutoRefresh: "sometimes",
             expandedPaths: ["", "/tmp/project/queries", 42, "/tmp/project/queries"],
           },
           workspace: {
@@ -874,6 +880,7 @@ describe("loadAppSettings", () => {
       showHiddenFiles: true,
       fileFilterMode: "all",
       restoreExpandedFolders: false,
+      findReplaceAutoRefresh: true,
       expandedPaths: ["/tmp/project/queries"],
     });
     expect(result.workspace.defaultNewTabConnectionMode).toBe("active");
@@ -890,16 +897,16 @@ describe("settings persistence version", () => {
     vi.clearAllMocks();
   });
 
-  it("writes version 4 during normal saves", async () => {
+  it("writes version 5 during normal saves", async () => {
     await saveAppSettings(DEFAULT_APP_SETTINGS);
 
     const payload = JSON.parse(
       mockWriteTextFile.mock.calls[0]?.[1] as string,
     ) as { version: number };
-    expect(payload.version).toBe(4);
+    expect(payload.version).toBe(5);
   });
 
-  it("writes version 4 during settings export", async () => {
+  it("writes version 5 during settings export", async () => {
     mockSave.mockResolvedValue("/tmp/dbadger-settings.json");
 
     await exportAppSettings(DEFAULT_APP_SETTINGS);
@@ -909,7 +916,7 @@ describe("settings persistence version", () => {
     const payload = JSON.parse(
       lastCall?.[1] as string,
     ) as { version: number };
-    expect(payload.version).toBe(4);
+    expect(payload.version).toBe(5);
   });
 });
 

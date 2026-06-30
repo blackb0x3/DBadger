@@ -51,7 +51,7 @@ function makeCommandContext(
         side: "left",
       },
       searchResults: {
-        label: "Search",
+        label: "Find + Replace",
         open: false,
         side: "left",
       },
@@ -304,7 +304,7 @@ describe("command registry", () => {
     });
   });
 
-  it("enables find in files when a project is open and routes it through search actions", async () => {
+  it("enables find and replace when a project is open and routes it through search actions", async () => {
     const context = makeCommandContext({
       project: {
         rootPath: "/tmp/project-a",

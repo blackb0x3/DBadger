@@ -78,7 +78,7 @@ const DATABASE_SCHEMAS_TOOL_WINDOW: ToolWindowDefinition<DatabaseSchemasToolWind
 
 const SEARCH_RESULTS_TOOL_WINDOW: ToolWindowDefinition<SearchResultsToolWindowProps> = {
   id: "searchResults",
-  title: "Search",
+  title: "Find + Replace",
   minWidth: TOOL_WINDOW_MIN_WIDTH,
   defaultWidth: 340,
   component: SearchResultsToolWindow,

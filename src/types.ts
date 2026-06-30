@@ -171,6 +171,7 @@ export interface AppSettings {
     showHiddenFiles: boolean;
     fileFilterMode: ProjectFileFilterMode;
     restoreExpandedFolders: boolean;
+    findReplaceAutoRefresh: boolean;
     expandedPaths: string[];
   };
   recentFiles: RecentFileEntry[];
@@ -209,7 +210,7 @@ type PathsOf<T, P extends string = ""> = T extends object
 export type AppSettingsPath = PathsOf<AppSettings>;
 
 export interface StoredAppSettings {
-  version: 4;
+  version: 5;
   settings: Partial<AppSettings>;
 }
 
@@ -283,12 +284,16 @@ export interface ProjectSearchMatch {
   lineNumber: number;
   column: number;
   lineText: string;
+  replacementLineText?: string;
 }
 
 export interface ProjectSearchFileResult {
   path: string;
   relativePath: string;
+  content: string;
   matches: ProjectSearchMatch[];
+  replacementContent?: string;
+  replacementCount?: number;
 }
 
 export interface ProjectSearchSummary {
