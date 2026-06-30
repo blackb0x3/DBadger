@@ -1,6 +1,10 @@
 import Editor, { type BeforeMount, type OnMount } from "@monaco-editor/react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import type { editor } from "monaco-editor";
+import type { IconType } from "react-icons";
+import { LuFileCode, LuNotebookTabs, LuX } from "react-icons/lu";
+import { SiMongodb, SiNeo4J, SiPostgresql, SiSqlite } from "react-icons/si";
+import { VscAzure } from "react-icons/vsc";
 import { useCompletionPrewarm } from "../hooks/useCompletionPrewarm";
 
 import { getMonacoThemeName } from "../lib/appearance";
@@ -19,6 +23,7 @@ import {
 import type {
   AppSettings,
   ConnectionConfig,
+  DatabaseKind,
   EditorColorScheme,
   QueryTab,
   SchemaNode,
@@ -39,6 +44,47 @@ interface QueryTabsProps {
   editorColorScheme: EditorColorScheme;
   onEditorBridgeChange?: (bridge: EditorCommandBridge | null) => void;
   onLoadSchema: (connection: ConnectionConfig, node?: SchemaNode) => Promise<SchemaNode[]>;
+}
+
+const databaseIcons: Record<DatabaseKind, IconType> = {
+  postgresql: SiPostgresql,
+  sqlite: SiSqlite,
+  mongodb: SiMongodb,
+  neo4j: SiNeo4J,
+  azuresql: VscAzure,
+};
+
+function DatabaseIconBadge({ kind }: { kind: DatabaseKind }) {
+  const Icon = databaseIcons[kind];
+  const label = databaseLabel(kind);
+
+  return (
+    <span
+      className="db-badge hidden h-6 w-6 shrink-0 items-center justify-center rounded-full p-0 md:inline-flex"
+      role="img"
+      aria-label={label}
+      title={label}
+    >
+      <Icon className="h-3.5 w-3.5" aria-hidden="true" focusable="false" />
+    </span>
+  );
+}
+
+function SourceIconBadge({ kind }: { kind: QueryTab["source"]["kind"] }) {
+  const isFile = kind === "file";
+  const Icon = isFile ? LuFileCode : LuNotebookTabs;
+  const label = isFile ? "File tab" : "Scratchpad tab";
+
+  return (
+    <span
+      className="db-badge hidden h-6 w-6 shrink-0 items-center justify-center rounded-full p-0 lg:inline-flex"
+      role="img"
+      aria-label={label}
+      title={label}
+    >
+      <Icon className="h-3.5 w-3.5" aria-hidden="true" focusable="false" />
+    </span>
+  );
 }
 
 export const QueryTabs = memo(function QueryTabs({
@@ -215,7 +261,7 @@ export const QueryTabs = memo(function QueryTabs({
       <div className="border-b border-[color:var(--db-border-strong)]">
         <div className="flex items-center gap-3 px-4 py-3">
           <select
-            className="db-input !w-56 shrink-0"
+            className="db-input !w-[11.2rem] shrink-0"
             value={activeTab?.connectionId ?? ""}
             disabled={!activeTab}
             onChange={(event) =>
@@ -244,7 +290,7 @@ export const QueryTabs = memo(function QueryTabs({
               return (
                 <div
                   key={tab.id}
-                  className={`group flex max-w-80 min-w-0 items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition ${
+                  className={`group flex max-w-48 min-w-0 items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition ${
                     tab.id === activeTab?.id
                       ? "db-choice-card-selected db-text-accent"
                       : "db-choice-card db-text-secondary hover:text-[var(--db-text-primary)]"
@@ -285,23 +331,13 @@ export const QueryTabs = memo(function QueryTabs({
                     </span>
                   )}
                   {tabConnection ? (
-                    <span className="db-badge hidden rounded-full px-2 py-0.5 text-[10px] uppercase tracking-[0.16em] md:inline-flex">
-                      {databaseLabel(tabConnection.kind)}
-                    </span>
+                    <DatabaseIconBadge kind={tabConnection.kind} />
                   ) : null}
-                  {tabIsFile ? (
-                    <span className="db-badge hidden rounded-full px-2 py-0.5 text-[10px] uppercase tracking-[0.16em] lg:inline-flex">
-                      File
-                    </span>
-                  ) : (
-                    <span className="db-badge hidden rounded-full px-2 py-0.5 text-[10px] uppercase tracking-[0.16em] lg:inline-flex">
-                      Scratchpad
-                    </span>
-                  )}
+                  <SourceIconBadge kind={tab.source.kind} />
                   {!tabIsEditing ? (
                     <button
                       type="button"
-                      className="db-text-muted shrink-0 transition group-hover:text-[var(--db-text-primary)]"
+                      className="db-text-muted flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-text-primary)] focus-visible:bg-[color:var(--db-surface-hover)] focus-visible:text-[var(--db-text-primary)] focus-visible:outline-none group-hover:text-[var(--db-text-primary)]"
                       aria-label={`Close ${tab.title}`}
                       onClick={(event) => {
                         event.stopPropagation();
@@ -312,7 +348,7 @@ export const QueryTabs = memo(function QueryTabs({
                         });
                       }}
                     >
-                      ×
+                      <LuX className="h-4 w-4" aria-hidden="true" focusable="false" />
                     </button>
                   ) : null}
                 </div>

@@ -23,6 +23,14 @@ const tabs: QueryTab[] = [
     query: "select 1;",
     source: { kind: "scratchpad" },
   },
+  {
+    id: "tab-2",
+    title: "Report.sql",
+    connectionId: "conn-2",
+    query: "select top 1 * from dbo.Users;",
+    source: { kind: "file", path: "C:\\queries\\Report.sql" },
+    savedQuery: "select top 1 * from dbo.Users;",
+  },
 ];
 const connections: ConnectionConfig[] = [
   {
@@ -36,6 +44,22 @@ const connections: ConnectionConfig[] = [
     password: "",
     ssl: false,
   },
+  {
+    id: "conn-2",
+    name: "Warehouse",
+    kind: "azuresql",
+    server: "warehouse.database.windows.net",
+    port: 1433,
+    database: "warehouse",
+    encrypt: true,
+    trustServerCertificate: false,
+    schemaVisibility: "dboOnly",
+    auth: {
+      mode: "sql",
+      username: "sqladmin",
+      password: "",
+    },
+  },
 ];
 const onSelectTab = vi.fn();
 const onAddTab = vi.fn();
@@ -47,6 +71,7 @@ const onLoadSchema = vi.fn(async () => []);
 
 afterEach(() => {
   cleanup();
+  vi.clearAllMocks();
 });
 
 function Harness() {
@@ -78,8 +103,24 @@ function Harness() {
 }
 
 describe("QueryTabs memoization", () => {
+  it("renders accessible compact icons for database and source badges", () => {
+    const view = render(<Harness />);
+
+    expect(view.getByRole("img", { name: "PostgreSQL" })).toBeTruthy();
+    expect(view.getByRole("img", { name: "Azure SQL" })).toBeTruthy();
+    expect(view.getByRole("img", { name: "Scratchpad tab" })).toBeTruthy();
+    expect(view.getByRole("img", { name: "File tab" })).toBeTruthy();
+  });
+
+  it("keeps the close tab accessible name and closes the tab", () => {
+    const view = render(<Harness />);
+
+    fireEvent.click(view.getByRole("button", { name: "Close Query 1" }));
+
+    expect(onCloseTab).toHaveBeenCalledWith("tab-1");
+  });
+
   it("runs the active tab query from the toolbar button", () => {
-    onRun.mockClear();
     const view = render(<Harness />);
 
     fireEvent.click(view.getByRole("button", { name: "Run query" }));
@@ -88,7 +129,6 @@ describe("QueryTabs memoization", () => {
   });
 
   it("does not rerender when an unrelated result is delivered", () => {
-    editorRender.mockClear();
     const view = render(<Harness />);
 
     expect(editorRender).toHaveBeenCalledTimes(1);
