@@ -23,6 +23,10 @@ import {
 } from "./lib/commands/registry";
 import type { EditorCommandBridge, ResultsCommandBridge } from "./lib/commands/types";
 import {
+  isFileQueryTab,
+  isQueryTabDirty,
+} from "./lib/query";
+import {
   recordRecentFile,
   recordRecentProject,
 } from "./lib/settings";
@@ -187,16 +191,41 @@ function App() {
     handleToolWindowsChange,
   );
 
+  const openSearchFileSnapshots = useMemo(() => tabs
+    .filter(isFileQueryTab)
+    .map((tab) => ({
+      path: tab.source.path,
+      dirty: isQueryTabDirty(tab),
+    })), [tabs]);
+
+  const handleSearchFileReplaced = useCallback((path: string, content: string) => {
+    for (const tab of tabs) {
+      if (!isFileQueryTab(tab) || tab.source.path !== path) {
+        continue;
+      }
+
+      updateTab(tab.id, {
+        query: content,
+        savedQuery: content,
+      });
+    }
+  }, [tabs, updateTab]);
+
   const {
     searchState,
     setSearchQuery,
+    setSearchReplacement,
     setSearchCaseSensitive,
     runSearch,
     cancelSearch,
+    applyReplacements,
   } = useProjectSearch({
     project: activeProject,
     showHiddenFiles: settings.project.showHiddenFiles,
     fileFilterMode: settings.project.fileFilterMode,
+    autoRefresh: settings.project.findReplaceAutoRefresh,
+    openFiles: openSearchFileSnapshots,
+    onFileReplaced: handleSearchFileReplaced,
   });
 
   const handleSearch = useCallback(() => {
@@ -231,15 +260,29 @@ function App() {
       project: activeProject,
       searchState,
       focusNonce: searchFocusNonce,
+      autoRefresh: settings.project.findReplaceAutoRefresh,
       onQueryChange: setSearchQuery,
+      onReplacementChange: setSearchReplacement,
       onCaseSensitiveChange: setSearchCaseSensitive,
+      onAutoRefreshChange: (findReplaceAutoRefresh) => {
+        handleUpdateSettings({
+          project: { findReplaceAutoRefresh },
+        });
+      },
       onSearch: handleSearch,
+      onReplaceAll: () => {
+        void applyReplacements();
+      },
+      onReplaceFile: (path) => {
+        void applyReplacements([path]);
+      },
       onCancel: cancelSearch,
       onOpenFile: handleSearchOpenFile,
     },
     onOpenConnectionManager: handleOpenConnectionManager,
   }), [
     activeProject,
+    applyReplacements,
     projectTreeState,
     openProject,
     closeProject,
@@ -252,8 +295,11 @@ function App() {
     handleLoadSchema,
     searchState,
     searchFocusNonce,
+    settings.project.findReplaceAutoRefresh,
     setSearchQuery,
+    setSearchReplacement,
     setSearchCaseSensitive,
+    handleUpdateSettings,
     handleSearch,
     cancelSearch,
     handleSearchOpenFile,

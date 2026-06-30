@@ -123,6 +123,7 @@ const settings: AppSettings = {
     showHiddenFiles: false,
     fileFilterMode: "all",
     restoreExpandedFolders: false,
+    findReplaceAutoRefresh: true,
     expandedPaths: [],
   },
   recentFiles: [],

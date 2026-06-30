@@ -1216,8 +1216,8 @@ export const SETTINGS_TREE: SettingsTreeNode[] = [
     id: "project",
     title: "Project",
     description:
-      "Choose how the project browser filters files and whether expanded folders should be restored.",
-    keywords: ["project", "files", "hidden", "folders", "restore"],
+      "Choose how project files, folders, and Find + Replace behave.",
+    keywords: ["project", "files", "hidden", "folders", "restore", "find", "replace"],
     children: [
       {
         kind: "category",
@@ -1297,6 +1297,31 @@ export const SETTINGS_TREE: SettingsTreeNode[] = [
                         value: false,
                         title: "Start with the root only",
                         description: "Open the project tree in its default collapsed state on launch.",
+                      },
+                    ],
+                  },
+                ],
+              },
+              {
+                id: "project.browser.files.find-replace",
+                title: "Find + Replace",
+                description: "Choose whether project Find + Replace refreshes automatically.",
+                fields: [
+                  {
+                    kind: "choice",
+                    id: "project.browser.files.find-replace.refresh",
+                    label: "Refresh mode",
+                    path: "project.findReplaceAutoRefresh",
+                    options: [
+                      {
+                        value: true,
+                        title: "Refresh automatically",
+                        description: "Update Find + Replace results after editing the find or replacement text.",
+                      },
+                      {
+                        value: false,
+                        title: "Refresh manually",
+                        description: "Wait for the Find button before refreshing results.",
                       },
                     ],
                   },

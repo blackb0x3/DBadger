@@ -44,6 +44,7 @@ import type {
 
 const STORAGE_DIR = "dbadger";
 const SETTINGS_FILE = `${STORAGE_DIR}/settings.json`;
+const CURRENT_SETTINGS_VERSION = 5;
 const MAX_RECENT_ITEMS = 10;
 
 const DEFAULT_RESULT_OUTPUT_FORMATS: Record<DatabaseKind, QueryResultOutputFormat> = {
@@ -170,6 +171,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     showHiddenFiles: true,
     fileFilterMode: "all",
     restoreExpandedFolders: false,
+    findReplaceAutoRefresh: true,
     expandedPaths: [],
   },
   recentFiles: [],
@@ -178,7 +180,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
 };
 
 const EMPTY_STORE: StoredAppSettings = {
-  version: 4,
+  version: CURRENT_SETTINGS_VERSION,
   settings: DEFAULT_APP_SETTINGS,
 };
 
@@ -205,7 +207,7 @@ export async function loadAppSettings(): Promise<AppSettings> {
 export async function saveAppSettings(settings: AppSettings): Promise<void> {
   await ensureStorageDir();
   const payload: StoredAppSettings = {
-    version: 4,
+    version: CURRENT_SETTINGS_VERSION,
     settings,
   };
 
@@ -231,7 +233,7 @@ export async function exportAppSettings(settings: AppSettings): Promise<string |
   }
 
   const payload: StoredAppSettings = {
-    version: 4,
+    version: CURRENT_SETTINGS_VERSION,
     settings,
   };
 
@@ -477,6 +479,8 @@ export function getAppSettingValue(
       return settings.project.fileFilterMode;
     case "project.restoreExpandedFolders":
       return settings.project.restoreExpandedFolders;
+    case "project.findReplaceAutoRefresh":
+      return settings.project.findReplaceAutoRefresh;
     default:
       return undefined;
   }
@@ -803,6 +807,14 @@ export function setAppSettingValue(
           restoreExpandedFolders: Boolean(value),
         },
       };
+    case "project.findReplaceAutoRefresh":
+      return {
+        ...settings,
+        project: {
+          ...settings.project,
+          findReplaceAutoRefresh: Boolean(value),
+        },
+      };
     default:
       return settings;
   }
@@ -825,7 +837,11 @@ function normalizeStoredSettings(data: unknown): AppSettings {
   }
 
   const obj = data as Record<string, unknown>;
-  if (obj.version === 4 && typeof obj.settings === "object" && obj.settings !== null) {
+  if (
+    (obj.version === 5 || obj.version === 4) &&
+    typeof obj.settings === "object" &&
+    obj.settings !== null
+  ) {
     return normalizeAppSettings(obj.settings as AppSettingsInput);
   }
 
@@ -1060,6 +1076,9 @@ function normalizeAppSettings(
       ),
       restoreExpandedFolders: normalizeRestoreExpandedFolders(
         settings?.project?.restoreExpandedFolders,
+      ),
+      findReplaceAutoRefresh: normalizeFindReplaceAutoRefresh(
+        settings?.project?.findReplaceAutoRefresh,
       ),
       expandedPaths: normalizeExpandedPaths(settings?.project?.expandedPaths),
     },
@@ -1300,6 +1319,12 @@ function normalizeRestoreExpandedFolders(value: unknown): boolean {
   return typeof value === "boolean"
     ? value
     : DEFAULT_APP_SETTINGS.project.restoreExpandedFolders;
+}
+
+function normalizeFindReplaceAutoRefresh(value: unknown): boolean {
+  return typeof value === "boolean"
+    ? value
+    : DEFAULT_APP_SETTINGS.project.findReplaceAutoRefresh;
 }
 
 function normalizeToolWindowDefaultSide(value: string | undefined): ToolWindowSide {

@@ -254,7 +254,7 @@ const APP_COMMAND_DEFINITIONS: AppCommandDefinition[] = [
   },
   {
     id: "edit.findInFiles",
-    label: "Find in Files",
+    label: "Find + Replace",
     shortcut: "Ctrl+Shift+F",
     isEnabled: (context) => Boolean(context.project),
     run: (context) => {
@@ -318,7 +318,7 @@ const APP_COMMAND_DEFINITIONS: AppCommandDefinition[] = [
   },
   {
     id: "view.toolWindow.searchResults.toggle",
-    label: "Show Search",
+    label: "Show Find + Replace",
     isChecked: (context) => context.toolWindows.searchResults.open,
     run: (context) => {
       context.actions.toolWindows.toggle("searchResults");
@@ -569,7 +569,7 @@ const MENU_LAYOUT: MenuLayoutTab[] = [
                       ? "Project Files"
                       : id === "databaseSchemas"
                         ? "Database Schemas"
-                        : "Search",
+                        : "Find + Replace",
                   sections: [
                     {
                       items: [

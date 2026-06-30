@@ -60,7 +60,7 @@ A desktop query workbench for SQL, document, and graph databases. DBadger lets y
 - Multiple query tabs with dirty-state tracking and unsaved-changes prompts
 - File-based tabs open `.sql` / `.cypher` / `.json` files directly from disk
 - Project file browser with hidden-file toggle and query-file filter mode
-- Find in Files — regex search across the project with jump-to-line
+- Find + Replace — regex search and previewed replacements across the project
 
 ### Appearance
 
