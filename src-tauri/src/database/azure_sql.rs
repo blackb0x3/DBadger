@@ -33,9 +33,9 @@ static AZURE_SQL_CLIENT_CACHE: LazyLock<Mutex<HashMap<String, AzureSqlClientSlot
 
 use super::{
     build_columns, bundle_execution_result, extract_result_labels, query_log_entry, schema_node,
-    table_result_set, AzureSqlAuth, AzureSqlSchemaVisibility, DatabaseAdapter,
-    QueryExecutionResult, QueryLogEntry, QueryResultSet, SchemaNode, SchemaNodeKind,
-    SqlResultColumn,
+    schema_node_with_meta, table_result_set, AzureSqlAuth, AzureSqlSchemaVisibility,
+    DatabaseAdapter, QueryExecutionResult, QueryLogEntry, QueryResultSet, SchemaNode,
+    SchemaNodeKind, SqlResultColumn,
 };
 
 type AzureSqlClient = TiberiusClient<Compat<TcpStream>>;
@@ -169,11 +169,81 @@ impl DatabaseAdapter for AzureSqlAdapter {
                         let kind_str = row.get::<&str, _>("kind").context(
                             "Failed to decode 'kind' column from Azure SQL schema object list.",
                         )?;
+                        let kind = SchemaNodeKind::from(kind_str);
+                        let leaf = !matches!(kind, SchemaNodeKind::Table | SchemaNodeKind::View);
                         Ok(schema_node(
-                            SchemaNodeKind::from(kind_str),
+                            kind,
                             &name,
                             vec![database_name.clone(), schema_name.clone(), name.clone()],
-                            true,
+                            leaf,
+                        ))
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                self.return_client(client);
+                Ok(result)
+            }
+            Some(node) if matches!(node.kind, SchemaNodeKind::Table | SchemaNodeKind::View) => {
+                let database_name = node
+                    .path
+                    .first()
+                    .context("Missing Azure SQL database node path.")?
+                    .clone();
+                let schema_name = node
+                    .path
+                    .get(1)
+                    .context("Missing Azure SQL schema name in object path.")?
+                    .clone();
+                let object_name = node
+                    .path
+                    .get(2)
+                    .context("Missing Azure SQL object name in path.")?
+                    .clone();
+                let mut client = self.acquire_client().await?;
+                let rows = client
+                    .query(
+                        "SELECT c.name,
+                                t.name AS data_type,
+                                c.is_nullable
+                         FROM sys.columns c
+                         INNER JOIN sys.objects o ON o.object_id = c.object_id
+                         INNER JOIN sys.schemas s ON s.schema_id = o.schema_id
+                         INNER JOIN sys.types t
+                           ON t.user_type_id = c.user_type_id
+                          AND t.system_type_id = c.system_type_id
+                         WHERE s.name = @P1 AND o.name = @P2
+                         ORDER BY c.column_id",
+                        &[&schema_name, &object_name],
+                    )
+                    .await?
+                    .into_first_result()
+                    .await?;
+
+                let result = rows
+                    .into_iter()
+                    .map(|row| {
+                        let name = row
+                            .get::<&str, _>("name")
+                            .context("Failed to decode 'name' column from Azure SQL column list.")?
+                            .to_string();
+                        let data_type = row
+                            .get::<&str, _>("data_type")
+                            .context(
+                                "Failed to decode 'data_type' column from Azure SQL column list.",
+                            )?
+                            .to_string();
+                        let nullable = row.get::<bool, _>("is_nullable").context(
+                            "Failed to decode 'is_nullable' column from Azure SQL column list.",
+                        )?;
+                        Ok(column_schema_node(
+                            &name,
+                            vec![
+                                database_name.clone(),
+                                schema_name.clone(),
+                                object_name.clone(),
+                                name.clone(),
+                            ],
+                            Some(data_type),
+                            Some(nullable),
                         ))
                     })
                     .collect::<Result<Vec<_>>>()?;
@@ -218,6 +288,29 @@ impl DatabaseAdapter for AzureSqlAdapter {
         let (result_sets, logs, _) = result?;
         Ok(bundle_execution_result(result_sets, logs, started_at))
     }
+}
+
+fn column_schema_node(
+    name: &str,
+    path: Vec<String>,
+    data_type: Option<String>,
+    nullable: Option<bool>,
+) -> SchemaNode {
+    let mut meta = HashMap::new();
+    if let Some(data_type) = data_type {
+        meta.insert("dataType".to_string(), data_type);
+    }
+    if let Some(nullable) = nullable {
+        meta.insert("nullable".to_string(), nullable.to_string());
+    }
+
+    schema_node_with_meta(
+        SchemaNodeKind::Column,
+        name,
+        path,
+        true,
+        if meta.is_empty() { None } else { Some(meta) },
+    )
 }
 
 impl AzureSqlAdapter {

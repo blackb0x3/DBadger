@@ -32,44 +32,98 @@ impl DatabaseAdapter for Neo4jAdapter {
     }
 
     async fn fetch_schema(&self, node: Option<SchemaNode>) -> Result<Vec<SchemaNode>> {
-        if node.is_some() {
-            return Ok(vec![]);
+        match node {
+            None => {
+                let graph = self.graph()?;
+                let mut labels = graph
+                    .execute(neo_query(
+                        "CALL db.labels() YIELD label RETURN label ORDER BY label",
+                    ))
+                    .await?;
+                let mut relationship_types = graph
+                    .execute(neo_query(
+                        "CALL db.relationshipTypes() YIELD relationshipType RETURN relationshipType ORDER BY relationshipType",
+                    ))
+                    .await?;
+                let mut nodes = Vec::new();
+
+                while let Some(row) = labels.next().await? {
+                    let label = row.get::<String>("label")?;
+                    nodes.push(schema_node(
+                        SchemaNodeKind::Label,
+                        &label,
+                        vec![label.clone()],
+                        false,
+                    ));
+                }
+
+                while let Some(row) = relationship_types.next().await? {
+                    let label = row.get::<String>("relationshipType")?;
+                    nodes.push(schema_node(
+                        SchemaNodeKind::RelationshipType,
+                        &label,
+                        vec![label.clone()],
+                        false,
+                    ));
+                }
+
+                Ok(nodes)
+            }
+            Some(node) if node.kind == SchemaNodeKind::Label => {
+                let label = node
+                    .path
+                    .first()
+                    .context("Missing Neo4j label node path.")?
+                    .clone();
+                let graph = self.graph()?;
+                let mut stream = graph
+                    .execute(
+                        neo_query(
+                            "CALL db.schema.nodeTypeProperties()
+                             YIELD nodeLabels, propertyName
+                             WHERE propertyName IS NOT NULL AND $label IN nodeLabels
+                             RETURN DISTINCT propertyName
+                             ORDER BY propertyName",
+                        )
+                        .param("label", label.clone()),
+                    )
+                    .await?;
+                let mut properties = Vec::new();
+                while let Some(row) = stream.next().await? {
+                    properties.push(row.get::<String>("propertyName")?);
+                }
+
+                Ok(property_schema_nodes(&node.path, properties))
+            }
+            Some(node) if node.kind == SchemaNodeKind::RelationshipType => {
+                let relationship_type = node
+                    .path
+                    .first()
+                    .context("Missing Neo4j relationship-type node path.")?
+                    .clone();
+                let graph = self.graph()?;
+                let mut stream = graph
+                    .execute(
+                        neo_query(
+                            "CALL db.schema.relTypeProperties()
+                             YIELD relType, propertyName
+                             WHERE propertyName IS NOT NULL
+                               AND replace(replace(relType, ':', ''), '`', '') = $relationshipType
+                             RETURN DISTINCT propertyName
+                             ORDER BY propertyName",
+                        )
+                        .param("relationshipType", relationship_type.clone()),
+                    )
+                    .await?;
+                let mut properties = Vec::new();
+                while let Some(row) = stream.next().await? {
+                    properties.push(row.get::<String>("propertyName")?);
+                }
+
+                Ok(property_schema_nodes(&node.path, properties))
+            }
+            Some(_) => Ok(vec![]),
         }
-
-        let graph = self.graph()?;
-        let mut labels = graph
-            .execute(neo_query(
-                "CALL db.labels() YIELD label RETURN label ORDER BY label",
-            ))
-            .await?;
-        let mut relationship_types = graph
-            .execute(neo_query(
-                "CALL db.relationshipTypes() YIELD relationshipType RETURN relationshipType ORDER BY relationshipType",
-            ))
-            .await?;
-        let mut nodes = Vec::new();
-
-        while let Some(row) = labels.next().await? {
-            let label = row.get::<String>("label")?;
-            nodes.push(schema_node(
-                SchemaNodeKind::Label,
-                &label,
-                vec![label.clone()],
-                true,
-            ));
-        }
-
-        while let Some(row) = relationship_types.next().await? {
-            let label = row.get::<String>("relationshipType")?;
-            nodes.push(schema_node(
-                SchemaNodeKind::RelationshipType,
-                &label,
-                vec![label.clone()],
-                true,
-            ));
-        }
-
-        Ok(nodes)
     }
 
     async fn execute_query(
@@ -347,6 +401,17 @@ fn element_properties(
     properties
 }
 
+fn property_schema_nodes(parent_path: &[String], property_names: Vec<String>) -> Vec<SchemaNode> {
+    property_names
+        .into_iter()
+        .map(|property_name| {
+            let mut path = parent_path.to_vec();
+            path.push(property_name.clone());
+            schema_node(SchemaNodeKind::Property, &property_name, path, true)
+        })
+        .collect()
+}
+
 #[cfg(test)]
 // These tests unwrap optional graph results after explicitly constructing
 // non-empty accumulators; keeping the assertion local makes failures clearer.
@@ -370,6 +435,22 @@ mod tests {
             end_node_id: to.to_string(),
             properties: Map::new(),
         }
+    }
+
+    #[test]
+    fn property_schema_nodes_append_property_to_parent_path() {
+        let parent_path = vec!["Person".to_string()];
+        let nodes =
+            property_schema_nodes(&parent_path, vec!["name".to_string(), "email".to_string()]);
+
+        assert_eq!(nodes.len(), 2);
+        assert_eq!(nodes[0].kind, SchemaNodeKind::Property);
+        assert_eq!(nodes[0].label, "name");
+        assert_eq!(
+            nodes[0].path,
+            vec!["Person".to_string(), "name".to_string()]
+        );
+        assert!(nodes[0].leaf);
     }
 
     #[test]

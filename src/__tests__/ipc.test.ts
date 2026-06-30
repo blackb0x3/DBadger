@@ -1,8 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { invokeExecuteQuery } from "../lib/ipc";
-import type { ConnectionConfig, QueryExecutionResult } from "../types";
+import { invokeExecuteQuery, invokeFetchSchema } from "../lib/ipc";
+import type {
+  ConnectionConfig,
+  QueryExecutionResult,
+  SchemaNode,
+} from "../types";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -17,7 +21,9 @@ const connection: ConnectionConfig = {
   filePath: ":memory:",
 };
 
-function execution(result: QueryExecutionResult["resultSets"][number]): QueryExecutionResult {
+function execution(
+  result: QueryExecutionResult["resultSets"][number],
+): QueryExecutionResult {
   return {
     resultSets: [result],
     logs: [
@@ -44,7 +50,9 @@ describe("invokeExecuteQuery IPC validation", () => {
       label: "Result 1",
       result: {
         kind: "table",
-        columns: [{ key: "id", name: "id", dataType: "integer", nullable: false }],
+        columns: [
+          { key: "id", name: "id", dataType: "integer", nullable: false },
+        ],
         rows: [{ id: 1 }],
         rowCount: 1,
         message: null,
@@ -52,7 +60,9 @@ describe("invokeExecuteQuery IPC validation", () => {
     });
     mockInvoke.mockResolvedValue(payload);
 
-    await expect(invokeExecuteQuery(connection, "select 1")).resolves.toEqual(payload);
+    await expect(invokeExecuteQuery(connection, "select 1")).resolves.toEqual(
+      payload,
+    );
   });
 
   it("rejects malformed table result payloads", async () => {
@@ -104,7 +114,9 @@ describe("invokeExecuteQuery IPC validation", () => {
     });
     mockInvoke.mockResolvedValue(payload);
 
-    await expect(invokeExecuteQuery(connection, "match (n) return n")).resolves.toEqual(payload);
+    await expect(
+      invokeExecuteQuery(connection, "match (n) return n"),
+    ).resolves.toEqual(payload);
   });
 
   it("rejects malformed document graph payloads", async () => {
@@ -124,7 +136,9 @@ describe("invokeExecuteQuery IPC validation", () => {
       } as never),
     );
 
-    await expect(invokeExecuteQuery(connection, "match (n) return n")).rejects.toThrow();
+    await expect(
+      invokeExecuteQuery(connection, "match (n) return n"),
+    ).rejects.toThrow();
   });
 
   it("accepts message result payloads", async () => {
@@ -139,7 +153,9 @@ describe("invokeExecuteQuery IPC validation", () => {
     });
     mockInvoke.mockResolvedValue(payload);
 
-    await expect(invokeExecuteQuery(connection, "vacuum")).resolves.toEqual(payload);
+    await expect(invokeExecuteQuery(connection, "vacuum")).resolves.toEqual(
+      payload,
+    );
   });
 
   it("rejects malformed message result payloads", async () => {
@@ -156,5 +172,56 @@ describe("invokeExecuteQuery IPC validation", () => {
     );
 
     await expect(invokeExecuteQuery(connection, "vacuum")).rejects.toThrow();
+  });
+});
+
+describe("invokeFetchSchema IPC validation", () => {
+  beforeEach(() => {
+    mockInvoke.mockReset();
+  });
+
+  it("accepts schema nodes with column, field, and property kinds", async () => {
+    const payload: SchemaNode[] = [
+      {
+        id: "app:public:users:id",
+        label: "id",
+        kind: "column",
+        leaf: true,
+        path: ["app", "public", "users", "id"],
+        description: null,
+        meta: { dataType: "integer", nullable: "false" },
+      },
+      {
+        id: "app:orders:customer.email",
+        label: "customer.email",
+        kind: "field",
+        leaf: true,
+        path: ["app", "orders", "customer.email"],
+      },
+      {
+        id: "Person:name",
+        label: "name",
+        kind: "property",
+        leaf: true,
+        path: ["Person", "name"],
+      },
+    ];
+    mockInvoke.mockResolvedValue(payload);
+
+    await expect(invokeFetchSchema(connection)).resolves.toEqual(payload);
+  });
+
+  it("rejects malformed schema nodes", async () => {
+    mockInvoke.mockResolvedValue([
+      {
+        id: "bad",
+        label: "bad",
+        kind: "column",
+        leaf: "yes",
+        path: ["bad"],
+      },
+    ]);
+
+    await expect(invokeFetchSchema(connection)).rejects.toThrow();
   });
 });

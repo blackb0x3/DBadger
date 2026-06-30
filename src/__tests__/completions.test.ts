@@ -19,8 +19,10 @@ function makeNode(
   label: string,
   kind: SchemaNode["kind"],
   leaf = false,
+  path = [label],
+  meta?: SchemaNode["meta"],
 ): SchemaNode {
-  return { id: label, label, kind, leaf, path: [] };
+  return { id: path.join(":"), label, kind, leaf, path, meta };
 }
 
 const PG_CONNECTION: ConnectionConfig = {
@@ -81,23 +83,37 @@ beforeEach(() => {
 
 describe("fetchCompletionEntities — PostgreSQL (target database filter)", () => {
   it("returns table and view entities from the target database schema", async () => {
-    const loadSchema = vi.fn(async (_conn: ConnectionConfig, node?: SchemaNode) => {
-      if (!node) {
-        // root: two databases, only "app" should be traversed
-        return [makeNode("app", "database"), makeNode("other", "database")];
-      }
-      if (node.label === "app") {
-        return [makeNode("public", "schema")];
-      }
-      if (node.label === "public") {
-        return [
-          makeNode("users", "table"),
-          makeNode("orders", "table"),
-          makeNode("active_users", "view"),
-        ];
-      }
-      return [];
-    });
+    const loadSchema = vi.fn(
+      async (_conn: ConnectionConfig, node?: SchemaNode) => {
+        if (!node) {
+          // root: two databases, only "app" should be traversed
+          return [makeNode("app", "database"), makeNode("other", "database")];
+        }
+        if (node.label === "app") {
+          return [makeNode("public", "schema")];
+        }
+        if (node.label === "public") {
+          return [
+            makeNode("users", "table", false, ["app", "public", "users"]),
+            makeNode("orders", "table", false, ["app", "public", "orders"]),
+            makeNode("active_users", "view", false, [
+              "app",
+              "public",
+              "active_users",
+            ]),
+          ];
+        }
+        if (node.label === "users") {
+          return [
+            makeNode("id", "column", true, ["app", "public", "users", "id"], {
+              dataType: "integer",
+              nullable: "false",
+            }),
+          ];
+        }
+        return [];
+      },
+    );
 
     const entities = await fetchCompletionEntities(PG_CONNECTION, loadSchema);
 
@@ -105,21 +121,24 @@ describe("fetchCompletionEntities — PostgreSQL (target database filter)", () =
     expect(labels).toContain("users");
     expect(labels).toContain("orders");
     expect(labels).toContain("active_users");
+    expect(labels).toContain("id");
     // "other" database should not have been traversed
     expect(labels).not.toContain("other");
   });
 
   it("includes the correct kind for each entity", async () => {
-    const loadSchema = vi.fn(async (_conn: ConnectionConfig, node?: SchemaNode) => {
-      if (!node) return [makeNode("app", "database")];
-      if (node.label === "app") return [makeNode("public", "schema")];
-      return [
-        makeNode("users", "table"),
-        makeNode("v_users", "view"),
-        makeNode("fn_greet", "function"),
-        makeNode("sp_run", "procedure"),
-      ];
-    });
+    const loadSchema = vi.fn(
+      async (_conn: ConnectionConfig, node?: SchemaNode) => {
+        if (!node) return [makeNode("app", "database")];
+        if (node.label === "app") return [makeNode("public", "schema")];
+        return [
+          makeNode("users", "table"),
+          makeNode("v_users", "view"),
+          makeNode("fn_greet", "function"),
+          makeNode("sp_run", "procedure"),
+        ];
+      },
+    );
 
     const entities = await fetchCompletionEntities(PG_CONNECTION, loadSchema);
 
@@ -130,12 +149,15 @@ describe("fetchCompletionEntities — PostgreSQL (target database filter)", () =
   });
 
   it("does not traverse the 'other' database when target database is set", async () => {
-    const loadSchema = vi.fn(async (_conn: ConnectionConfig, node?: SchemaNode) => {
-      if (!node) return [makeNode("app", "database"), makeNode("other", "database")];
-      if (node.label === "app") return [makeNode("public", "schema")];
-      if (node.label === "public") return [makeNode("users", "table")];
-      return [makeNode("secret_table", "table")];
-    });
+    const loadSchema = vi.fn(
+      async (_conn: ConnectionConfig, node?: SchemaNode) => {
+        if (!node)
+          return [makeNode("app", "database"), makeNode("other", "database")];
+        if (node.label === "app") return [makeNode("public", "schema")];
+        if (node.label === "public") return [makeNode("users", "table")];
+        return [makeNode("secret_table", "table")];
+      },
+    );
 
     await fetchCompletionEntities(PG_CONNECTION, loadSchema);
 
@@ -146,45 +168,92 @@ describe("fetchCompletionEntities — PostgreSQL (target database filter)", () =
 });
 
 describe("fetchCompletionEntities — MongoDB", () => {
-  it("returns empty array without calling loadSchema", async () => {
-    const loadSchema = vi.fn(async () => []);
-    const entities = await fetchCompletionEntities(MONGO_CONNECTION, loadSchema);
-    expect(entities).toEqual([]);
-    expect(loadSchema).not.toHaveBeenCalled();
+  it("returns collection and sampled field entities from collection children", async () => {
+    const loadSchema = vi.fn(
+      async (_conn: ConnectionConfig, node?: SchemaNode) => {
+        if (!node) return [makeNode("app", "database")];
+        if (node.label === "app") {
+          return [makeNode("orders", "collection", false, ["app", "orders"])];
+        }
+        if (node.label === "orders") {
+          return [
+            makeNode("customer.email", "field", true, [
+              "app",
+              "orders",
+              "customer.email",
+            ]),
+            makeNode("total", "field", true, ["app", "orders", "total"]),
+          ];
+        }
+        return [];
+      },
+    );
+
+    const entities = await fetchCompletionEntities(
+      MONGO_CONNECTION,
+      loadSchema,
+    );
+    expect(entities.map((entity) => entity.label)).toEqual([
+      "orders",
+      "customer.email",
+      "total",
+    ]);
+    expect(
+      entities.find((entity) => entity.label === "customer.email")?.parentLabel,
+    ).toBe("orders");
   });
 });
 
 describe("fetchCompletionEntities — Neo4j (leaf nodes at root level)", () => {
-  it("includes leaf nodes returned at the root level", async () => {
-    const loadSchema = vi.fn(async (_conn: ConnectionConfig, node?: SchemaNode) => {
-      if (!node) {
-        return [
-          makeNode("Person", "label", true),
-          makeNode("KNOWS", "relationshipType", true),
-        ];
-      }
-      return [];
-    });
+  it("includes labels, relationship types, and their property children", async () => {
+    const loadSchema = vi.fn(
+      async (_conn: ConnectionConfig, node?: SchemaNode) => {
+        if (!node) {
+          return [
+            makeNode("Person", "label", false, ["Person"]),
+            makeNode("KNOWS", "relationshipType", false, ["KNOWS"]),
+          ];
+        }
+        if (node.label === "Person") {
+          return [makeNode("name", "property", true, ["Person", "name"])];
+        }
+        if (node.label === "KNOWS") {
+          return [makeNode("since", "property", true, ["KNOWS", "since"])];
+        }
+        return [];
+      },
+    );
 
-    const entities = await fetchCompletionEntities(NEO4J_CONNECTION, loadSchema);
+    const entities = await fetchCompletionEntities(
+      NEO4J_CONNECTION,
+      loadSchema,
+    );
     const labels = entities.map((e) => e.label);
     expect(labels).toContain("Person");
     expect(labels).toContain("KNOWS");
+    expect(labels).toContain("name");
+    expect(labels).toContain("since");
   });
 });
 
 describe("fetchCompletionEntities — Azure SQL (target database filter)", () => {
   it("only traverses the target database, skipping others", async () => {
-    const loadSchema = vi.fn(async (_conn: ConnectionConfig, node?: SchemaNode) => {
-      if (!node) {
-        return [makeNode("mydb", "database"), makeNode("master", "database")];
-      }
-      if (node.label === "mydb") return [makeNode("dbo", "schema")];
-      if (node.label === "dbo") return [makeNode("customers", "table"), makeNode("v_sales", "view")];
-      return [];
-    });
+    const loadSchema = vi.fn(
+      async (_conn: ConnectionConfig, node?: SchemaNode) => {
+        if (!node) {
+          return [makeNode("mydb", "database"), makeNode("master", "database")];
+        }
+        if (node.label === "mydb") return [makeNode("dbo", "schema")];
+        if (node.label === "dbo")
+          return [makeNode("customers", "table"), makeNode("v_sales", "view")];
+        return [];
+      },
+    );
 
-    const entities = await fetchCompletionEntities(AZURE_SQL_CONNECTION, loadSchema);
+    const entities = await fetchCompletionEntities(
+      AZURE_SQL_CONNECTION,
+      loadSchema,
+    );
     const labels = entities.map((e) => e.label);
 
     expect(labels).toContain("customers");
@@ -196,38 +265,53 @@ describe("fetchCompletionEntities — Azure SQL (target database filter)", () =>
   });
 
   it("returns an empty list when the target database is not present in root nodes", async () => {
-    const loadSchema = vi.fn(async (_conn: ConnectionConfig, node?: SchemaNode) => {
-      if (!node) return [makeNode("other", "database")];
-      return [];
-    });
+    const loadSchema = vi.fn(
+      async (_conn: ConnectionConfig, node?: SchemaNode) => {
+        if (!node) return [makeNode("other", "database")];
+        return [];
+      },
+    );
 
-    const entities = await fetchCompletionEntities(AZURE_SQL_CONNECTION, loadSchema);
+    const entities = await fetchCompletionEntities(
+      AZURE_SQL_CONNECTION,
+      loadSchema,
+    );
     expect(entities).toEqual([]);
   });
 });
 
 describe("fetchCompletionEntities — error resilience", () => {
   it("skips a schema whose level-2 fetch fails and continues with others", async () => {
-    const loadSchema = vi.fn(async (_conn: ConnectionConfig, node?: SchemaNode) => {
-      if (!node) return [makeNode("app", "database")];
-      if (node.label === "app") return [makeNode("bad_schema", "schema"), makeNode("good_schema", "schema")];
-      if (node.label === "bad_schema") throw new Error("permission denied");
-      if (node.label === "good_schema") return [makeNode("users", "table", true)];
-      return [];
-    });
+    const loadSchema = vi.fn(
+      async (_conn: ConnectionConfig, node?: SchemaNode) => {
+        if (!node) return [makeNode("app", "database")];
+        if (node.label === "app")
+          return [
+            makeNode("bad_schema", "schema"),
+            makeNode("good_schema", "schema"),
+          ];
+        if (node.label === "bad_schema") throw new Error("permission denied");
+        if (node.label === "good_schema")
+          return [makeNode("users", "table", true)];
+        return [];
+      },
+    );
 
     const entities = await fetchCompletionEntities(PG_CONNECTION, loadSchema);
     expect(entities.map((e) => e.label)).toContain("users");
   });
 
   it("skips a table-level fetch that fails and continues with others", async () => {
-    const loadSchema = vi.fn(async (_conn: ConnectionConfig, node?: SchemaNode) => {
-      if (!node) return [makeNode("app", "database")];
-      if (node.label === "app") return [makeNode("s1", "schema"), makeNode("s2", "schema")];
-      if (node.label === "s1") throw new Error("timeout");
-      if (node.label === "s2") return [makeNode("orders", "table", true)];
-      return [];
-    });
+    const loadSchema = vi.fn(
+      async (_conn: ConnectionConfig, node?: SchemaNode) => {
+        if (!node) return [makeNode("app", "database")];
+        if (node.label === "app")
+          return [makeNode("s1", "schema"), makeNode("s2", "schema")];
+        if (node.label === "s1") throw new Error("timeout");
+        if (node.label === "s2") return [makeNode("orders", "table", true)];
+        return [];
+      },
+    );
 
     const entities = await fetchCompletionEntities(PG_CONNECTION, loadSchema);
     expect(entities.map((e) => e.label)).toContain("orders");
@@ -236,11 +320,13 @@ describe("fetchCompletionEntities — error resilience", () => {
 
 describe("fetchCompletionEntities — caching", () => {
   it("returns cached result on second call without re-invoking loadSchema", async () => {
-    const loadSchema = vi.fn(async (_conn: ConnectionConfig, node?: SchemaNode) => {
-      if (!node) return [makeNode("app", "database")];
-      if (node.label === "app") return [makeNode("public", "schema")];
-      return [makeNode("users", "table", true)];
-    });
+    const loadSchema = vi.fn(
+      async (_conn: ConnectionConfig, node?: SchemaNode) => {
+        if (!node) return [makeNode("app", "database")];
+        if (node.label === "app") return [makeNode("public", "schema")];
+        return [makeNode("users", "table", true)];
+      },
+    );
 
     await fetchCompletionEntities(PG_CONNECTION, loadSchema);
     const callCountAfterFirst = loadSchema.mock.calls.length;
@@ -250,11 +336,13 @@ describe("fetchCompletionEntities — caching", () => {
   });
 
   it("re-fetches after clearCompletionCache", async () => {
-    const loadSchema = vi.fn(async (_conn: ConnectionConfig, node?: SchemaNode) => {
-      if (!node) return [makeNode("app", "database")];
-      if (node.label === "app") return [makeNode("public", "schema")];
-      return [makeNode("users", "table", true)];
-    });
+    const loadSchema = vi.fn(
+      async (_conn: ConnectionConfig, node?: SchemaNode) => {
+        if (!node) return [makeNode("app", "database")];
+        if (node.label === "app") return [makeNode("public", "schema")];
+        return [makeNode("users", "table", true)];
+      },
+    );
 
     await fetchCompletionEntities(PG_CONNECTION, loadSchema);
     clearCompletionCache(PG_CONNECTION.id);
@@ -268,7 +356,14 @@ describe("fetchCompletionEntities — caching", () => {
 
 describe("setCompletionEntities / getCompletionEntities", () => {
   it("stores and retrieves entities", () => {
-    const entities = [{ label: "users", kind: "table" as const, detail: "Table" }];
+    const entities = [
+      {
+        label: "users",
+        kind: "table" as const,
+        detail: "Table",
+        path: ["users"],
+      },
+    ];
     setCompletionEntities(entities);
     expect(getCompletionEntities()).toEqual(entities);
   });
@@ -283,11 +378,13 @@ describe("ensureEntitiesLoaded", () => {
   });
 
   it("loads entities via connectionContext when cache is empty", async () => {
-    const loadSchema = vi.fn(async (_conn: ConnectionConfig, node?: SchemaNode) => {
-      if (!node) return [makeNode("app", "database")];
-      if (node.label === "app") return [makeNode("public", "schema")];
-      return [makeNode("users", "table", true)];
-    });
+    const loadSchema = vi.fn(
+      async (_conn: ConnectionConfig, node?: SchemaNode) => {
+        if (!node) return [makeNode("app", "database")];
+        if (node.label === "app") return [makeNode("public", "schema")];
+        return [makeNode("users", "table", true)];
+      },
+    );
 
     setCompletionEntities([]);
     // Prime the cache so fetchCompletionEntities doesn't use a stale entry
@@ -304,7 +401,9 @@ describe("ensureEntitiesLoaded", () => {
     // setConnectionContext resets completionEntities, so set the context first
     // and then populate entities afterwards.
     setConnectionContext(PG_CONNECTION, loadSchema);
-    setCompletionEntities([{ label: "users", kind: "table", detail: "Table" }]);
+    setCompletionEntities([
+      { label: "users", kind: "table", detail: "Table", path: ["users"] },
+    ]);
 
     await ensureEntitiesLoaded();
 

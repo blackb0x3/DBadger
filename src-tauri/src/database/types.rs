@@ -102,7 +102,10 @@ pub enum SchemaNodeKind {
     Function,
     Procedure,
     Collection,
+    Column,
+    Field,
     Label,
+    Property,
     RelationshipType,
 }
 
@@ -115,7 +118,10 @@ impl From<&str> for SchemaNodeKind {
             "function" => Self::Function,
             "procedure" => Self::Procedure,
             "collection" => Self::Collection,
+            "column" => Self::Column,
+            "field" => Self::Field,
             "label" => Self::Label,
+            "property" => Self::Property,
             "relationshipType" => Self::RelationshipType,
             _ => Self::Table,
         }

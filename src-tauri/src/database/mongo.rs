@@ -1,10 +1,14 @@
-use std::{collections::HashMap, sync::Mutex, time::Instant};
+use std::{
+    collections::{BTreeSet, HashMap},
+    sync::Mutex,
+    time::Instant,
+};
 
 use anyhow::{anyhow, Context, Result};
 use async_trait::async_trait;
 use futures::TryStreamExt;
 use mongodb::{
-    bson::{self, Document},
+    bson::{self, Bson, Document},
     Client as MongoClient,
 };
 use serde::Deserialize;
@@ -17,6 +21,8 @@ use super::{
     schema_node, single_execution_result, DatabaseAdapter, QueryExecutionResult,
     QueryResultSetData, ResultSummary, SchemaNode, SchemaNodeKind,
 };
+
+const MONGO_FIELD_SAMPLE_LIMIT: i64 = 50;
 
 pub(crate) struct MongoAdapter {
     pub(crate) id: String,
@@ -76,6 +82,43 @@ impl DatabaseAdapter for MongoAdapter {
                             SchemaNodeKind::Collection,
                             &name,
                             vec![database_name.clone(), name.clone()],
+                            false,
+                        )
+                    })
+                    .collect())
+            }
+            Some(node) if node.kind == SchemaNodeKind::Collection => {
+                let database_name = node
+                    .path
+                    .first()
+                    .context("Missing MongoDB database node path.")?;
+                let collection_name = node
+                    .path
+                    .get(1)
+                    .context("Missing MongoDB collection node path.")?;
+                let collection = client
+                    .database(database_name)
+                    .collection::<Document>(collection_name);
+                let mut cursor = collection
+                    .find(Document::new())
+                    .limit(MONGO_FIELD_SAMPLE_LIMIT)
+                    .await?;
+                let mut documents = Vec::new();
+                while let Some(document) = cursor.try_next().await? {
+                    documents.push(document);
+                }
+
+                Ok(flatten_document_fields(&documents)
+                    .into_iter()
+                    .map(|field_path| {
+                        schema_node(
+                            SchemaNodeKind::Field,
+                            &field_path,
+                            vec![
+                                database_name.clone(),
+                                collection_name.clone(),
+                                field_path.clone(),
+                            ],
                             true,
                         )
                     })
@@ -428,4 +471,96 @@ fn value_to_document(value: Value) -> Result<Document> {
 
 fn document_to_json(document: Document) -> Result<Value> {
     serde_json::to_value(document).context("Failed to serialize BSON document.")
+}
+
+fn flatten_document_fields(documents: &[Document]) -> Vec<String> {
+    let mut fields = BTreeSet::new();
+
+    for document in documents {
+        collect_document_fields(document, "", &mut fields);
+    }
+
+    fields.into_iter().collect()
+}
+
+fn collect_document_fields(document: &Document, prefix: &str, fields: &mut BTreeSet<String>) {
+    for (key, value) in document {
+        let path = if prefix.is_empty() {
+            key.to_string()
+        } else {
+            format!("{prefix}.{key}")
+        };
+        collect_bson_field(value, &path, fields);
+    }
+}
+
+fn collect_bson_field(value: &Bson, path: &str, fields: &mut BTreeSet<String>) {
+    match value {
+        Bson::Document(document) if !document.is_empty() => {
+            collect_document_fields(document, path, fields);
+        }
+        Bson::Array(values) => {
+            let mut nested = BTreeSet::new();
+            for value in values {
+                if let Bson::Document(document) = value {
+                    collect_document_fields(document, path, &mut nested);
+                }
+            }
+            if nested.is_empty() {
+                fields.insert(path.to_string());
+            } else {
+                fields.extend(nested);
+            }
+        }
+        _ => {
+            fields.insert(path.to_string());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mongodb::bson::doc;
+
+    #[test]
+    fn flatten_document_fields_deduplicates_and_sorts_paths() {
+        let documents = vec![
+            doc! {
+                "name": "Ada",
+                "customer": { "email": "ada@example.com", "tier": "gold" },
+                "orders": [{ "total": 12 }, { "status": "paid" }],
+            },
+            doc! {
+                "name": "Grace",
+                "customer": { "email": "grace@example.com" },
+                "active": true,
+            },
+        ];
+
+        assert_eq!(
+            flatten_document_fields(&documents),
+            vec![
+                "active".to_string(),
+                "customer.email".to_string(),
+                "customer.tier".to_string(),
+                "name".to_string(),
+                "orders.status".to_string(),
+                "orders.total".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn flatten_document_fields_keeps_empty_documents_and_scalar_arrays() {
+        let documents = vec![doc! {
+            "empty": {},
+            "tags": ["a", "b"],
+        }];
+
+        assert_eq!(
+            flatten_document_fields(&documents),
+            vec!["empty".to_string(), "tags".to_string()]
+        );
+    }
 }

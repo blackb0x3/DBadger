@@ -242,7 +242,10 @@ export type SchemaNodeKind =
   | "function"
   | "procedure"
   | "collection"
+  | "column"
+  | "field"
   | "label"
+  | "property"
   | "relationshipType";
 
 export interface SchemaNode {
