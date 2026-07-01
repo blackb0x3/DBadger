@@ -394,6 +394,10 @@ function TreeRow({
   const entry = target.kind === "root" ? undefined : target.entry;
   const isDirectory = !entry || entry.kind === "directory";
   const Icon = resolveFileIcon(entry);
+  const isRoot = target.kind === "root";
+  const connectorColumnWidth = 14;
+  const connectorWidth = isRoot ? 0 : (depthGuides.length + 1) * connectorColumnWidth;
+  const currentConnectorLeft = depthGuides.length * connectorColumnWidth + 6;
 
   return (
     <button
@@ -402,23 +406,33 @@ function TreeRow({
       onClick={onClick}
       onContextMenu={onContextMenu}
     >
-      <span className="flex h-5 shrink-0 items-stretch" aria-hidden="true">
-        {depthGuides.map((hasLine, index) => (
-          <span
-            key={index}
-            className={`w-3 border-l ${
-              hasLine ? "border-[color:var(--db-border-subtle)]" : "border-transparent"
-            }`}
-          />
-        ))}
-        {depthGuides.length > 0 ? (
-          <span
-            className={`w-3 border-l border-t ${
-              isLast
-                ? "h-1/2 border-[color:var(--db-border-subtle)]"
-                : "border-[color:var(--db-border-subtle)]"
-            }`}
-          />
+      <span
+        className="relative h-5 shrink-0"
+        style={{ width: `${connectorWidth}px` }}
+        aria-hidden="true"
+      >
+        {depthGuides.map((hasLine, index) =>
+          hasLine ? (
+            <span
+              key={index}
+              className="absolute bottom-0 top-0 border-l-2 border-[color:var(--db-border-subtle)] opacity-100"
+              style={{ left: `${index * connectorColumnWidth + 6}px` }}
+            />
+          ) : null,
+        )}
+        {!isRoot ? (
+          <>
+            <span
+              className={`absolute top-0 border-l-2 border-[color:var(--db-border-subtle)] opacity-100 ${
+                isLast ? "h-1/2" : "bottom-0"
+              }`}
+              style={{ left: `${currentConnectorLeft}px` }}
+            />
+            <span
+              className="absolute top-1/2 w-2 border-t-2 border-[color:var(--db-border-subtle)] opacity-100"
+              style={{ left: `${currentConnectorLeft}px` }}
+            />
+          </>
         ) : null}
       </span>
       <span className="db-text-subtle flex h-5 w-4 shrink-0 items-center justify-center text-[11px]">

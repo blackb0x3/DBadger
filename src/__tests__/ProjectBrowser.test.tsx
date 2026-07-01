@@ -50,7 +50,8 @@ describe("ProjectBrowser", () => {
     expect(screen.getAllByLabelText("File").length).toBeGreaterThan(0);
     expect(screen.queryByText(/^dir$/i)).toBeNull();
     expect(screen.queryByText(/^file$/i)).toBeNull();
-    expect(container.querySelector(".border-l.border-t")).not.toBeNull();
+    expect(container.querySelector(".border-l-2")).not.toBeNull();
+    expect(container.querySelector(".border-t-2")).not.toBeNull();
   });
 
   it("keeps the path as a sibling below the header action group", () => {
