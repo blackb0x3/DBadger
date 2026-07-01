@@ -77,6 +77,8 @@ export function useQueryTabs(
     saveActiveTabAs: fileOps.saveActiveTabAs,
     saveAllTabs: fileOps.saveAllTabs,
     saveDirtyFileTabs: fileOps.saveDirtyFileTabs,
+    reconcileRenamedProjectEntry: fileOps.reconcileRenamedProjectEntry,
+    prepareProjectEntryDelete: fileOps.prepareProjectEntryDelete,
     runQuery: execution.runQuery,
     cancelQuery: execution.cancelQuery,
     restoreScratchpadSession: lifecycle.restoreScratchpadSession,

@@ -2,7 +2,17 @@ import { basename } from "@tauri-apps/api/path";
 import { exists } from "@tauri-apps/plugin-fs";
 import { useEffect, useEffectEvent, useState } from "react";
 
-import { pickProjectDirectory, readProjectEntries } from "../lib/projectFiles";
+import {
+  createProjectFile,
+  createProjectFolder,
+  deleteProjectEntry,
+  duplicateProjectFile,
+  duplicateProjectFolder,
+  pickProjectDirectory,
+  readProjectTree,
+  renameProjectEntry,
+  type ProjectTreeSnapshot,
+} from "../lib/projectFiles";
 import { logger } from "../lib/logger";
 import type { ProjectFileFilterMode } from "../types";
 import { extractErrorMessage, type AppToast, type ProjectEntry, type WorkspaceProject } from "../types";
@@ -43,7 +53,7 @@ export function useProjectWorkspace(
   const activeProjectRootPath = activeProject?.rootPath;
 
   const loadProjectDirectory = useEffectEvent((path: string) => {
-    void loadDirectory(path);
+    void loadProjectTree(path);
   });
 
   // Wrap the callback in useEffectEvent so the effect below doesn't need to
@@ -58,9 +68,10 @@ export function useProjectWorkspace(
       return;
     }
 
-    for (const [path, state] of Object.entries(treeState)) {
+    for (const state of Object.values(treeState)) {
       if (state.expanded && !state.loaded && !state.loading && !state.error) {
-        loadProjectDirectory(path);
+        loadProjectDirectory(activeProject.rootPath);
+        break;
       }
     }
   }, [activeProject, treeState]);
@@ -104,8 +115,8 @@ export function useProjectWorkspace(
     treeState,
   ]);
 
-  async function loadDirectory(path: string) {
-    logger.debug("project.directory.load.start", { path });
+  async function loadProjectTree(path: string) {
+    logger.debug("project.tree.load.start", { path });
     setTreeState((current) => ({
       ...current,
       [path]: {
@@ -118,18 +129,18 @@ export function useProjectWorkspace(
     }));
 
     try {
-      const children = await readProjectEntries(path, {
+      const snapshot = await readProjectTree(path, {
         showHiddenFiles,
         fileFilterMode,
       });
-      logger.debug("project.directory.load.success", {
+      logger.debug("project.tree.load.success", {
         path,
-        childCount: children.length,
+        directoryCount: Object.keys(snapshot.directories).length,
         showHiddenFiles,
         fileFilterMode,
       });
       setTreeState((current) => ({
-        ...withRestoredDirectoryState(current, path, children, {
+        ...withProjectTreeSnapshot(current, path, snapshot, {
           restoreExpandedFolders,
           savedExpandedPaths: activeProject
             ? filterExpandedPathsForProject(
@@ -140,7 +151,7 @@ export function useProjectWorkspace(
         }),
       }));
     } catch (error) {
-      logger.warn("project.directory.load.failed", { path, error });
+      logger.warn("project.tree.load.failed", { path, error });
       setTreeState((current) => ({
         ...current,
         [path]: {
@@ -226,14 +237,14 @@ export function useProjectWorkspace(
     }
 
     logger.info("project.refresh", { path: activeProject.rootPath });
-    setTreeState({
+    setTreeState((current) => ({
       [activeProject.rootPath]: {
         expanded: true,
         loaded: false,
         loading: false,
-        children: [],
+        children: current[activeProject.rootPath]?.children ?? [],
       },
-    });
+    }));
   }
 
   function toggleNode(node?: ProjectEntry) {
@@ -256,11 +267,98 @@ export function useProjectWorkspace(
       },
     }));
 
-    if (!nextExpanded || state?.loaded) {
-      return;
+    if (nextExpanded && !state?.loaded) {
+      void loadProjectTree(activeProject.rootPath);
+    }
+  }
+
+  async function createFile(parent: ProjectEntry | undefined, name: string) {
+    if (!activeProject) {
+      return undefined;
     }
 
-    void loadDirectory(path);
+    const parentPath = parent?.kind === "directory" ? parent.path : activeProject.rootPath;
+    return runProjectMutation("project.file.create", { parentPath, name }, async () => {
+      const file = await createProjectFile(parentPath, name);
+      await loadProjectTree(activeProject.rootPath);
+      return file;
+    });
+  }
+
+  async function createFolder(parent: ProjectEntry | undefined, name: string) {
+    if (!activeProject) {
+      return undefined;
+    }
+
+    const parentPath = parent?.kind === "directory" ? parent.path : activeProject.rootPath;
+    return runProjectMutation("project.folder.create", { parentPath, name }, async () => {
+      const folder = await createProjectFolder(parentPath, name);
+      await loadProjectTree(activeProject.rootPath);
+      return folder;
+    });
+  }
+
+  async function renameEntry(node: ProjectEntry | undefined, name: string) {
+    if (!activeProject) {
+      return undefined;
+    }
+
+    const sourcePath = node?.path ?? activeProject.rootPath;
+    return runProjectMutation("project.entry.rename", { path: sourcePath, name }, async () => {
+      const renamed = await renameProjectEntry(sourcePath, name);
+
+      if (!node) {
+        const project = { rootPath: renamed.path, name: renamed.name };
+        setActiveProject(project);
+        onProjectPathChange(project.rootPath);
+        onProjectOpened?.(project);
+        await loadProjectTree(project.rootPath);
+        return renamed;
+      }
+
+      await loadProjectTree(activeProject.rootPath);
+      return renamed;
+    });
+  }
+
+  async function duplicateEntry(node: ProjectEntry, name?: string) {
+    if (!activeProject) {
+      return undefined;
+    }
+
+    return runProjectMutation("project.entry.duplicate", {
+      path: node.path,
+      kind: node.kind,
+      name,
+    }, async () => {
+      const duplicated =
+        node.kind === "directory"
+          ? await duplicateProjectFolder(node.path, name)
+          : await duplicateProjectFile(node.path, name);
+      await loadProjectTree(activeProject.rootPath);
+      return duplicated;
+    });
+  }
+
+  async function deleteEntry(node?: ProjectEntry) {
+    if (!activeProject) {
+      return false;
+    }
+
+    const sourcePath = node?.path ?? activeProject.rootPath;
+    const kind = node?.kind ?? "directory";
+
+    return runProjectMutation("project.entry.delete", { path: sourcePath, kind }, async () => {
+      await deleteProjectEntry(sourcePath, kind === "directory");
+
+      if (!node) {
+        closeProject();
+        return true;
+      }
+
+      await loadProjectTree(activeProject.rootPath);
+      return true;
+    }) ?? false;
   }
 
   async function restoreProject(rootPath: string) {
@@ -304,45 +402,59 @@ export function useProjectWorkspace(
     closeProject,
     refreshProject,
     toggleNode,
+    createFile,
+    createFolder,
+    renameEntry,
+    duplicateEntry,
+    deleteEntry,
     restoreProject,
   };
+
+  async function runProjectMutation<T>(
+    event: string,
+    payload: Record<string, unknown>,
+    mutation: () => Promise<T>,
+  ) {
+    try {
+      logger.info(`${event}.start`, payload);
+      const result = await mutation();
+      logger.info(`${event}.success`, payload);
+      return result;
+    } catch (error) {
+      logger.warn(`${event}.failed`, { ...payload, error });
+      pushToast({
+        tone: "error",
+        title: "Project file operation failed",
+        message: extractErrorMessage(error),
+      });
+      return undefined;
+    }
+  }
 }
 
-function withRestoredDirectoryState(
+function withProjectTreeSnapshot(
   current: Record<string, ProjectTreeNodeState>,
   path: string,
-  children: ProjectEntry[],
+  snapshot: ProjectTreeSnapshot,
   options: {
     restoreExpandedFolders: boolean;
     savedExpandedPaths: string[];
   },
 ) {
-  const next: Record<string, ProjectTreeNodeState> = {
-    ...current,
-    [path]: {
-      expanded: current[path]?.expanded ?? true,
+  const savedExpandedPaths = new Set(options.savedExpandedPaths);
+  const next: Record<string, ProjectTreeNodeState> = {};
+
+  for (const [directoryPath, directory] of Object.entries(snapshot.directories)) {
+    const isRoot = directoryPath === path;
+    const previous = current[directoryPath];
+    const restored = options.restoreExpandedFolders && savedExpandedPaths.has(directoryPath);
+
+    next[directoryPath] = {
+      expanded: isRoot || previous?.expanded || restored || false,
       loaded: true,
       loading: false,
-      children,
-    },
-  };
-
-  if (!options.restoreExpandedFolders) {
-    return next;
-  }
-
-  const savedExpandedPaths = new Set(options.savedExpandedPaths);
-  for (const child of children) {
-    if (child.kind !== "directory" || !savedExpandedPaths.has(child.path)) {
-      continue;
-    }
-
-    next[child.path] = {
-      expanded: true,
-      loaded: current[child.path]?.loaded ?? false,
-      loading: false,
-      children: current[child.path]?.children ?? [],
-      error: undefined,
+      children: directory.children,
+      error: directory.error,
     };
   }
 

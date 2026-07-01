@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
+import { message } from "@tauri-apps/plugin-dialog";
 
 import { AppDialogs } from "./components/AppDialogs";
 import { AppMainLayout } from "./components/AppMainLayout";
@@ -91,6 +92,11 @@ function App() {
     closeProject,
     refreshProject,
     toggleNode: toggleProjectNode,
+    createFile: createProjectFile,
+    createFolder: createProjectFolder,
+    renameEntry: renameProjectEntryNode,
+    duplicateEntry: duplicateProjectEntryNode,
+    deleteEntry: deleteProjectEntryNode,
     restoreProject,
   } = useProjectWorkspace(pushToast, {
     onProjectPathChange: (path) =>
@@ -126,6 +132,8 @@ function App() {
     saveActiveTabAs,
     saveAllTabs,
     saveDirtyFileTabs,
+    reconcileRenamedProjectEntry,
+    prepareProjectEntryDelete,
     runQuery,
     cancelQuery,
     restoreScratchpadSession,
@@ -238,6 +246,69 @@ function App() {
     void openFile(path);
   }, [openFile]);
 
+  const handleCreateProjectFile = useCallback(async (
+    parent: Parameters<typeof createProjectFile>[0],
+    name: string,
+  ) => {
+    const file = await createProjectFile(parent, name);
+
+    if (file) {
+      await openFile(file.path);
+    }
+  }, [createProjectFile, openFile]);
+
+  const handleRenameProjectEntry = useCallback(async (
+    node: Parameters<typeof renameProjectEntryNode>[0],
+    name: string,
+  ) => {
+    if (!activeProject) {
+      return;
+    }
+
+    const oldPath = node?.path ?? activeProject.rootPath;
+    const kind = node?.kind ?? "directory";
+    const renamed = await renameProjectEntryNode(node, name);
+
+    if (renamed) {
+      reconcileRenamedProjectEntry(oldPath, renamed.path, renamed.name, kind);
+    }
+  }, [activeProject, reconcileRenamedProjectEntry, renameProjectEntryNode]);
+
+  const handleDeleteProjectEntry = useCallback(async (
+    node?: Parameters<typeof deleteProjectEntryNode>[0],
+  ) => {
+    if (!activeProject) {
+      return false;
+    }
+
+    const path = node?.path ?? activeProject.rootPath;
+    const kind = node?.kind ?? "directory";
+    const label = node?.name ?? activeProject.name;
+    const decision = await message(
+      `Delete ${label} permanently from disk? This cannot be undone.`,
+      {
+        title: "Delete project item",
+        kind: "warning",
+        buttons: {
+          ok: "Delete",
+          cancel: "Cancel",
+        },
+      },
+    );
+
+    if (decision === "Cancel") {
+      return false;
+    }
+
+    const ready = await prepareProjectEntryDelete(path, kind);
+
+    if (!ready) {
+      return false;
+    }
+
+    return deleteProjectEntryNode(node);
+  }, [activeProject, deleteProjectEntryNode, prepareProjectEntryDelete]);
+
   const handleOpenConnectionManager = useCallback(() => {
     setIsConnectionManagerOpen(true);
   }, [setIsConnectionManagerOpen]);
@@ -251,6 +322,12 @@ function App() {
       onRefreshProject: refreshProject,
       onToggleNode: toggleProjectNode,
       onOpenFile: openFile,
+      onCreateFile: handleCreateProjectFile,
+      onCreateFolder: createProjectFolder,
+      onRenameEntry: handleRenameProjectEntry,
+      onDuplicateEntry: duplicateProjectEntryNode,
+      onDeleteEntry: handleDeleteProjectEntry,
+      onNotify: pushToast,
     },
     databaseSchemas: {
       connections,
@@ -291,6 +368,12 @@ function App() {
     refreshProject,
     toggleProjectNode,
     openFile,
+    handleCreateProjectFile,
+    createProjectFolder,
+    handleRenameProjectEntry,
+    duplicateProjectEntryNode,
+    handleDeleteProjectEntry,
+    pushToast,
     connections,
     activeConnectionId,
     setActiveConnectionId,

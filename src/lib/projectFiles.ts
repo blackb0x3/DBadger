@@ -1,6 +1,17 @@
-import { basename, join } from "@tauri-apps/api/path";
+import { basename, dirname, join } from "@tauri-apps/api/path";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { readDir, readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
+import {
+  copyFile,
+  exists,
+  mkdir,
+  readDir,
+  readFile,
+  readTextFile,
+  remove,
+  rename,
+  writeFile,
+  writeTextFile,
+} from "@tauri-apps/plugin-fs";
 
 import type { ProjectEntry, WorkspaceProject } from "../types";
 
@@ -18,6 +29,15 @@ const QUERY_FILE_EXTENSIONS = new Set(
 interface ReadProjectEntriesOptions {
   showHiddenFiles?: boolean;
   fileFilterMode?: "all" | "queryFiles";
+}
+
+export interface ProjectDirectorySnapshot {
+  children: ProjectEntry[];
+  error?: string;
+}
+
+export interface ProjectTreeSnapshot {
+  directories: Record<string, ProjectDirectorySnapshot>;
 }
 
 export async function pickProjectDirectory(
@@ -110,6 +130,43 @@ export async function readProjectEntries(
   });
 }
 
+export async function readProjectTree(
+  rootPath: string,
+  options?: ReadProjectEntriesOptions,
+): Promise<ProjectTreeSnapshot> {
+  const directories: Record<string, ProjectDirectorySnapshot> = {};
+
+  async function readDirectory(path: string, root: boolean) {
+    let children: ProjectEntry[];
+
+    try {
+      children = await readProjectEntries(path, options);
+    } catch (error) {
+      if (root) {
+        throw error;
+      }
+
+      directories[path] = {
+        children: [],
+        error: extractProjectFileErrorMessage(error),
+      };
+      return;
+    }
+
+    directories[path] = { children };
+
+    for (const child of children) {
+      if (child.kind === "directory") {
+        await readDirectory(child.path, false);
+      }
+    }
+  }
+
+  await readDirectory(rootPath, true);
+
+  return { directories };
+}
+
 export async function readQueryFile(path: string) {
   return {
     path,
@@ -127,7 +184,179 @@ export async function writeQueryFile(path: string, query: string) {
   };
 }
 
+export async function createProjectFile(parentPath: string, name: string) {
+  const destination = await resolveProjectChildPath(parentPath, name);
+  await assertPathDoesNotExist(destination);
+  await writeTextFile(destination, "");
+
+  return {
+    path: destination,
+    name: await basename(destination),
+  };
+}
+
+export async function createProjectFolder(parentPath: string, name: string) {
+  const destination = await resolveProjectChildPath(parentPath, name);
+  await assertPathDoesNotExist(destination);
+  await mkdir(destination);
+
+  return {
+    path: destination,
+    name: await basename(destination),
+  };
+}
+
+export async function renameProjectEntry(path: string, name: string) {
+  const parentPath = await dirname(path);
+  const destination = await resolveProjectChildPath(parentPath, name);
+
+  if (destination !== path) {
+    await assertPathDoesNotExist(destination);
+    await rename(path, destination);
+  }
+
+  return {
+    path: destination,
+    name: await basename(destination),
+  };
+}
+
+export async function duplicateProjectFile(path: string, name?: string) {
+  const parentPath = await dirname(path);
+  const destination = name
+    ? await resolveProjectChildPath(parentPath, name)
+    : await resolveDuplicatePath(path);
+
+  await assertPathDoesNotExist(destination);
+  await copyFile(path, destination);
+
+  return {
+    path: destination,
+    name: await basename(destination),
+  };
+}
+
+export async function duplicateProjectFolder(path: string, name?: string) {
+  const parentPath = await dirname(path);
+  const destination = name
+    ? await resolveProjectChildPath(parentPath, name)
+    : await resolveDuplicatePath(path);
+
+  await assertPathDoesNotExist(destination);
+  await copyDirectory(path, destination);
+
+  return {
+    path: destination,
+    name: await basename(destination),
+  };
+}
+
+export async function deleteProjectEntry(path: string, recursive = false) {
+  await remove(path, { recursive });
+}
+
+export async function resolveProjectChildPath(parentPath: string, name: string) {
+  const trimmedName = validateProjectEntryName(name);
+  return join(parentPath, trimmedName);
+}
+
+export async function resolveDuplicatePath(path: string) {
+  const parentPath = await dirname(path);
+  const sourceName = await basename(path);
+  const { stem, extension } = splitFileName(sourceName);
+
+  for (let index = 1; index < 10_000; index += 1) {
+    const suffix = index === 1 ? " copy" : ` copy ${index}`;
+    const candidate = await join(parentPath, `${stem}${suffix}${extension}`);
+
+    if (!(await exists(candidate))) {
+      return candidate;
+    }
+  }
+
+  throw new Error("Could not find an available duplicate name.");
+}
+
 function isQueryFileName(name: string) {
   const extension = name.includes(".") ? name.split(".").pop()?.toLowerCase() : undefined;
   return Boolean(extension && QUERY_FILE_EXTENSIONS.has(extension));
+}
+
+function validateProjectEntryName(name: string) {
+  const trimmed = name.trim();
+
+  if (trimmed.length === 0) {
+    throw new Error("Enter a name.");
+  }
+
+  if (
+    trimmed === "." ||
+    trimmed === ".." ||
+    trimmed.includes("/") ||
+    trimmed.includes("\\") ||
+    hasReservedFilenameCharacter(trimmed)
+  ) {
+    throw new Error("Names cannot include path separators or reserved filename characters.");
+  }
+
+  return trimmed;
+}
+
+function hasReservedFilenameCharacter(value: string) {
+  const reservedCharacters = new Set(["<", ">", ":", "\"", "|", "?", "*"]);
+
+  for (const character of value) {
+    if (reservedCharacters.has(character) || character.charCodeAt(0) < 32) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+async function assertPathDoesNotExist(path: string) {
+  if (await exists(path)) {
+    throw new Error("An item with that name already exists.");
+  }
+}
+
+async function copyDirectory(sourcePath: string, destinationPath: string) {
+  await mkdir(destinationPath);
+  const entries = await readProjectEntries(sourcePath, {
+    showHiddenFiles: true,
+    fileFilterMode: "all",
+  });
+
+  for (const entry of entries) {
+    const destination = await join(destinationPath, entry.name);
+
+    if (entry.kind === "directory") {
+      await copyDirectory(entry.path, destination);
+      continue;
+    }
+
+    try {
+      await copyFile(entry.path, destination);
+    } catch {
+      const content = await readFile(entry.path);
+      await writeFile(destination, content);
+    }
+  }
+}
+
+function splitFileName(name: string) {
+  const dotIndex = name.lastIndexOf(".");
+
+  if (dotIndex <= 0) {
+    return { stem: name, extension: "" };
+  }
+
+  return {
+    stem: name.slice(0, dotIndex),
+    extension: name.slice(dotIndex),
+  };
+}
+
+function extractProjectFileErrorMessage(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
 }

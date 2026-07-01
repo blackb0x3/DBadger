@@ -345,6 +345,87 @@ export function useFileOperations(
     return true;
   }, []);
 
+  const reconcileRenamedProjectEntry = useCallback((
+    oldPath: string,
+    newPath: string,
+    name: string,
+    kind: "directory" | "file",
+  ) => {
+    setTabs((current) =>
+      current.map((tab) => {
+        if (!isFileQueryTab(tab)) {
+          return tab;
+        }
+
+        if (kind === "file" && tab.source.path === oldPath) {
+          return {
+            ...tab,
+            title: name,
+            source: { kind: "file", path: newPath },
+          };
+        }
+
+        if (kind === "directory" && isSameOrChildPath(oldPath, tab.source.path)) {
+          return {
+            ...tab,
+            source: {
+              kind: "file",
+              path: replacePathPrefix(tab.source.path, oldPath, newPath),
+            },
+          };
+        }
+
+        return tab;
+      }),
+    );
+  }, [setTabs]);
+
+  const prepareProjectEntryDelete = useCallback(async (
+    path: string,
+    kind: "directory" | "file",
+  ) => {
+    const targetTabs = closeStateRef.current.tabs.filter((tab) =>
+      isFileQueryTab(tab) &&
+      (kind === "directory"
+        ? isSameOrChildPath(path, tab.source.path)
+        : tab.source.path === path),
+    );
+    const dirtyTabs = targetTabs.filter(isQueryTabDirty);
+
+    if (dirtyTabs.length > 0) {
+      const decision = await message(
+        `Save changes to ${dirtyTabs.length} open file${dirtyTabs.length === 1 ? "" : "s"} before deleting?`,
+        {
+          title: "Delete project item",
+          kind: "warning",
+          buttons: {
+            yes: "Save",
+            no: "Discard",
+            cancel: "Cancel",
+          },
+        },
+      );
+
+      if (decision === "Cancel") {
+        return false;
+      }
+
+      if (decision === "Save") {
+        for (const tab of dirtyTabs) {
+          const saved = await saveTabRef.current(tab, { notifySuccess: false });
+
+          if (!saved) {
+            return false;
+          }
+        }
+      }
+    }
+
+    const targetIds = new Set(targetTabs.map((tab) => tab.id));
+    setTabs((current) => current.filter((tab) => !targetIds.has(tab.id)));
+    return true;
+  }, [setTabs]);
+
   return {
     openFile,
     openFilePicker,
@@ -354,6 +435,8 @@ export function useFileOperations(
     saveDirtyFileTabs,
     saveTab,
     closeTabWithConfirm,
+    reconcileRenamedProjectEntry,
+    prepareProjectEntryDelete,
   };
 }
 
@@ -361,4 +444,20 @@ function sanitizeFileName(value: string) {
   const trimmed = value.trim();
   const sanitized = trimmed.replace(/[<>:"/\\|?*]/g, "-");
   return sanitized.length > 0 ? sanitized : "query";
+}
+
+function isSameOrChildPath(parentPath: string, path: string) {
+  return (
+    path === parentPath ||
+    path.startsWith(`${parentPath}/`) ||
+    path.startsWith(`${parentPath}\\`)
+  );
+}
+
+function replacePathPrefix(path: string, oldPrefix: string, newPrefix: string) {
+  if (path === oldPrefix) {
+    return newPrefix;
+  }
+
+  return `${newPrefix}${path.slice(oldPrefix.length)}`;
 }
