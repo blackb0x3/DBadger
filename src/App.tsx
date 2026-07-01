@@ -25,6 +25,10 @@ import {
 import { logger } from "./lib/logger";
 import type { EditorCommandBridge, ResultsCommandBridge } from "./lib/commands/types";
 import {
+  appendQueryHistoryEntry,
+  clearQueryHistory,
+} from "./lib/queryHistory";
+import {
   getConnectionForQueryTab,
   isFileQueryTab,
   isQueryTabDirty,
@@ -34,6 +38,7 @@ import {
   recordRecentProject,
 } from "./lib/settings";
 import type { ToolWindowId, ToolWindowLayoutState, ToolWindowSide } from "./types";
+import type { QueryHistoryEntry } from "./types";
 import type { ToolWindowRenderContext } from "./lib/toolWindows";
 
 const COMMAND_SHORTCUT_SECTIONS = buildCommandShortcutSections();
@@ -46,6 +51,9 @@ function App() {
     null,
   );
   const [searchFocusNonce, setSearchFocusNonce] = useState(0);
+  const [queryHistoryRuntimeQueries, setQueryHistoryRuntimeQueries] = useState<
+    Record<string, string>
+  >({});
 
   const {
     isAboutOpen,
@@ -114,6 +122,20 @@ function App() {
     savedExpandedPaths: settings.project.expandedPaths,
   });
 
+  const handleQueryHistoryEntry = useCallback((
+    entry: QueryHistoryEntry,
+    query: string,
+  ) => {
+    setQueryHistoryRuntimeQueries((current) => ({
+      ...current,
+      [entry.id]: query,
+    }));
+    handleTransformSettings((current) => ({
+      ...current,
+      queryHistory: appendQueryHistoryEntry(current.queryHistory, entry),
+    }));
+  }, [handleTransformSettings]);
+
   const {
     tabs,
     activeTab,
@@ -150,6 +172,7 @@ function App() {
         handleTransformSettings((current) => recordRecentFile(current, file)),
       onFileSaved: (file) =>
         handleTransformSettings((current) => recordRecentFile(current, file)),
+      onQueryHistoryEntry: handleQueryHistoryEntry,
     },
   );
 
@@ -313,6 +336,53 @@ function App() {
     setIsConnectionManagerOpen(true);
   }, [setIsConnectionManagerOpen]);
 
+  const handleClearQueryHistory = useCallback(() => {
+    logger.info("queryHistory.clear", {
+      entryCount: settings.queryHistory.entries.length,
+    });
+    setQueryHistoryRuntimeQueries({});
+    handleTransformSettings((current) => ({
+      ...current,
+      queryHistory: clearQueryHistory(current.queryHistory),
+    }));
+  }, [handleTransformSettings, settings.queryHistory.entries.length]);
+
+  const handleCanOpenQueryHistorySource = useCallback((entry: QueryHistoryEntry) => {
+    return entry.source.kind === "file" || tabs.some((tab) => tab.id === entry.source.tabId);
+  }, [tabs]);
+
+  const handleOpenQueryHistorySource = useCallback((entry: QueryHistoryEntry) => {
+    const existingTab = tabs.find((tab) => tab.id === entry.source.tabId);
+
+    if (existingTab) {
+      setActiveTabId(existingTab.id);
+      return;
+    }
+
+    if (entry.source.kind === "file") {
+      void openFile(entry.source.path);
+    }
+  }, [openFile, setActiveTabId, tabs]);
+
+  const handleCanRerunQueryHistoryEntry = useCallback((entry: QueryHistoryEntry) => {
+    return Boolean(
+      queryHistoryRuntimeQueries[entry.id] &&
+        tabs.some((tab) => tab.id === entry.source.tabId),
+    );
+  }, [queryHistoryRuntimeQueries, tabs]);
+
+  const handleRerunQueryHistoryEntry = useCallback((entry: QueryHistoryEntry) => {
+    const query = queryHistoryRuntimeQueries[entry.id];
+    const existingTab = tabs.find((tab) => tab.id === entry.source.tabId);
+
+    if (!query || !existingTab) {
+      return;
+    }
+
+    setActiveTabId(existingTab.id);
+    void runQuery(existingTab.id, query);
+  }, [queryHistoryRuntimeQueries, runQuery, setActiveTabId, tabs]);
+
   const toolWindowContext: ToolWindowRenderContext = useMemo(() => ({
     projectFiles: {
       project: activeProject,
@@ -358,6 +428,15 @@ function App() {
       onCancel: cancelSearch,
       onOpenFile: handleSearchOpenFile,
     },
+    queryHistory: {
+      entries: settings.queryHistory.entries,
+      enabled: settings.queryHistory.enabled,
+      canRerun: handleCanRerunQueryHistoryEntry,
+      canOpenSource: handleCanOpenQueryHistorySource,
+      onClear: handleClearQueryHistory,
+      onRerun: handleRerunQueryHistoryEntry,
+      onOpenSource: handleOpenQueryHistorySource,
+    },
     onOpenConnectionManager: handleOpenConnectionManager,
   }), [
     activeProject,
@@ -388,6 +467,13 @@ function App() {
     handleSearch,
     cancelSearch,
     handleSearchOpenFile,
+    settings.queryHistory.entries,
+    settings.queryHistory.enabled,
+    handleCanRerunQueryHistoryEntry,
+    handleCanOpenQueryHistorySource,
+    handleClearQueryHistory,
+    handleRerunQueryHistoryEntry,
+    handleOpenQueryHistorySource,
     handleOpenConnectionManager,
   ]);
 

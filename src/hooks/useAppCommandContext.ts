@@ -276,6 +276,11 @@ export function useAppCommandContext({
         open: settings.layout.toolWindows.openIds.includes("searchResults"),
         side: getToolWindowSide(settings.layout.toolWindows, "searchResults") ?? "left",
       },
+      queryHistory: {
+        label: "Query History",
+        open: settings.layout.toolWindows.openIds.includes("queryHistory"),
+        side: getToolWindowSide(settings.layout.toolWindows, "queryHistory") ?? "right",
+      },
     },
     actions: {
       file: {

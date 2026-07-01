@@ -22,7 +22,7 @@ describe("tool window layout helpers", () => {
       },
       rightDock: {
         activeId: undefined,
-        order: [],
+        order: ["queryHistory"],
         width: undefined,
       },
       openIds: ["projectFiles", "databaseSchemas"],
@@ -114,7 +114,7 @@ describe("tool window layout helpers", () => {
       },
       rightDock: {
         activeId: undefined,
-        order: [],
+        order: ["queryHistory"],
         width: undefined,
       },
       openIds: [],
@@ -137,6 +137,10 @@ describe("tool window layout helpers", () => {
           openOnStartup: false,
           defaultSide: "left",
         },
+        queryHistory: {
+          openOnStartup: false,
+          defaultSide: "right",
+        },
       }),
     ).toEqual({
       leftDock: {
@@ -146,7 +150,7 @@ describe("tool window layout helpers", () => {
       },
       rightDock: {
         activeId: undefined,
-        order: ["projectFiles"],
+        order: ["projectFiles", "queryHistory"],
         width: undefined,
       },
       openIds: ["databaseSchemas"],

@@ -12,6 +12,10 @@ import {
   SearchResultsToolWindow,
   type SearchResultsToolWindowProps,
 } from "../components/SearchResultsToolWindow";
+import {
+  QueryHistoryToolWindow,
+  type QueryHistoryToolWindowProps,
+} from "../components/QueryHistoryToolWindow";
 import type {
   ToolWindowDockState,
   ToolWindowDefaults,
@@ -25,6 +29,7 @@ const TOOL_WINDOW_IDS = [
   "projectFiles",
   "databaseSchemas",
   "searchResults",
+  "queryHistory",
 ] as const;
 const TOOL_WINDOW_ID_SET = new Set<ToolWindowId>(TOOL_WINDOW_IDS);
 
@@ -36,6 +41,7 @@ export interface ToolWindowRenderContext {
   projectFiles: ProjectFilesToolWindowProps;
   databaseSchemas: DatabaseSchemasToolWindowProps;
   searchResults: SearchResultsToolWindowProps;
+  queryHistory: QueryHistoryToolWindowProps;
   onOpenConnectionManager: () => void;
 }
 
@@ -85,10 +91,20 @@ const SEARCH_RESULTS_TOOL_WINDOW: ToolWindowDefinition<SearchResultsToolWindowPr
   getProps: (context) => context.searchResults,
 };
 
+const QUERY_HISTORY_TOOL_WINDOW: ToolWindowDefinition<QueryHistoryToolWindowProps> = {
+  id: "queryHistory",
+  title: "Query History",
+  minWidth: TOOL_WINDOW_MIN_WIDTH,
+  defaultWidth: 360,
+  component: QueryHistoryToolWindow,
+  getProps: (context) => context.queryHistory,
+};
+
 export const TOOL_WINDOW_REGISTRY = {
   projectFiles: PROJECT_FILES_TOOL_WINDOW,
   databaseSchemas: DATABASE_SCHEMAS_TOOL_WINDOW,
   searchResults: SEARCH_RESULTS_TOOL_WINDOW,
+  queryHistory: QUERY_HISTORY_TOOL_WINDOW,
 } as unknown as Record<ToolWindowId, ToolWindowDefinition<Record<string, unknown>>>;
 
 export const DEFAULT_TOOL_WINDOW_DEFAULTS: ToolWindowDefaults = {
@@ -103,6 +119,10 @@ export const DEFAULT_TOOL_WINDOW_DEFAULTS: ToolWindowDefaults = {
   searchResults: {
     openOnStartup: false,
     defaultSide: "left",
+  },
+  queryHistory: {
+    openOnStartup: false,
+    defaultSide: "right",
   },
 };
 
@@ -401,6 +421,10 @@ export function normalizeToolWindowDefaults(value: unknown): ToolWindowDefaults 
     searchResults: normalizeToolWindowDefaultSettings(
       input.searchResults,
       DEFAULT_TOOL_WINDOW_DEFAULTS.searchResults,
+    ),
+    queryHistory: normalizeToolWindowDefaultSettings(
+      input.queryHistory,
+      DEFAULT_TOOL_WINDOW_DEFAULTS.queryHistory,
     ),
   };
 }

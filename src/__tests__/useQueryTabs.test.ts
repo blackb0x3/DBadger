@@ -50,6 +50,7 @@ import type {
   AppSettings,
   ConnectionConfig,
   QueryExecutionResult,
+  QueryHistoryEntry,
   ScratchpadSession,
   QueryWorkspaceTab,
 } from "../types";
@@ -107,6 +108,7 @@ const settings: AppSettings = {
       projectFiles: { openOnStartup: false, defaultSide: "left" },
       databaseSchemas: { openOnStartup: false, defaultSide: "left" },
       searchResults: { openOnStartup: false, defaultSide: "left" },
+      queryHistory: { openOnStartup: false, defaultSide: "right" },
     },
     editorResultsPaneRatio: 0.5,
   },
@@ -125,6 +127,13 @@ const settings: AppSettings = {
     restoreExpandedFolders: false,
     findReplaceAutoRefresh: true,
     expandedPaths: [],
+  },
+  queryHistory: {
+    enabled: true,
+    includeRedactedPreview: false,
+    maxEntries: 500,
+    maxAgeDays: 30,
+    entries: [],
   },
   diagnostics: {
     debugConsoleLogging: false,
@@ -495,10 +504,108 @@ describe("useQueryTabs", () => {
     act(() => root.unmount());
   });
 
+  it("records query history metadata on success", async () => {
+    vi.mocked(invokeExecuteQuery).mockResolvedValue(makeTableResult(1));
+    const onQueryHistoryEntry = vi.fn<(entry: QueryHistoryEntry, query: string) => void>();
+
+    let activeTabId: string | undefined = undefined;
+    let addTab!: () => void;
+    let runQuery!: (tabId: string, q: string) => Promise<void>;
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        postgresConnections,
+        "conn-1",
+        undefined,
+        settings,
+        noopToast,
+        false,
+        { onQueryHistoryEntry },
+      );
+      activeTabId = r.activeTabId;
+      addTab = r.addTab;
+      runQuery = r.runQuery;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+
+    act(() => addTab());
+    const tabId = activeTabId ?? "";
+
+    await act(async () => {
+      await runQuery(tabId, "SELECT 1");
+    });
+
+    expect(onQueryHistoryEntry).toHaveBeenCalledTimes(1);
+    expect(onQueryHistoryEntry.mock.calls[0]?.[0]).toMatchObject({
+      connectionId: "conn-1",
+      connectionName: "Test DB",
+      connectionKind: "postgresql",
+      durationMs: 1,
+      resultSetCount: 1,
+      rowCounts: [1],
+      status: "success",
+      source: {
+        kind: "scratchpad",
+        tabId,
+      },
+    });
+    expect(onQueryHistoryEntry.mock.calls[0]?.[0]).not.toHaveProperty("preview");
+    expect(onQueryHistoryEntry.mock.calls[0]?.[1]).toBe("SELECT 1");
+
+    act(() => root.unmount());
+  });
+
+  it("does not record query history when disabled", async () => {
+    vi.mocked(invokeExecuteQuery).mockResolvedValue(makeTableResult(1));
+    const onQueryHistoryEntry = vi.fn();
+
+    let activeTabId: string | undefined = undefined;
+    let addTab!: () => void;
+    let runQuery!: (tabId: string, q: string) => Promise<void>;
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        postgresConnections,
+        "conn-1",
+        undefined,
+        {
+          ...settings,
+          queryHistory: {
+            ...settings.queryHistory,
+            enabled: false,
+          },
+        },
+        noopToast,
+        false,
+        { onQueryHistoryEntry },
+      );
+      activeTabId = r.activeTabId;
+      addTab = r.addTab;
+      runQuery = r.runQuery;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+
+    act(() => addTab());
+    await act(async () => {
+      await runQuery(activeTabId ?? "", "SELECT 1");
+    });
+
+    expect(onQueryHistoryEntry).not.toHaveBeenCalled();
+
+    act(() => root.unmount());
+  });
+
   it("runQuery sets tab execution error on failure", async () => {
     vi.mocked(invokeExecuteQuery).mockRejectedValue(
       new Error("connection refused"),
     );
+    const onQueryHistoryEntry = vi.fn<(entry: QueryHistoryEntry, query: string) => void>();
 
     let activeWorkspaceTab: QueryWorkspaceTab | undefined;
     let isActiveTabRunning = false;
@@ -514,6 +621,7 @@ describe("useQueryTabs", () => {
         settings,
         noopToast,
         false,
+        { onQueryHistoryEntry },
       );
       activeWorkspaceTab = r.activeWorkspaceTab;
       isActiveTabRunning = r.isActiveTabRunning;
@@ -536,6 +644,15 @@ describe("useQueryTabs", () => {
     expect(isActiveTabRunning).toBe(false);
     expect(activeWorkspaceTab?.execution.error).toBe("connection refused");
     expect(activeWorkspaceTab?.execution.result).toBeUndefined();
+    expect(onQueryHistoryEntry).toHaveBeenCalledTimes(1);
+    expect(onQueryHistoryEntry.mock.calls[0]?.[0]).toMatchObject({
+      connectionId: "conn-1",
+      resultSetCount: 0,
+      rowCounts: [],
+      status: "failure",
+      errorMessage: "connection refused",
+    });
+    expect(onQueryHistoryEntry.mock.calls[0]?.[1]).toBe("INVALID SQL");
 
     act(() => root.unmount());
   });

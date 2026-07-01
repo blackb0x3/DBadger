@@ -55,6 +55,11 @@ function makeCommandContext(
         open: false,
         side: "left",
       },
+      queryHistory: {
+        label: "Query History",
+        open: false,
+        side: "right",
+      },
     },
     actions: {
       file: {
@@ -236,6 +241,40 @@ describe("command registry", () => {
       kind: "action",
       checked: false,
     });
+  });
+
+  it("routes query history tool-window commands through tool-window actions", async () => {
+    const toggle = vi.fn();
+    const move = vi.fn();
+    const context = makeCommandContext({
+      toolWindows: {
+        ...makeCommandContext().toolWindows,
+        queryHistory: {
+          label: "Query History",
+          open: true,
+          side: "right",
+        },
+      },
+      actions: {
+        ...makeCommandContext().actions,
+        toolWindows: {
+          toggle,
+          move,
+        },
+      },
+    });
+
+    const menu = buildAppMenuModel(context);
+    expect(findMenuEntry(menu, "view.toolWindow.queryHistory.toggle")).toMatchObject({
+      kind: "action",
+      checked: true,
+    });
+
+    await runAppCommand("view.toolWindow.queryHistory.toggle", context);
+    await runAppCommand("view.toolWindow.queryHistory.moveLeft", context);
+
+    expect(toggle).toHaveBeenCalledWith("queryHistory");
+    expect(move).toHaveBeenCalledWith("queryHistory", "left");
   });
 
   it("routes run selection through the editor bridge when available", async () => {

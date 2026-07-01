@@ -1,11 +1,13 @@
 import { useCallback, useRef } from "react";
 import { invokeCancelQuery, invokeExecuteQuery } from "../lib/ipc";
 import { logger, redactConnectionMetadata } from "../lib/logger";
+import { createQueryHistoryEntry } from "../lib/queryHistory";
 import { createInitialResultsUiState } from "../lib/queryWorkspace";
 import type {
   AppSettings,
   AppToast,
   ConnectionConfig,
+  QueryHistoryEntry,
   QueryWorkspaceTab,
 } from "../types";
 import { extractErrorMessage } from "../types";
@@ -17,6 +19,7 @@ export function useQueryExecution(
   settings: AppSettings,
   pushToast: (toast: Omit<AppToast, "id">) => void,
   setWorkspaceTabs: React.Dispatch<React.SetStateAction<QueryWorkspaceTab[]>>,
+  onQueryHistoryEntry?: (entry: QueryHistoryEntry, query: string) => void,
 ) {
   const executionSequenceRef = useRef(0);
   const workspaceTabsRef = useRef(workspaceTabs);
@@ -86,6 +89,7 @@ export function useQueryExecution(
 
     executionSequenceRef.current += 1;
     const executionId = `${tab.id}:${executionSequenceRef.current}`;
+    const startedAtMs = performance.now();
     logger.info("query.execute.start", {
       tabId: tab.id,
       queryLength: query.length,
@@ -126,6 +130,21 @@ export function useQueryExecution(
         ),
         ...redactConnectionMetadata(connection),
       });
+      if (settingsSnapshot.queryHistory.enabled) {
+        onQueryHistoryEntry?.(
+          createQueryHistoryEntry({
+            connection,
+            tab,
+            query,
+            status: "success",
+            durationMs: result.executionTimeMs,
+            result,
+            includeRedactedPreview:
+              settingsSnapshot.queryHistory.includeRedactedPreview,
+          }),
+          query,
+        );
+      }
 
       setWorkspaceTabs((current) =>
         current.map((entry) => {
@@ -151,6 +170,7 @@ export function useQueryExecution(
         }),
       );
     } catch (error) {
+      const errorMessage = extractErrorMessage(error);
       logger.error("query.execute.failed", {
         tabId: tab.id,
         executionId,
@@ -158,6 +178,21 @@ export function useQueryExecution(
         ...redactConnectionMetadata(connection),
         error,
       });
+      if (settingsSnapshot.queryHistory.enabled) {
+        onQueryHistoryEntry?.(
+          createQueryHistoryEntry({
+            connection,
+            tab,
+            query,
+            status: "failure",
+            durationMs: performance.now() - startedAtMs,
+            errorMessage,
+            includeRedactedPreview:
+              settingsSnapshot.queryHistory.includeRedactedPreview,
+          }),
+          query,
+        );
+      }
       setWorkspaceTabs((current) =>
         current.map((entry) =>
           entry.tab.id === tab.id &&
@@ -167,7 +202,7 @@ export function useQueryExecution(
                 execution: {
                   ...entry.execution,
                   status: "idle",
-                  error: extractErrorMessage(error),
+                  error: errorMessage,
                   executionId: undefined,
                 },
               }
@@ -175,7 +210,7 @@ export function useQueryExecution(
         ),
       );
     }
-  }, [setWorkspaceTabs]);
+  }, [onQueryHistoryEntry, setWorkspaceTabs]);
 
   const cancelQuery = useCallback(async (tabId: string) => {
     try {

@@ -3,6 +3,7 @@ import type {
   AppSettings,
   AppToast,
   ConnectionConfig,
+  QueryHistoryEntry,
 } from "../types";
 import { useTabLifecycle, type CloseTabOptions } from "./useTabLifecycle";
 import { useFileOperations } from "./useFileOperations";
@@ -18,6 +19,7 @@ export function useQueryTabs(
   callbacks?: {
     onFileOpened?: (file: { path: string; name: string }) => void;
     onFileSaved?: (file: { path: string; name: string }) => void;
+    onQueryHistoryEntry?: (entry: QueryHistoryEntry, query: string) => void;
   },
 ) {
   const lifecycle = useTabLifecycle(
@@ -46,6 +48,7 @@ export function useQueryTabs(
     settings,
     pushToast,
     lifecycle.setWorkspaceTabs,
+    callbacks?.onQueryHistoryEntry,
   );
   const { closeTabWithConfirm } = fileOps;
   const { closeTab: closeLifecycleTab } = lifecycle;

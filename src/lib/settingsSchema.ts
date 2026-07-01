@@ -1026,6 +1026,92 @@ export const SETTINGS_TREE: SettingsTreeNode[] = [
                   },
                 ],
               },
+              {
+                id: "layout.tool-windows.defaults.search-results",
+                title: "Find + Replace",
+                description: "Choose how the Find + Replace tool window should appear in a fresh workspace layout.",
+                fields: [
+                  {
+                    kind: "choice",
+                    id: "layout.tool-windows.defaults.search-results.visibility",
+                    label: "Open Find + Replace on startup",
+                    path: "layout.toolWindowDefaults.searchResults.openOnStartup",
+                    options: [
+                      {
+                        value: true,
+                        title: "Open on startup",
+                        description: "Include Find + Replace in the initial workspace layout.",
+                      },
+                      {
+                        value: false,
+                        title: "Keep closed on startup",
+                        description: "Leave Find + Replace hidden until you open it manually.",
+                      },
+                    ],
+                  },
+                  {
+                    kind: "choice",
+                    id: "layout.tool-windows.defaults.search-results.side",
+                    label: "Default side",
+                    path: "layout.toolWindowDefaults.searchResults.defaultSide",
+                    options: [
+                      {
+                        value: "left",
+                        title: "Left side",
+                        description: "Dock Find + Replace on the left in fresh layouts.",
+                      },
+                      {
+                        value: "right",
+                        title: "Right side",
+                        description: "Dock Find + Replace on the right in fresh layouts.",
+                      },
+                    ],
+                  },
+                ],
+              },
+              {
+                id: "layout.tool-windows.defaults.query-history",
+                title: "Query History",
+                description: "Choose how the Query History tool window should appear in a fresh workspace layout.",
+                fields: [
+                  {
+                    kind: "choice",
+                    id: "layout.tool-windows.defaults.query-history.visibility",
+                    label: "Open Query History on startup",
+                    path: "layout.toolWindowDefaults.queryHistory.openOnStartup",
+                    options: [
+                      {
+                        value: true,
+                        title: "Open on startup",
+                        description: "Include Query History in the initial workspace layout.",
+                      },
+                      {
+                        value: false,
+                        title: "Keep closed on startup",
+                        description: "Leave Query History hidden until you open it manually.",
+                      },
+                    ],
+                  },
+                  {
+                    kind: "choice",
+                    id: "layout.tool-windows.defaults.query-history.side",
+                    label: "Default side",
+                    path: "layout.toolWindowDefaults.queryHistory.defaultSide",
+                    options: [
+                      {
+                        value: "right",
+                        title: "Right side",
+                        description: "Dock Query History on the right in fresh layouts.",
+                      },
+                      {
+                        value: "left",
+                        title: "Left side",
+                        description: "Dock Query History on the left in fresh layouts.",
+                      },
+                    ],
+                  },
+                ],
+              },
             ],
           },
         ],
@@ -1326,6 +1412,100 @@ export const SETTINGS_TREE: SettingsTreeNode[] = [
                     ],
                   },
                 ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    kind: "category",
+    id: "query-history",
+    title: "Query History",
+    description:
+      "Control automatic query execution history, preview redaction, and local retention.",
+    keywords: ["query history", "history", "privacy", "retention", "redaction"],
+    children: [
+      {
+        kind: "page",
+        id: "query-history.retention",
+        title: "History retention",
+        description:
+          "Choose whether DBadger records safe execution metadata and how long entries are kept.",
+        keywords: ["query history", "save history", "redacted preview", "max entries", "max age"],
+        sections: [
+          {
+            id: "query-history.retention.privacy",
+            title: "Privacy",
+            description:
+              "History stores safe metadata by default. Raw query text is not saved.",
+            fields: [
+              {
+                kind: "choice",
+                id: "query-history.retention.privacy.enabled",
+                label: "Query History",
+                path: "queryHistory.enabled",
+                options: [
+                  {
+                    value: true,
+                    title: "Record history",
+                    description:
+                      "Save safe query execution metadata for the Query History tool window.",
+                  },
+                  {
+                    value: false,
+                    title: "Do not record history",
+                    description:
+                      "Stop saving Query History entries and clear persisted entries during normalization.",
+                  },
+                ],
+              },
+              {
+                kind: "choice",
+                id: "query-history.retention.privacy.preview",
+                label: "Redacted previews",
+                path: "queryHistory.includeRedactedPreview",
+                options: [
+                  {
+                    value: false,
+                    title: "Metadata only",
+                    description:
+                      "Do not store query previews in history entries.",
+                  },
+                  {
+                    value: true,
+                    title: "Store redacted previews",
+                    description:
+                      "Store a short preview after removing literals, URLs, comments, and credential-looking values.",
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            id: "query-history.retention.limits",
+            title: "Retention limits",
+            description:
+              "Entries are pruned by both count and age whenever history is saved or loaded.",
+            fields: [
+              {
+                kind: "number",
+                id: "query-history.retention.limits.max-entries",
+                label: "Maximum saved queries",
+                path: "queryHistory.maxEntries",
+                min: 10,
+                max: 5000,
+                step: 10,
+              },
+              {
+                kind: "number",
+                id: "query-history.retention.limits.max-age",
+                label: "Maximum age in days",
+                path: "queryHistory.maxAgeDays",
+                min: 1,
+                max: 365,
+                step: 1,
               },
             ],
           },

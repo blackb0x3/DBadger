@@ -27,7 +27,11 @@ export type ResultExportFileFormat = "csv" | "json";
 export type DefaultNewTabConnectionMode = "active" | "none";
 export type ResultsInitialActivePane = "firstResult" | "logs";
 export type ProjectFileFilterMode = "all" | "queryFiles";
-export type ToolWindowId = "projectFiles" | "databaseSchemas" | "searchResults";
+export type ToolWindowId =
+  | "projectFiles"
+  | "databaseSchemas"
+  | "searchResults"
+  | "queryHistory";
 export type ToolWindowSide = "left" | "right";
 export type AppColorScheme =
   | "dbadger-dark"
@@ -187,6 +191,7 @@ export interface AppSettings {
     findReplaceAutoRefresh: boolean;
     expandedPaths: string[];
   };
+  queryHistory: QueryHistorySettings;
   diagnostics: {
     debugConsoleLogging: boolean;
   };
@@ -226,7 +231,7 @@ type PathsOf<T, P extends string = ""> = T extends object
 export type AppSettingsPath = PathsOf<AppSettings>;
 
 export interface StoredAppSettings {
-  version: 6;
+  version: 7;
   settings: Partial<AppSettings>;
 }
 
@@ -338,6 +343,44 @@ export interface QueryTab {
   query: string;
   source: QueryTabSource;
   savedQuery?: string;
+}
+
+export type QueryHistoryStatus = "success" | "failure";
+
+export type QueryHistorySourceRef =
+  | {
+      kind: "scratchpad";
+      tabId: string;
+      tabTitle: string;
+    }
+  | {
+      kind: "file";
+      tabId: string;
+      tabTitle: string;
+      path: string;
+    };
+
+export interface QueryHistoryEntry {
+  id: string;
+  connectionId: string;
+  connectionName: string;
+  connectionKind: DatabaseKind;
+  executedAt: string;
+  durationMs: number;
+  resultSetCount: number;
+  rowCounts: Array<number | null>;
+  status: QueryHistoryStatus;
+  preview?: string;
+  errorMessage?: string;
+  source: QueryHistorySourceRef;
+}
+
+export interface QueryHistorySettings {
+  enabled: boolean;
+  includeRedactedPreview: boolean;
+  maxEntries: number;
+  maxAgeDays: number;
+  entries: QueryHistoryEntry[];
 }
 
 export interface ConnectionTestResult {

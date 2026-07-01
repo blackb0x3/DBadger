@@ -48,6 +48,7 @@ const TOOL_WINDOW_IDS = [
   "projectFiles",
   "databaseSchemas",
   "searchResults",
+  "queryHistory",
 ] as const;
 const RECENT_FILE_COMMAND_PREFIX = "file.recentFiles.open::";
 const RECENT_PROJECT_COMMAND_PREFIX = "file.recentProjects.open::";
@@ -341,6 +342,30 @@ const APP_COMMAND_DEFINITIONS: AppCommandDefinition[] = [
     },
   },
   {
+    id: "view.toolWindow.queryHistory.toggle",
+    label: "Show Query History",
+    isChecked: (context) => context.toolWindows.queryHistory.open,
+    run: (context) => {
+      context.actions.toolWindows.toggle("queryHistory");
+    },
+  },
+  {
+    id: "view.toolWindow.queryHistory.moveLeft",
+    label: "Move Left",
+    isEnabled: (context) => context.toolWindows.queryHistory.side !== "left",
+    run: (context) => {
+      context.actions.toolWindows.move("queryHistory", "left");
+    },
+  },
+  {
+    id: "view.toolWindow.queryHistory.moveRight",
+    label: "Move Right",
+    isEnabled: (context) => context.toolWindows.queryHistory.side !== "right",
+    run: (context) => {
+      context.actions.toolWindows.move("queryHistory", "right");
+    },
+  },
+  {
     id: "view.appearance.increaseFontSize",
     label: "Increase Font Size",
     isEnabled: (context) => context.settings.editor.fontSize < MAX_EDITOR_FONT_SIZE,
@@ -569,7 +594,9 @@ const MENU_LAYOUT: MenuLayoutTab[] = [
                       ? "Project Files"
                       : id === "databaseSchemas"
                         ? "Database Schemas"
-                        : "Find + Replace",
+                        : id === "searchResults"
+                          ? "Find + Replace"
+                          : "Query History",
                   sections: [
                     {
                       items: [

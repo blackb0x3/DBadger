@@ -109,6 +109,30 @@ describe("loadAppSettings", () => {
     expect(result.diagnostics.debugConsoleLogging).toBe(true);
   });
 
+  it("migrates version 6 settings with query history defaults", async () => {
+    mockExists.mockResolvedValue(true);
+    mockReadTextFile.mockResolvedValue(
+      JSON.stringify({
+        version: 6,
+        settings: {
+          diagnostics: {
+            debugConsoleLogging: true,
+          },
+        },
+      }),
+    );
+
+    const result = await loadAppSettings();
+
+    expect(result.queryHistory).toMatchObject({
+      enabled: true,
+      includeRedactedPreview: false,
+      maxEntries: 500,
+      maxAgeDays: 30,
+      entries: [],
+    });
+  });
+
   it("defaults malformed debug logging settings", async () => {
     mockExists.mockResolvedValue(true);
     mockReadTextFile.mockResolvedValue(
@@ -299,7 +323,7 @@ describe("loadAppSettings", () => {
       },
       rightDock: {
         activeId: "projectFiles",
-        order: ["projectFiles", "databaseSchemas"],
+        order: ["projectFiles", "databaseSchemas", "queryHistory"],
         width: 420,
       },
       openIds: ["projectFiles", "databaseSchemas"],
@@ -316,6 +340,10 @@ describe("loadAppSettings", () => {
       searchResults: {
         openOnStartup: false,
         defaultSide: "left",
+      },
+      queryHistory: {
+        openOnStartup: false,
+        defaultSide: "right",
       },
     });
     expect(result.layout.editorResultsPaneRatio).toBe(0.62);
@@ -382,7 +410,7 @@ describe("loadAppSettings", () => {
       },
       rightDock: {
         activeId: undefined,
-        order: [],
+        order: ["queryHistory"],
         width: undefined,
       },
       openIds: ["projectFiles", "databaseSchemas"],
@@ -705,6 +733,10 @@ describe("loadAppSettings", () => {
         openOnStartup: false,
         defaultSide: "left",
       },
+      queryHistory: {
+        openOnStartup: false,
+        defaultSide: "right",
+      },
     });
     expect(result.results.showRowNumbers).toBe(true);
     expect(result.workspace.confirmBeforeClosingDirtyTabs).toBe(true);
@@ -750,7 +782,7 @@ describe("loadAppSettings", () => {
       },
       rightDock: {
         activeId: undefined,
-        order: [],
+        order: ["queryHistory"],
         width: undefined,
       },
       openIds: ["projectFiles", "databaseSchemas"],
@@ -793,7 +825,7 @@ describe("loadAppSettings", () => {
       },
       rightDock: {
         activeId: undefined,
-        order: [],
+        order: ["queryHistory"],
         width: undefined,
       },
       openIds: ["projectFiles", "databaseSchemas"],
@@ -953,13 +985,13 @@ describe("settings persistence version", () => {
     vi.clearAllMocks();
   });
 
-  it("writes version 6 during normal saves", async () => {
+  it("writes version 7 during normal saves", async () => {
     await saveAppSettings(DEFAULT_APP_SETTINGS);
 
     const payload = JSON.parse(
       mockWriteTextFile.mock.calls[0]?.[1] as string,
     ) as { version: number };
-    expect(payload.version).toBe(6);
+    expect(payload.version).toBe(7);
   });
 
   it("writes a true debug logging setting during normal saves", async () => {
@@ -976,7 +1008,7 @@ describe("settings persistence version", () => {
     expect(payload.settings.diagnostics?.debugConsoleLogging).toBe(true);
   });
 
-  it("writes version 6 during settings export", async () => {
+  it("writes version 7 during settings export", async () => {
     mockSave.mockResolvedValue("/tmp/dbadger-settings.json");
 
     await exportAppSettings(DEFAULT_APP_SETTINGS);
@@ -986,7 +1018,7 @@ describe("settings persistence version", () => {
     const payload = JSON.parse(
       lastCall?.[1] as string,
     ) as { version: number };
-    expect(payload.version).toBe(6);
+    expect(payload.version).toBe(7);
   });
 });
 

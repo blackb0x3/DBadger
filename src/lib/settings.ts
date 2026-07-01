@@ -13,6 +13,10 @@ import {
 } from "./appearance";
 import { logger } from "./logger";
 import {
+  DEFAULT_QUERY_HISTORY_SETTINGS,
+  normalizeQueryHistorySettings,
+} from "./queryHistory";
+import {
   DEFAULT_TOOL_WINDOW_DEFAULTS,
   createDefaultToolWindowLayout,
   migrateLegacyNavigatorPaneRatio,
@@ -29,6 +33,7 @@ import type {
   EditorRenderWhitespaceMode,
   EditorWordWrapMode,
   ProjectFileFilterMode,
+  QueryHistorySettings,
   QueryResultOutputFormat,
   ResultsInitialActivePane,
   RecentFileEntry,
@@ -45,7 +50,7 @@ import type {
 
 const STORAGE_DIR = "dbadger";
 const SETTINGS_FILE = `${STORAGE_DIR}/settings.json`;
-const CURRENT_SETTINGS_VERSION = 6;
+const CURRENT_SETTINGS_VERSION = 7;
 const MAX_RECENT_ITEMS = 10;
 
 const DEFAULT_RESULT_OUTPUT_FORMATS: Record<DatabaseKind, QueryResultOutputFormat> = {
@@ -89,6 +94,7 @@ export interface AppSettingsPatch {
   notifications?: Partial<AppSettings["notifications"]>;
   appearance?: Partial<AppSettings["appearance"]>;
   project?: Partial<AppSettings["project"]>;
+  queryHistory?: Partial<QueryHistorySettings>;
   diagnostics?: Partial<AppSettings["diagnostics"]>;
   recentFiles?: AppSettings["recentFiles"];
   recentProjects?: AppSettings["recentProjects"];
@@ -115,6 +121,7 @@ interface AppSettingsInput {
   notifications?: Partial<AppSettings["notifications"]>;
   appearance?: Partial<AppSettings["appearance"]>;
   project?: Partial<AppSettings["project"]>;
+  queryHistory?: unknown;
   diagnostics?: Partial<AppSettings["diagnostics"]>;
   recentFiles?: unknown;
   recentProjects?: unknown;
@@ -177,6 +184,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     findReplaceAutoRefresh: true,
     expandedPaths: [],
   },
+  queryHistory: DEFAULT_QUERY_HISTORY_SETTINGS,
   diagnostics: {
     debugConsoleLogging: false,
   },
@@ -306,6 +314,10 @@ export function applyAppSettingsPatch(
                 ...current.layout.toolWindowDefaults.searchResults,
                 ...patch.layout.toolWindowDefaults.searchResults,
               },
+              queryHistory: {
+                ...current.layout.toolWindowDefaults.queryHistory,
+                ...patch.layout.toolWindowDefaults.queryHistory,
+              },
             }
           : {}),
       },
@@ -322,6 +334,11 @@ export function applyAppSettingsPatch(
       ...current.project,
       ...patch.project,
       expandedPaths: patch.project?.expandedPaths ?? current.project.expandedPaths,
+    },
+    queryHistory: {
+      ...current.queryHistory,
+      ...patch.queryHistory,
+      entries: patch.queryHistory?.entries ?? current.queryHistory.entries,
     },
     diagnostics: {
       ...current.diagnostics,
@@ -369,6 +386,9 @@ export function makeResetAppSettings(context?: {
         searchResults: {
           ...DEFAULT_APP_SETTINGS.layout.toolWindowDefaults.searchResults,
         },
+        queryHistory: {
+          ...DEFAULT_APP_SETTINGS.layout.toolWindowDefaults.queryHistory,
+        },
       },
     },
     notifications: { ...DEFAULT_APP_SETTINGS.notifications },
@@ -376,6 +396,10 @@ export function makeResetAppSettings(context?: {
     project: {
       ...DEFAULT_APP_SETTINGS.project,
       expandedPaths: [...(context?.expandedPaths ?? [])],
+    },
+    queryHistory: {
+      ...DEFAULT_APP_SETTINGS.queryHistory,
+      entries: [],
     },
     diagnostics: { ...DEFAULT_APP_SETTINGS.diagnostics },
     recentFiles: [],
@@ -491,6 +515,10 @@ export function getAppSettingValue(
       return settings.layout.toolWindowDefaults.searchResults.openOnStartup;
     case "layout.toolWindowDefaults.searchResults.defaultSide":
       return settings.layout.toolWindowDefaults.searchResults.defaultSide;
+    case "layout.toolWindowDefaults.queryHistory.openOnStartup":
+      return settings.layout.toolWindowDefaults.queryHistory.openOnStartup;
+    case "layout.toolWindowDefaults.queryHistory.defaultSide":
+      return settings.layout.toolWindowDefaults.queryHistory.defaultSide;
     case "layout.editorResultsPaneRatio":
       return settings.layout.editorResultsPaneRatio;
     case "notifications.maxVisibleToasts":
@@ -511,6 +539,14 @@ export function getAppSettingValue(
       return settings.project.restoreExpandedFolders;
     case "project.findReplaceAutoRefresh":
       return settings.project.findReplaceAutoRefresh;
+    case "queryHistory.enabled":
+      return settings.queryHistory.enabled;
+    case "queryHistory.includeRedactedPreview":
+      return settings.queryHistory.includeRedactedPreview;
+    case "queryHistory.maxEntries":
+      return settings.queryHistory.maxEntries;
+    case "queryHistory.maxAgeDays":
+      return settings.queryHistory.maxAgeDays;
     case "diagnostics.debugConsoleLogging":
       return settings.diagnostics.debugConsoleLogging;
     default:
@@ -767,6 +803,20 @@ export function setAppSettingValue(
         "defaultSide",
         normalizeToolWindowDefaultSide(String(value)),
       );
+    case "layout.toolWindowDefaults.queryHistory.openOnStartup":
+      return withToolWindowDefault(
+        settings,
+        "queryHistory",
+        "openOnStartup",
+        Boolean(value),
+      );
+    case "layout.toolWindowDefaults.queryHistory.defaultSide":
+      return withToolWindowDefault(
+        settings,
+        "queryHistory",
+        "defaultSide",
+        normalizeToolWindowDefaultSide(String(value)),
+      );
     case "layout.editorResultsPaneRatio":
       return {
         ...settings,
@@ -847,6 +897,38 @@ export function setAppSettingValue(
           findReplaceAutoRefresh: Boolean(value),
         },
       };
+    case "queryHistory.enabled":
+      return {
+        ...settings,
+        queryHistory: normalizeQueryHistorySettings({
+          ...settings.queryHistory,
+          enabled: Boolean(value),
+        }),
+      };
+    case "queryHistory.includeRedactedPreview":
+      return {
+        ...settings,
+        queryHistory: normalizeQueryHistorySettings({
+          ...settings.queryHistory,
+          includeRedactedPreview: Boolean(value),
+        }),
+      };
+    case "queryHistory.maxEntries":
+      return {
+        ...settings,
+        queryHistory: normalizeQueryHistorySettings({
+          ...settings.queryHistory,
+          maxEntries: value,
+        }),
+      };
+    case "queryHistory.maxAgeDays":
+      return {
+        ...settings,
+        queryHistory: normalizeQueryHistorySettings({
+          ...settings.queryHistory,
+          maxAgeDays: value,
+        }),
+      };
     case "diagnostics.debugConsoleLogging":
       return {
         ...settings,
@@ -878,7 +960,7 @@ function normalizeStoredSettings(data: unknown): AppSettings {
 
   const obj = data as Record<string, unknown>;
   if (
-    (obj.version === 6 || obj.version === 5 || obj.version === 4) &&
+    (obj.version === 7 || obj.version === 6 || obj.version === 5 || obj.version === 4) &&
     typeof obj.settings === "object" &&
     obj.settings !== null
   ) {
@@ -1123,6 +1205,7 @@ function normalizeAppSettings(
       ),
       expandedPaths: normalizeExpandedPaths(settings?.project?.expandedPaths),
     },
+    queryHistory: normalizeQueryHistorySettings(settings?.queryHistory),
     diagnostics: {
       debugConsoleLogging: normalizeDebugConsoleLogging(
         settings?.diagnostics?.debugConsoleLogging,
