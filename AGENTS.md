@@ -122,9 +122,10 @@ patterns. For any new IPC payload:
 
 ### Preserve settings compatibility
 
-Settings currently migrate through version 5. Version 4 includes dock-scoped
+Settings currently migrate through version 6. Version 4 includes dock-scoped
 tool-window widths rather than per-tool-window widths. Version 5 adds the
-project Find + Replace auto-refresh preference.
+project Find + Replace auto-refresh preference. Version 6 adds diagnostics
+debug console logging settings.
 
 When changing persisted settings:
 

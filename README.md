@@ -28,25 +28,27 @@ A desktop query workbench for SQL, document, and graph databases. DBadger lets y
 ### Query editor
 
 - Monaco editor (the same engine as VS Code) with syntax highlighting for SQL, Cypher, and JSON
+- Schema-aware autocomplete for SQL objects, MongoDB collections/fields, and Neo4j labels, relationship types, and properties
 - Multi-statement script execution with per-statement timing and a dedicated Logs tab
 - Run full script or run selected text — `Ctrl+Enter` / `Cmd+Enter`
 - Configurable word wrap, line numbers, minimap, font ligatures, font size, and tab size
 
 ### Result views
 
-- **Table** — virtualised, paginated grid with sortable columns and optional type annotations for SQL databases
+- **Table** — virtualised, paginated grid with sortable/filterable columns, row numbers, and optional SQL type annotations
 - **JSON** — collapsible tree for document and Cypher results
 - **Graph** — node-and-edge visualisation for Neo4j queries that return `Node`, `Relationship`, or `Path` values
 
 ### Export
 
-- Copy result set as CSV or export to file; exports include the complete result set, not only the visible page
-- Export as JSON from any result view
+- Copy result set as CSV or export CSV/JSON to file; exports include the complete result set, not only the visible page
+- CSV exports neutralize spreadsheet formula prefixes in cell values
 - Export app settings as a backup
 
 ### Schema browser
 
 - Lazy-loaded tree of tables, views, functions, stored procedures, collections, labels, and relationship types
+- Column, MongoDB field, and Neo4j property nodes include data type details when available
 - Per-connection refresh without restarting the app
 
 ### Connection manager
@@ -59,8 +61,9 @@ A desktop query workbench for SQL, document, and graph databases. DBadger lets y
 
 - Multiple query tabs with dirty-state tracking and unsaved-changes prompts
 - File-based tabs open `.sql` / `.cypher` / `.json` files directly from disk
-- Project file browser with hidden-file toggle and query-file filter mode
+- Project file browser with hidden-file toggle, query-file filter mode, and file/folder create, rename, duplicate, delete, copy path, and reveal actions
 - Find + Replace — regex search and previewed replacements across the project
+- Optional launch restore for the previous project and scratchpad tabs
 
 ### Appearance
 
