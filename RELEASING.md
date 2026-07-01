@@ -40,7 +40,10 @@ See https://semver.org for the full specification.
    git push origin main --tags
    ```
 
-   Pushing the tag triggers the `release` workflow in GitHub Actions.
+   Pushing the tag triggers the `release` workflow in GitHub Actions. The same
+   workflow can also be run manually with `workflow_dispatch` for a
+   cross-platform artifact dry run; manual runs build and upload artifacts but
+   do not create a GitHub Release.
 
 6. **Monitor the release workflow**
 
@@ -57,7 +60,7 @@ See https://semver.org for the full specification.
    - The release is listed as a pre-release named `DBadger v<new-version> (Alpha)`.
    - All expected artifacts are attached:
      - Linux: `.deb`, `.rpm`, `.AppImage`
-     - macOS: `.dmg`, `.app.tar.gz`
+     - macOS: `.dmg`
      - Windows: `.msi`, `.exe` (NSIS installer)
 
 ## Optional: code signing
