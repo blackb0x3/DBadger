@@ -122,6 +122,38 @@ describe("searchProjectFiles", () => {
     });
   });
 
+  it("passes project visibility and file filter settings to every directory scan", async () => {
+    mockReadProjectEntries.mockImplementation(async (path: string) => {
+      if (path === "/tmp/project") {
+        return [
+          { name: "queries", path: "/tmp/project/queries", kind: "directory" },
+        ];
+      }
+
+      return [];
+    });
+
+    const result = await searchProjectFiles("/tmp/project", "orders", {
+      showHiddenFiles: false,
+      fileFilterMode: "queryFiles",
+    });
+
+    expect(result).toEqual({
+      files: [],
+      scannedFileCount: 0,
+      matchedFileCount: 0,
+      totalMatchCount: 0,
+    });
+    expect(mockReadProjectEntries).toHaveBeenCalledWith("/tmp/project", {
+      showHiddenFiles: false,
+      fileFilterMode: "queryFiles",
+    });
+    expect(mockReadProjectEntries).toHaveBeenCalledWith("/tmp/project/queries", {
+      showHiddenFiles: false,
+      fileFilterMode: "queryFiles",
+    });
+  });
+
   it("stops when the search is aborted", async () => {
     const controller = new AbortController();
 

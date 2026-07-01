@@ -48,6 +48,35 @@ describe("readProjectEntries", () => {
     ]);
   });
 
+  it("includes hidden entries when requested while preserving query-file filtering", async () => {
+    mockReadDir.mockResolvedValue([
+      { name: ".git", isDirectory: true, isFile: false },
+      { name: ".cache", isDirectory: true, isFile: false },
+      { name: "queries", isDirectory: true, isFile: false },
+      { name: ".env", isDirectory: false, isFile: true },
+      { name: ".maintenance.sql", isDirectory: false, isFile: true },
+      { name: "readme.md", isDirectory: false, isFile: true },
+      { name: "query.sql", isDirectory: false, isFile: true },
+    ] as never);
+
+    const result = await readProjectEntries("/tmp/project", {
+      showHiddenFiles: true,
+      fileFilterMode: "queryFiles",
+    });
+
+    expect(result).toEqual([
+      { name: ".cache", path: "/tmp/project/.cache", kind: "directory" },
+      { name: ".git", path: "/tmp/project/.git", kind: "directory" },
+      { name: "queries", path: "/tmp/project/queries", kind: "directory" },
+      {
+        name: ".maintenance.sql",
+        path: "/tmp/project/.maintenance.sql",
+        kind: "file",
+      },
+      { name: "query.sql", path: "/tmp/project/query.sql", kind: "file" },
+    ]);
+  });
+
   it("keeps all visible files when using the all-files filter", async () => {
     mockReadDir.mockResolvedValue([
       { name: "b.sql", isDirectory: false, isFile: true },
