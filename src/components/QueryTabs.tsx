@@ -14,6 +14,7 @@ import {
 } from "../lib/commands/editorBridge";
 import type { EditorCommandBridge } from "../lib/commands/types";
 import { configureMonaco } from "../lib/monaco";
+import { logger, redactConnectionMetadata } from "../lib/logger";
 import {
   databaseLabel,
   getLanguageForConnection,
@@ -107,7 +108,10 @@ function CompletionPrewarmStatus({
     configureConnectionContext: true,
     clearContextOnMissingConnection: true,
     onError: (error) => {
-      console.error("[completions] failed to load schema entities", error);
+      logger.warn("completions.prewarm.failed", {
+        error,
+        ...(activeConnection ? redactConnectionMetadata(activeConnection) : {}),
+      });
     },
   });
 
@@ -265,10 +269,15 @@ export const QueryTabs = memo(function QueryTabs({
 
   const handleBeforeMount: BeforeMount = (monaco) => {
     configureMonaco(monaco);
+    logger.info("monaco.beforeMount.configured");
   };
 
   const handleMount: OnMount = (editor, monaco) => {
     editorInstanceRef.current = editor;
+    logger.info("monaco.editor.mounted", {
+      tabId: activeTabRef.current?.id,
+      language: getLanguageForConnection(activeConnection),
+    });
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
       runActiveQuery();
     });

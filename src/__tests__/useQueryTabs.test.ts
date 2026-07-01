@@ -126,6 +126,9 @@ const settings: AppSettings = {
     findReplaceAutoRefresh: true,
     expandedPaths: [],
   },
+  diagnostics: {
+    debugConsoleLogging: false,
+  },
   recentFiles: [],
   recentProjects: [],
   activeProjectRootPath: undefined,

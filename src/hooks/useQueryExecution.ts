@@ -1,5 +1,6 @@
 import { useCallback, useRef } from "react";
 import { invokeCancelQuery, invokeExecuteQuery } from "../lib/ipc";
+import { logger, redactConnectionMetadata } from "../lib/logger";
 import { createInitialResultsUiState } from "../lib/queryWorkspace";
 import type {
   AppSettings,
@@ -85,6 +86,12 @@ export function useQueryExecution(
 
     executionSequenceRef.current += 1;
     const executionId = `${tab.id}:${executionSequenceRef.current}`;
+    logger.info("query.execute.start", {
+      tabId: tab.id,
+      queryLength: query.length,
+      rowLimit: settingsSnapshot.results.rowLimit,
+      ...redactConnectionMetadata(connection),
+    });
 
     setWorkspaceTabs((current) =>
       current.map((entry) =>
@@ -109,6 +116,16 @@ export function useQueryExecution(
         settingsSnapshot.results.rowLimit,
         tab.id,
       );
+      logger.info("query.execute.success", {
+        tabId: tab.id,
+        executionId,
+        executionTimeMs: result.executionTimeMs,
+        resultSetCount: result.resultSets.length,
+        rowCounts: result.resultSets.map((resultSet) =>
+          "rowCount" in resultSet.result ? resultSet.result.rowCount : null,
+        ),
+        ...redactConnectionMetadata(connection),
+      });
 
       setWorkspaceTabs((current) =>
         current.map((entry) => {
@@ -134,6 +151,13 @@ export function useQueryExecution(
         }),
       );
     } catch (error) {
+      logger.error("query.execute.failed", {
+        tabId: tab.id,
+        executionId,
+        queryLength: query.length,
+        ...redactConnectionMetadata(connection),
+        error,
+      });
       setWorkspaceTabs((current) =>
         current.map((entry) =>
           entry.tab.id === tab.id &&
@@ -155,7 +179,9 @@ export function useQueryExecution(
 
   const cancelQuery = useCallback(async (tabId: string) => {
     try {
+      logger.info("query.cancel.requested", { tabId });
       await invokeCancelQuery(tabId);
+      logger.info("query.cancel.sent", { tabId });
     } catch {
       // Best-effort: query may have already finished
     }

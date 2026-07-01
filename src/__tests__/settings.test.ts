@@ -69,6 +69,62 @@ describe("loadAppSettings", () => {
 
     expect(result.layout.toolWindows.leftDock.width).toBe(456);
     expect(result.project.findReplaceAutoRefresh).toBe(true);
+    expect(result.diagnostics.debugConsoleLogging).toBe(false);
+  });
+
+  it("migrates version 5 settings with diagnostics defaults", async () => {
+    mockExists.mockResolvedValue(true);
+    mockReadTextFile.mockResolvedValue(
+      JSON.stringify({
+        version: 5,
+        settings: {
+          editor: {
+            wordWrap: "on",
+          },
+        },
+      }),
+    );
+
+    const result = await loadAppSettings();
+
+    expect(result.editor.wordWrap).toBe("on");
+    expect(result.diagnostics.debugConsoleLogging).toBe(false);
+  });
+
+  it("round-trips a persisted debug logging setting", async () => {
+    mockExists.mockResolvedValue(true);
+    mockReadTextFile.mockResolvedValue(
+      JSON.stringify({
+        version: 6,
+        settings: {
+          diagnostics: {
+            debugConsoleLogging: true,
+          },
+        },
+      }),
+    );
+
+    const result = await loadAppSettings();
+
+    expect(result.diagnostics.debugConsoleLogging).toBe(true);
+  });
+
+  it("defaults malformed debug logging settings", async () => {
+    mockExists.mockResolvedValue(true);
+    mockReadTextFile.mockResolvedValue(
+      JSON.stringify({
+        version: 6,
+        settings: {
+          diagnostics: {
+            debugConsoleLogging: "yes",
+          },
+        },
+      }),
+    );
+
+    const result = await loadAppSettings();
+
+    expect(result.diagnostics.debugConsoleLogging).toBe(false);
   });
 
   it("parses valid version 3 settings with tool-window layout", async () => {
@@ -897,16 +953,30 @@ describe("settings persistence version", () => {
     vi.clearAllMocks();
   });
 
-  it("writes version 5 during normal saves", async () => {
+  it("writes version 6 during normal saves", async () => {
     await saveAppSettings(DEFAULT_APP_SETTINGS);
 
     const payload = JSON.parse(
       mockWriteTextFile.mock.calls[0]?.[1] as string,
     ) as { version: number };
-    expect(payload.version).toBe(5);
+    expect(payload.version).toBe(6);
   });
 
-  it("writes version 5 during settings export", async () => {
+  it("writes a true debug logging setting during normal saves", async () => {
+    await saveAppSettings({
+      ...DEFAULT_APP_SETTINGS,
+      diagnostics: {
+        debugConsoleLogging: true,
+      },
+    });
+
+    const payload = JSON.parse(
+      mockWriteTextFile.mock.calls[0]?.[1] as string,
+    ) as { settings: { diagnostics?: { debugConsoleLogging?: boolean } } };
+    expect(payload.settings.diagnostics?.debugConsoleLogging).toBe(true);
+  });
+
+  it("writes version 6 during settings export", async () => {
     mockSave.mockResolvedValue("/tmp/dbadger-settings.json");
 
     await exportAppSettings(DEFAULT_APP_SETTINGS);
@@ -916,7 +986,7 @@ describe("settings persistence version", () => {
     const payload = JSON.parse(
       lastCall?.[1] as string,
     ) as { version: number };
-    expect(payload.version).toBe(5);
+    expect(payload.version).toBe(6);
   });
 });
 

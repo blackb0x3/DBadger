@@ -11,6 +11,7 @@ import {
   isAppColorScheme,
   isEditorColorScheme,
 } from "./appearance";
+import { logger } from "./logger";
 import {
   DEFAULT_TOOL_WINDOW_DEFAULTS,
   createDefaultToolWindowLayout,
@@ -44,7 +45,7 @@ import type {
 
 const STORAGE_DIR = "dbadger";
 const SETTINGS_FILE = `${STORAGE_DIR}/settings.json`;
-const CURRENT_SETTINGS_VERSION = 5;
+const CURRENT_SETTINGS_VERSION = 6;
 const MAX_RECENT_ITEMS = 10;
 
 const DEFAULT_RESULT_OUTPUT_FORMATS: Record<DatabaseKind, QueryResultOutputFormat> = {
@@ -88,6 +89,7 @@ export interface AppSettingsPatch {
   notifications?: Partial<AppSettings["notifications"]>;
   appearance?: Partial<AppSettings["appearance"]>;
   project?: Partial<AppSettings["project"]>;
+  diagnostics?: Partial<AppSettings["diagnostics"]>;
   recentFiles?: AppSettings["recentFiles"];
   recentProjects?: AppSettings["recentProjects"];
   activeProjectRootPath?: string;
@@ -113,6 +115,7 @@ interface AppSettingsInput {
   notifications?: Partial<AppSettings["notifications"]>;
   appearance?: Partial<AppSettings["appearance"]>;
   project?: Partial<AppSettings["project"]>;
+  diagnostics?: Partial<AppSettings["diagnostics"]>;
   recentFiles?: unknown;
   recentProjects?: unknown;
   activeProjectRootPath?: string;
@@ -174,6 +177,9 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     findReplaceAutoRefresh: true,
     expandedPaths: [],
   },
+  diagnostics: {
+    debugConsoleLogging: false,
+  },
   recentFiles: [],
   recentProjects: [],
   activeProjectRootPath: undefined,
@@ -185,6 +191,7 @@ const EMPTY_STORE: StoredAppSettings = {
 };
 
 export async function loadAppSettings(): Promise<AppSettings> {
+  logger.info("settings.load.start");
   await ensureStorageDir();
   const hasSettingsFile = await exists(SETTINGS_FILE, {
     baseDir: BaseDirectory.AppConfig,
@@ -194,6 +201,9 @@ export async function loadAppSettings(): Promise<AppSettings> {
     await writeTextFile(SETTINGS_FILE, JSON.stringify(EMPTY_STORE, null, 2), {
       baseDir: BaseDirectory.AppConfig,
     });
+    logger.info("settings.load.defaultsCreated", {
+      version: CURRENT_SETTINGS_VERSION,
+    });
     return DEFAULT_APP_SETTINGS;
   }
 
@@ -201,10 +211,19 @@ export async function loadAppSettings(): Promise<AppSettings> {
     baseDir: BaseDirectory.AppConfig,
   });
   const parsed: unknown = JSON.parse(raw);
-  return normalizeStoredSettings(parsed);
+  const normalized = normalizeStoredSettings(parsed);
+  logger.info("settings.load.success", {
+    version: getStoredSettingsVersion(parsed),
+    debugConsoleLogging: normalized.diagnostics.debugConsoleLogging,
+  });
+  return normalized;
 }
 
 export async function saveAppSettings(settings: AppSettings): Promise<void> {
+  logger.info("settings.save.start", {
+    version: CURRENT_SETTINGS_VERSION,
+    debugConsoleLogging: settings.diagnostics.debugConsoleLogging,
+  });
   await ensureStorageDir();
   const payload: StoredAppSettings = {
     version: CURRENT_SETTINGS_VERSION,
@@ -214,9 +233,13 @@ export async function saveAppSettings(settings: AppSettings): Promise<void> {
   await writeTextFile(SETTINGS_FILE, JSON.stringify(payload, null, 2), {
     baseDir: BaseDirectory.AppConfig,
   });
+  logger.info("settings.save.success", { version: CURRENT_SETTINGS_VERSION });
 }
 
 export async function exportAppSettings(settings: AppSettings): Promise<string | undefined> {
+  logger.info("settings.export.start", {
+    version: CURRENT_SETTINGS_VERSION,
+  });
   const destination = await save({
     title: "Export Settings",
     defaultPath: "dbadger-settings.json",
@@ -229,6 +252,7 @@ export async function exportAppSettings(settings: AppSettings): Promise<string |
   });
 
   if (!destination) {
+    logger.info("settings.export.cancelled");
     return undefined;
   }
 
@@ -238,6 +262,7 @@ export async function exportAppSettings(settings: AppSettings): Promise<string |
   };
 
   await writeTextFile(destination, JSON.stringify(payload, null, 2));
+  logger.info("settings.export.success", { destination });
   return destination;
 }
 
@@ -298,6 +323,10 @@ export function applyAppSettingsPatch(
       ...patch.project,
       expandedPaths: patch.project?.expandedPaths ?? current.project.expandedPaths,
     },
+    diagnostics: {
+      ...current.diagnostics,
+      ...patch.diagnostics,
+    },
     recentFiles:
       "recentFiles" in patch ? patch.recentFiles ?? [] : current.recentFiles,
     recentProjects:
@@ -348,6 +377,7 @@ export function makeResetAppSettings(context?: {
       ...DEFAULT_APP_SETTINGS.project,
       expandedPaths: [...(context?.expandedPaths ?? [])],
     },
+    diagnostics: { ...DEFAULT_APP_SETTINGS.diagnostics },
     recentFiles: [],
     recentProjects: [],
     activeProjectRootPath: context?.activeProjectRootPath,
@@ -481,6 +511,8 @@ export function getAppSettingValue(
       return settings.project.restoreExpandedFolders;
     case "project.findReplaceAutoRefresh":
       return settings.project.findReplaceAutoRefresh;
+    case "diagnostics.debugConsoleLogging":
+      return settings.diagnostics.debugConsoleLogging;
     default:
       return undefined;
   }
@@ -815,6 +847,14 @@ export function setAppSettingValue(
           findReplaceAutoRefresh: Boolean(value),
         },
       };
+    case "diagnostics.debugConsoleLogging":
+      return {
+        ...settings,
+        diagnostics: {
+          ...settings.diagnostics,
+          debugConsoleLogging: Boolean(value),
+        },
+      };
     default:
       return settings;
   }
@@ -838,7 +878,7 @@ function normalizeStoredSettings(data: unknown): AppSettings {
 
   const obj = data as Record<string, unknown>;
   if (
-    (obj.version === 5 || obj.version === 4) &&
+    (obj.version === 6 || obj.version === 5 || obj.version === 4) &&
     typeof obj.settings === "object" &&
     obj.settings !== null
   ) {
@@ -956,6 +996,7 @@ function normalizeLegacyAppSettings(settings?: LegacyFlatAppSettings): AppSettin
     },
     notifications: undefined,
     project: undefined,
+    diagnostics: undefined,
     activeProjectRootPath: settings?.activeProjectRootPath,
   });
 }
@@ -1081,6 +1122,11 @@ function normalizeAppSettings(
         settings?.project?.findReplaceAutoRefresh,
       ),
       expandedPaths: normalizeExpandedPaths(settings?.project?.expandedPaths),
+    },
+    diagnostics: {
+      debugConsoleLogging: normalizeDebugConsoleLogging(
+        settings?.diagnostics?.debugConsoleLogging,
+      ),
     },
     recentFiles: normalizeRecentFiles(settings?.recentFiles),
     recentProjects: normalizeRecentProjects(settings?.recentProjects),
@@ -1325,6 +1371,21 @@ function normalizeFindReplaceAutoRefresh(value: unknown): boolean {
   return typeof value === "boolean"
     ? value
     : DEFAULT_APP_SETTINGS.project.findReplaceAutoRefresh;
+}
+
+function normalizeDebugConsoleLogging(value: unknown): boolean {
+  return typeof value === "boolean"
+    ? value
+    : DEFAULT_APP_SETTINGS.diagnostics.debugConsoleLogging;
+}
+
+function getStoredSettingsVersion(data: unknown): number | undefined {
+  if (typeof data !== "object" || data === null) {
+    return undefined;
+  }
+
+  const version = (data as Record<string, unknown>).version;
+  return typeof version === "number" ? version : undefined;
 }
 
 function normalizeToolWindowDefaultSide(value: string | undefined): ToolWindowSide {

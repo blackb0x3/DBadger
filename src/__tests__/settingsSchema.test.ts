@@ -137,4 +137,26 @@ describe("settings schema", () => {
       "jetbrains-darcula",
     );
   });
+
+  it("defines diagnostics logging settings and search terms", () => {
+    const diagnostics = findSettingsNode(SETTINGS_TREE, "diagnostics.logging");
+    expect(diagnostics?.kind).toBe("page");
+
+    if (!diagnostics || diagnostics.kind !== "page") {
+      throw new Error("Expected diagnostics logging page");
+    }
+
+    const debugField = diagnostics.sections[0]?.fields[0];
+    expect(debugField?.kind).toBe("choice");
+
+    if (!debugField || debugField.kind !== "choice") {
+      throw new Error("Expected debug logging choice field");
+    }
+
+    expect(debugField.path).toBe("diagnostics.debugConsoleLogging");
+    expect(debugField.options.map((option) => option.value)).toEqual([false, true]);
+
+    const filtered = filterSettingsTree(SETTINGS_TREE, "debug console logs");
+    expect(JSON.stringify(filtered)).toContain("diagnostics.logging");
+  });
 });

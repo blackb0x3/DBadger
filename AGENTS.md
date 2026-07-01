@@ -164,6 +164,26 @@ uses the same row-limit message shape as PostgreSQL/SQLite. Preserve coverage fo
 empty, below-limit, exact-limit, above-limit, and multiple-result-set cases when
 touching query execution.
 
+### Use structured logging without leaking data
+
+Frontend workflow logs should go through `src/lib/logger.ts`; backend logs should
+use the Rust `log` facade configured by `tauri-plugin-log`. Avoid direct
+`console.*` calls outside the centralized logger.
+
+Log workflow metadata at boundaries: startup/init, settings load/save/export/
+reset, connection CRUD/testing/schema loading, query start/cancel/success/
+failure, result rendering/export, project/file workflows, command execution,
+tool-window changes, Monaco setup, and autocomplete prewarm. Keep payloads
+structured and concise: connection id/name/kind, row limit, query length,
+result-set count, row counts, elapsed time, selected format, command id,
+tool-window id/side/width.
+
+Never log passwords, client secrets, tokens, private keys, full Mongo URLs, full
+Neo4j URIs, raw query text, file contents, replacement text, or other credential
+or content payloads. Use the frontend redaction helpers and backend safe
+connection metadata helpers when logging connection information. Preserve
+contextual errors, but log only safe metadata around them.
+
 ## How to implement changes
 
 1. Read the relevant files before editing. Do not rely on stale assumptions.

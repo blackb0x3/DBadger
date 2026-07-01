@@ -7,6 +7,7 @@ import { useAppCommandContext } from "./hooks/useAppCommandContext";
 import { useAppSettings } from "./hooks/useAppSettings";
 import { useConnections } from "./hooks/useConnections";
 import { useGlobalKeyboardShortcuts } from "./hooks/useGlobalKeyboardShortcuts";
+import { useLoggerSettings } from "./hooks/useLoggerSettings";
 import { useModalState } from "./hooks/useModalState";
 import { useProjectWorkspace } from "./hooks/useProjectWorkspace";
 import { useProjectSearch } from "./hooks/useProjectSearch";
@@ -20,6 +21,7 @@ import {
   buildCommandShortcutSections,
   runAppCommand,
 } from "./lib/commands/registry";
+import { logger } from "./lib/logger";
 import type { EditorCommandBridge, ResultsCommandBridge } from "./lib/commands/types";
 import {
   getConnectionForQueryTab,
@@ -67,6 +69,7 @@ function App() {
     handleTransformSettings,
     handleUpdateSettings,
   } = useAppSettings(pushToast);
+  useLoggerSettings(settings.diagnostics.debugConsoleLogging);
   const {
     connections,
     loadingConnections,
@@ -306,6 +309,7 @@ function App() {
   ]);
 
   const initializeApp = useEffectEvent(async () => {
+    logger.info("app.initialize.start");
     const [connectionsResult, settingsResult] = await Promise.allSettled([
       initConnections(),
       loadSettings(),
@@ -313,7 +317,13 @@ function App() {
 
     if (connectionsResult.status === "fulfilled") {
       applyConnections(connectionsResult.value);
+      logger.info("app.connections.initialized", {
+        connectionCount: connectionsResult.value.length,
+      });
     } else {
+      logger.error("app.connections.initializeFailed", {
+        error: connectionsResult.reason,
+      });
       pushToast({
         tone: "error",
         title: "Could not load connections",
@@ -327,6 +337,14 @@ function App() {
 
     if (settingsResult.status === "fulfilled") {
       applySettings(settingsResult.value);
+      logger.info("app.settings.initialized", {
+        restoreProjectOnLaunch:
+          settingsResult.value.workspace.restoreProjectOnLaunch,
+        restoreScratchpadOnLaunch:
+          settingsResult.value.workspace.restoreScratchpadOnLaunch,
+        debugConsoleLogging:
+          settingsResult.value.diagnostics.debugConsoleLogging,
+      });
       if (settingsResult.value.workspace.restoreScratchpadOnLaunch) {
         restoreScratchpadSession(settingsResult.value.workspace.scratchpadSession);
       }
@@ -337,6 +355,9 @@ function App() {
         void restoreProject(settingsResult.value.activeProjectRootPath);
       }
     } else {
+      logger.error("app.settings.initializeFailed", {
+        error: settingsResult.reason,
+      });
       pushToast({
         tone: "error",
         title: "Could not load settings",
@@ -484,6 +505,7 @@ function App() {
     }
 
     commitToolWindowWidth(id, side, width);
+    logger.info("toolWindow.width.committed", { id, side, width });
   }, [commitToolWindowWidth, settings.layout.toolWindows]);
 
   const handleEditorResultsRatioCommit = useCallback((editorResultsPaneRatio: number) => {
@@ -543,6 +565,7 @@ function App() {
       onOpenChange={setIsAppMenuOpen}
       menuTabs={buildAppMenuModel(commandContext)}
       onSelectCommand={(commandId) => {
+        logger.info("command.execute", { commandId });
         void runAppCommand(commandId, commandContext);
       }}
     />

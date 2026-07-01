@@ -36,9 +36,11 @@ percent-encoding = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.150"
 chrono = { version = "0.4.45", features = ["serde"] }
+log = "0.4"
 sqlx = { version = "0.8.6", features = ["runtime-tokio-rustls", "postgres", "sqlite", "json"] }
 tiberius = { version = "0.12.3", default-features = false, features = ["rustls", "tds73", "tokio"] }
 tokio = { version = "1.52.3", features = ["macros", "net", "rt-multi-thread"] }
 tokio-util = { version = "0.7.18", features = ["compat"] }
 tauri-plugin-dialog = "2.7.1"
 tauri-plugin-persisted-scope = "2.3.7"
+tauri-plugin-log = "2"

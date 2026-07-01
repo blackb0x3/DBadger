@@ -8,6 +8,7 @@ import {
   SQL_KEYWORDS,
   type CompletionEntity,
 } from "./completions";
+import { logger } from "./logger";
 import type { SchemaNodeKind } from "../types";
 
 let didInit = false;
@@ -195,10 +196,12 @@ function getMongoJsonCompletionMode(
 
 export function configureMonaco(monaco: Monaco) {
   if (didInit) {
+    logger.debug("monaco.configure.skipped");
     return;
   }
 
   didInit = true;
+  logger.info("monaco.configure.start");
 
   monaco.languages.json.jsonDefaults.setDiagnosticsOptions({
     validate: true,
@@ -419,4 +422,5 @@ export function configureMonaco(monaco: Monaco) {
       return { suggestions };
     },
   });
+  logger.info("monaco.configure.success");
 }

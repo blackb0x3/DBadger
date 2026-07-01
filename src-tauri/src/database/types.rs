@@ -58,6 +58,81 @@ pub enum ConnectionConfig {
     },
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SafeConnectionMetadata {
+    pub id: String,
+    pub name: String,
+    pub kind: &'static str,
+    pub endpoint: Option<String>,
+    pub database: Option<String>,
+    pub auth_mode: Option<&'static str>,
+}
+
+pub(crate) fn safe_connection_metadata(connection: &ConnectionConfig) -> SafeConnectionMetadata {
+    match connection {
+        ConnectionConfig::PostgreSql {
+            id,
+            name,
+            host,
+            port,
+            database,
+            ssl: _,
+            ..
+        } => SafeConnectionMetadata {
+            id: id.clone(),
+            name: name.clone(),
+            kind: "postgresql",
+            endpoint: Some(format!("{host}:{port}")),
+            database: Some(database.clone()),
+            auth_mode: None,
+        },
+        ConnectionConfig::Sqlite { id, name, .. } => SafeConnectionMetadata {
+            id: id.clone(),
+            name: name.clone(),
+            kind: "sqlite",
+            endpoint: None,
+            database: None,
+            auth_mode: None,
+        },
+        ConnectionConfig::MongoDb {
+            id, name, database, ..
+        } => SafeConnectionMetadata {
+            id: id.clone(),
+            name: name.clone(),
+            kind: "mongodb",
+            endpoint: None,
+            database: database.clone(),
+            auth_mode: None,
+        },
+        ConnectionConfig::Neo4j {
+            id, name, database, ..
+        } => SafeConnectionMetadata {
+            id: id.clone(),
+            name: name.clone(),
+            kind: "neo4j",
+            endpoint: None,
+            database: database.clone(),
+            auth_mode: None,
+        },
+        ConnectionConfig::AzureSql {
+            id,
+            name,
+            server,
+            port,
+            database,
+            auth,
+            ..
+        } => SafeConnectionMetadata {
+            id: id.clone(),
+            name: name.clone(),
+            kind: "azuresql",
+            endpoint: Some(format!("{server}:{port}")),
+            database: Some(database.clone()),
+            auth_mode: Some(auth.safe_mode()),
+        },
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum AzureSqlSchemaVisibility {
@@ -84,8 +159,81 @@ pub enum AzureSqlAuth {
     },
 }
 
+impl AzureSqlAuth {
+    fn safe_mode(&self) -> &'static str {
+        match self {
+            Self::Sql { .. } => "sql",
+            Self::EntraDeveloper => "entraDeveloper",
+            Self::EntraServicePrincipal { .. } => "entraServicePrincipal",
+            Self::EntraManagedIdentity { .. } => "entraManagedIdentity",
+        }
+    }
+}
+
 pub(crate) fn default_azure_sql_schema_visibility() -> AzureSqlSchemaVisibility {
     AzureSqlSchemaVisibility::DboOnly
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        safe_connection_metadata, AzureSqlAuth, AzureSqlSchemaVisibility, ConnectionConfig,
+        SafeConnectionMetadata,
+    };
+
+    #[test]
+    fn redaction_excludes_database_urls_and_passwords() {
+        let metadata = safe_connection_metadata(&ConnectionConfig::MongoDb {
+            id: "mongo-1".to_string(),
+            name: "Mongo".to_string(),
+            connection_string: "mongodb://user:password@example/app".to_string(),
+            database: Some("app".to_string()),
+        });
+
+        assert_eq!(
+            metadata,
+            SafeConnectionMetadata {
+                id: "mongo-1".to_string(),
+                name: "Mongo".to_string(),
+                kind: "mongodb",
+                endpoint: None,
+                database: Some("app".to_string()),
+                auth_mode: None,
+            }
+        );
+        let rendered = format!("{metadata:?}");
+        assert!(!rendered.contains("password"));
+        assert!(!rendered.contains("mongodb://"));
+    }
+
+    #[test]
+    fn redaction_reports_safe_azure_auth_mode_only() {
+        let metadata = safe_connection_metadata(&ConnectionConfig::AzureSql {
+            id: "azure-1".to_string(),
+            name: "Azure SQL".to_string(),
+            server: "server.database.windows.net".to_string(),
+            port: 1433,
+            database: "app".to_string(),
+            encrypt: true,
+            trust_server_certificate: false,
+            schema_visibility: AzureSqlSchemaVisibility::All,
+            auth: AzureSqlAuth::EntraServicePrincipal {
+                tenant_id: "tenant".to_string(),
+                client_id: "client".to_string(),
+                client_secret: "secret".to_string(),
+            },
+        });
+
+        assert_eq!(metadata.auth_mode, Some("entraServicePrincipal"));
+        assert_eq!(
+            metadata.endpoint,
+            Some("server.database.windows.net:1433".to_string())
+        );
+        let rendered = format!("{metadata:?}");
+        assert!(!rendered.contains("secret"));
+        assert!(!rendered.contains("tenant"));
+        assert!(!rendered.contains("client"));
+    }
 }
 
 // ---------------------------------------------------------------------------

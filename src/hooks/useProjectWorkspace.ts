@@ -3,6 +3,7 @@ import { exists } from "@tauri-apps/plugin-fs";
 import { useEffect, useEffectEvent, useState } from "react";
 
 import { pickProjectDirectory, readProjectEntries } from "../lib/projectFiles";
+import { logger } from "../lib/logger";
 import type { ProjectFileFilterMode } from "../types";
 import { extractErrorMessage, type AppToast, type ProjectEntry, type WorkspaceProject } from "../types";
 
@@ -104,6 +105,7 @@ export function useProjectWorkspace(
   ]);
 
   async function loadDirectory(path: string) {
+    logger.debug("project.directory.load.start", { path });
     setTreeState((current) => ({
       ...current,
       [path]: {
@@ -120,6 +122,12 @@ export function useProjectWorkspace(
         showHiddenFiles,
         fileFilterMode,
       });
+      logger.debug("project.directory.load.success", {
+        path,
+        childCount: children.length,
+        showHiddenFiles,
+        fileFilterMode,
+      });
       setTreeState((current) => ({
         ...withRestoredDirectoryState(current, path, children, {
           restoreExpandedFolders,
@@ -132,6 +140,7 @@ export function useProjectWorkspace(
         }),
       }));
     } catch (error) {
+      logger.warn("project.directory.load.failed", { path, error });
       setTreeState((current) => ({
         ...current,
         [path]: {
@@ -147,9 +156,11 @@ export function useProjectWorkspace(
 
   async function openProject() {
     try {
+      logger.info("project.openPicker.start");
       const project = await pickProjectDirectory(activeProject?.rootPath);
 
       if (!project) {
+        logger.info("project.openPicker.cancelled");
         return;
       }
 
@@ -165,6 +176,7 @@ export function useProjectWorkspace(
 
   async function openProjectAtPath(rootPath: string, name?: string) {
     try {
+      logger.info("project.open.start", { path: rootPath, hasName: Boolean(name) });
       const projectExists = await exists(rootPath);
 
       if (!projectExists) {
@@ -187,8 +199,10 @@ export function useProjectWorkspace(
       });
       onProjectPathChange(project.rootPath);
       onProjectOpened?.(project);
+      logger.info("project.open.success", { path: project.rootPath, name: project.name });
       return true;
     } catch (error) {
+      logger.warn("project.open.failed", { path: rootPath, error });
       pushToast({
         tone: "error",
         title: "Could not open project",
@@ -199,6 +213,7 @@ export function useProjectWorkspace(
   }
 
   function closeProject() {
+    logger.info("project.close", { path: activeProject?.rootPath });
     setActiveProject(undefined);
     setTreeState({});
     onProjectPathChange(undefined);
@@ -210,6 +225,7 @@ export function useProjectWorkspace(
       return;
     }
 
+    logger.info("project.refresh", { path: activeProject.rootPath });
     setTreeState({
       [activeProject.rootPath]: {
         expanded: true,
@@ -249,6 +265,7 @@ export function useProjectWorkspace(
 
   async function restoreProject(rootPath: string) {
     try {
+      logger.info("project.restore.start", { path: rootPath });
       const projectExists = await exists(rootPath);
 
       if (!projectExists) {
@@ -267,7 +284,9 @@ export function useProjectWorkspace(
           children: [],
         },
       });
+      logger.info("project.restore.success", { path: rootPath });
     } catch (error) {
+      logger.warn("project.restore.failed", { path: rootPath, error });
       pushToast({
         tone: "error",
         title: "Could not restore project",

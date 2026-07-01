@@ -12,6 +12,7 @@ import {
   readQueryFile,
   writeQueryFile,
 } from "../lib/projectFiles";
+import { logger } from "../lib/logger";
 import type { AppSettings, AppToast, QueryTab } from "../types";
 import { extractErrorMessage } from "../types";
 
@@ -46,12 +47,14 @@ export function useFileOperations(
   >(async () => false);
 
   async function openFile(path: string) {
+    logger.info("file.open.start", { path });
     const existingTab = tabs.find(
       (tab) => isFileQueryTab(tab) && tab.source.path === path,
     );
 
     if (existingTab) {
       setActiveTabId(existingTab.id);
+      logger.info("file.open.existingTab", { path, tabId: existingTab.id });
       callbacksRef.current?.onFileOpened?.({
         path,
         name: existingTab.title,
@@ -69,12 +72,18 @@ export function useFileOperations(
       });
       setTabs((current) => [...current, nextTab]);
       setActiveTabId(nextTab.id);
+      logger.info("file.open.success", {
+        path: file.path,
+        tabId: nextTab.id,
+        queryLength: file.query.length,
+      });
       callbacksRef.current?.onFileOpened?.({
         path: file.path,
         name: file.name,
       });
       return true;
     } catch (error) {
+      logger.warn("file.open.failed", { path, error });
       pushToast({
         tone: "error",
         title: "Could not open file",
@@ -86,14 +95,17 @@ export function useFileOperations(
 
   async function openFilePicker() {
     try {
+      logger.info("file.openPicker.start");
       const path = await pickQueryFile(projectRootPath);
 
       if (!path) {
+        logger.info("file.openPicker.cancelled");
         return;
       }
 
       await openFile(path);
     } catch (error) {
+      logger.warn("file.openPicker.failed", { error });
       pushToast({
         tone: "error",
         title: "Could not open file",
@@ -122,6 +134,7 @@ export function useFileOperations(
     const saveCandidates = tabs.filter((tab) =>
       isFileQueryTab(tab) ? isQueryTabDirty(tab) : true,
     );
+    logger.info("file.saveAll.start", { candidateCount: saveCandidates.length });
     let savedCount = 0;
 
     for (const tab of saveCandidates) {
@@ -136,6 +149,7 @@ export function useFileOperations(
               ? `${savedCount} tab${savedCount === 1 ? "" : "s"} saved before canceling.`
               : "No tabs were saved.",
         });
+        logger.warn("file.saveAll.cancelled", { savedCount });
         return savedCount;
       }
 
@@ -151,6 +165,7 @@ export function useFileOperations(
           : "Nothing needed saving.",
     });
 
+    logger.info("file.saveAll.success", { savedCount });
     return savedCount;
   }
 
@@ -172,6 +187,7 @@ export function useFileOperations(
     }
 
     if (savedCount > 0) {
+      logger.info("file.saveDirty.success", { savedCount });
       pushToast({
         tone: "success",
         title: "Files saved",
@@ -198,6 +214,7 @@ export function useFileOperations(
     options?: { notifySuccess?: boolean },
   ) {
     try {
+      logger.info("file.saveAs.start", { tabId: tab.id, sourceKind: tab.source.kind });
       const defaultPath = isFileQueryTab(tab)
         ? tab.source.path
         : projectRootPath
@@ -209,11 +226,13 @@ export function useFileOperations(
       const selectedPath = await promptSaveQueryFile(defaultPath);
 
       if (!selectedPath) {
+        logger.info("file.saveAs.cancelled", { tabId: tab.id });
         return false;
       }
 
       return saveTabToPath(tab, selectedPath, options);
     } catch (error) {
+      logger.warn("file.saveAs.failed", { tabId: tab.id, error });
       pushToast({
         tone: "error",
         title: "Could not save file",
@@ -229,6 +248,11 @@ export function useFileOperations(
     options?: { notifySuccess?: boolean },
   ) {
     try {
+      logger.info("file.save.start", {
+        tabId: tab.id,
+        path,
+        queryLength: tab.query.length,
+      });
       const savedFile = await writeQueryFile(path, tab.query);
 
       setTabs((current) =>
@@ -260,8 +284,13 @@ export function useFileOperations(
         });
       }
 
+      logger.info("file.save.success", {
+        tabId: tab.id,
+        path: savedFile.path,
+      });
       return true;
     } catch (error) {
+      logger.warn("file.save.failed", { tabId: tab.id, path, error });
       pushToast({
         tone: "error",
         title: "Could not save file",

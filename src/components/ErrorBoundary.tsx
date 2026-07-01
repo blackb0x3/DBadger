@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { logger } from "../lib/logger";
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -20,7 +21,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error("ErrorBoundary caught:", error, errorInfo);
+    logger.error("react.errorBoundary.caught", {
+      error,
+      componentStack: errorInfo.componentStack,
+    });
   }
 
   render() {

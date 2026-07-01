@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import type {
   AppSettings,
   DatabaseKind,
@@ -6,6 +7,7 @@ import type {
   QueryResultOutputFormat,
 } from "../../types";
 import type { ResultsCommandBridge } from "../../lib/commands/types";
+import { logger } from "../../lib/logger";
 import { LogsView } from "./LogsView";
 import { ResultSetBody } from "./ResultSetBody";
 import { ResultsHeader } from "./ResultsHeader";
@@ -73,6 +75,23 @@ export function ResultsPanel({
     onResultsUiStateChange,
     onResultsBridgeChange,
   });
+
+  useEffect(() => {
+    if (!result) {
+      return;
+    }
+
+    logger.info("results.render", {
+      resultRenderKey,
+      databaseKind,
+      resultSetCount: result.resultSets.length,
+      logCount: result.logs.length,
+      executionTimeMs: result.executionTimeMs,
+      rowCounts: result.resultSets.map((resultSet) =>
+        "rowCount" in resultSet.result ? resultSet.result.rowCount : null,
+      ),
+    });
+  }, [databaseKind, result, resultRenderKey]);
 
   if (running) {
     return (

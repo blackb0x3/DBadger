@@ -1333,6 +1333,54 @@ export const SETTINGS_TREE: SettingsTreeNode[] = [
       },
     ],
   },
+  {
+    kind: "category",
+    id: "diagnostics",
+    title: "Diagnostics",
+    description:
+      "Control diagnostic output used when investigating DBadger behavior.",
+    keywords: ["diagnostics", "logging", "debug", "console", "troubleshooting"],
+    children: [
+      {
+        kind: "page",
+        id: "diagnostics.logging",
+        title: "Logging",
+        description:
+          "Choose how much structured diagnostic output DBadger writes to the developer console.",
+        keywords: ["debug console logs", "structured logs", "logging"],
+        sections: [
+          {
+            id: "diagnostics.logging.console",
+            title: "Console output",
+            description:
+              "Choose whether debug-level frontend logs are emitted alongside info, warning, and error logs.",
+            fields: [
+              {
+                kind: "choice",
+                id: "diagnostics.logging.console.debug",
+                label: "Debug console logs",
+                path: "diagnostics.debugConsoleLogging",
+                options: [
+                  {
+                    value: false,
+                    title: "Info and above",
+                    description:
+                      "Suppress debug logs and keep routine console output concise.",
+                  },
+                  {
+                    value: true,
+                    title: "Include debug logs",
+                    description:
+                      "Emit debug-level workflow metadata in the developer console.",
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  },
 ];
 
 export function getDefaultSettingsNodeId() {

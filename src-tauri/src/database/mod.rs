@@ -18,6 +18,7 @@ use self::neo4j::{invalidate_neo4j_pool, Neo4jAdapter};
 pub(crate) use self::parsing::{extract_result_labels, split_sql_statements};
 use self::sql::{invalidate_sql_pool, SqlAdapter, SqlDialect};
 
+pub(crate) use types::safe_connection_metadata;
 pub use types::{
     AzureSqlAuth, AzureSqlSchemaVisibility, CommandError, ConnectionConfig, ConnectionTestResult,
     GraphResultData, GraphResultEdge, GraphResultNode, QueryExecutionResult, QueryLogEntry,

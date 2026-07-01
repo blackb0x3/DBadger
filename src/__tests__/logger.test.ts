@@ -1,0 +1,121 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import {
+  logger,
+  redactConnectionMetadata,
+  redactLogPayload,
+  resetLoggerForTests,
+  setDebugLoggingEnabled,
+  setLoggerSink,
+  type LogEntry,
+} from "../lib/logger";
+import type { ConnectionConfig } from "../types";
+
+describe("logger", () => {
+  const entries: LogEntry[] = [];
+
+  afterEach(() => {
+    resetLoggerForTests();
+    entries.length = 0;
+  });
+
+  it("suppresses debug entries by default", () => {
+    setLoggerSink((entry) => entries.push(entry));
+
+    logger.debug("debug.hidden", { value: 1 });
+    logger.info("info.visible", { value: 2 });
+
+    expect(entries.map((entry) => entry.event)).toEqual(["info.visible"]);
+  });
+
+  it("emits debug entries when debug logging is enabled", () => {
+    setLoggerSink((entry) => entries.push(entry));
+    setDebugLoggingEnabled(true);
+
+    logger.debug("debug.visible", { value: 1 });
+
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      level: "debug",
+      event: "debug.visible",
+      payload: { value: 1 },
+    });
+  });
+
+  it("emits warning and error entries at the default level", () => {
+    setLoggerSink((entry) => entries.push(entry));
+
+    logger.warn("warning.visible");
+    logger.error("error.visible", { error: new Error("boom") });
+
+    expect(entries.map((entry) => entry.level)).toEqual(["warn", "error"]);
+    expect(entries[1]?.payload).toEqual({
+      error: {
+        name: "Error",
+        message: "boom",
+      },
+    });
+  });
+
+  it("redacts secrets, raw query text, database URLs, and file content", () => {
+    expect(
+      redactLogPayload({
+        password: "pw",
+        clientSecret: "secret",
+        token: "token",
+        privateKey: "key",
+        connectionString: "mongodb://user:pw@example/db",
+        uri: "neo4j://user:pw@example",
+        query: "select * from users",
+        fileContent: "contents",
+        replacementText: "replace with this",
+        queryLength: 19,
+      }),
+    ).toEqual({
+      password: "[redacted]",
+      clientSecret: "[redacted]",
+      token: "[redacted]",
+      privateKey: "[redacted]",
+      connectionString: "[redacted]",
+      uri: "[redacted]",
+      query: "[redacted]",
+      fileContent: "[redacted]",
+      replacementText: "[redacted]",
+      queryLength: 19,
+    });
+  });
+
+  it("returns safe connection metadata without credentials or full URLs", () => {
+    const mongoConnection: ConnectionConfig = {
+      id: "mongo-1",
+      name: "Mongo",
+      kind: "mongodb",
+      connectionString: "mongodb://user:pw@example/db",
+      database: "app",
+    };
+    const neo4jConnection: ConnectionConfig = {
+      id: "neo4j-1",
+      name: "Neo4j",
+      kind: "neo4j",
+      uri: "neo4j://user:pw@example",
+      username: "neo",
+      password: "pw",
+      database: "neo4j",
+    };
+
+    expect(redactConnectionMetadata(mongoConnection)).toEqual({
+      connectionId: "mongo-1",
+      connectionName: "Mongo",
+      databaseKind: "mongodb",
+      database: "app",
+      hasConnectionString: true,
+    });
+    expect(redactConnectionMetadata(neo4jConnection)).toEqual({
+      connectionId: "neo4j-1",
+      connectionName: "Neo4j",
+      databaseKind: "neo4j",
+      database: "neo4j",
+      hasUri: true,
+    });
+  });
+});

@@ -2,11 +2,12 @@ mod database;
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
+use tauri_plugin_log::{Target, TargetKind};
 use tokio::task::AbortHandle;
 
 use database::{
-    adapter_for, init_sql_drivers, invalidate_connection_pool, CommandError, ConnectionConfig,
-    ConnectionTestResult, QueryExecutionResult, SchemaNode,
+    adapter_for, init_sql_drivers, invalidate_connection_pool, safe_connection_metadata,
+    CommandError, ConnectionConfig, ConnectionTestResult, QueryExecutionResult, SchemaNode,
 };
 
 static RUNNING_QUERIES: LazyLock<Mutex<HashMap<String, AbortHandle>>> =
@@ -16,15 +17,24 @@ static RUNNING_QUERIES: LazyLock<Mutex<HashMap<String, AbortHandle>>> =
 async fn test_connection(
     connection: ConnectionConfig,
 ) -> Result<ConnectionTestResult, CommandError> {
+    let metadata = safe_connection_metadata(&connection);
+    log::info!("test_connection start: {metadata:?}");
     let adapter = adapter_for(connection);
-    adapter
+    let result = adapter
         .test_connection()
         .await
         .map(|message| ConnectionTestResult {
             success: true,
             message,
         })
-        .map_err(|error| CommandError::new("connection", error))
+        .map_err(|error| CommandError::new("connection", error));
+
+    match &result {
+        Ok(_) => log::info!("test_connection success: {metadata:?}"),
+        Err(error) => log::warn!("test_connection failed: {metadata:?}; code={}", error.code),
+    }
+
+    result
 }
 
 #[tauri::command]
@@ -32,11 +42,28 @@ async fn fetch_schema(
     connection: ConnectionConfig,
     node: Option<SchemaNode>,
 ) -> Result<Vec<SchemaNode>, CommandError> {
+    let metadata = safe_connection_metadata(&connection);
+    let node_kind = node.as_ref().map(|entry| format!("{:?}", entry.kind));
+    log::info!(
+        "fetch_schema start: {metadata:?}; node_id={:?}; node_kind={:?}",
+        node.as_ref().map(|entry| entry.id.as_str()),
+        node_kind
+    );
     let adapter = adapter_for(connection);
-    adapter
+    let result = adapter
         .fetch_schema(node)
         .await
-        .map_err(|error| CommandError::new("schema", error))
+        .map_err(|error| CommandError::new("schema", error));
+
+    match &result {
+        Ok(nodes) => log::info!(
+            "fetch_schema success: {metadata:?}; node_count={}",
+            nodes.len()
+        ),
+        Err(error) => log::warn!("fetch_schema failed: {metadata:?}; code={}", error.code),
+    }
+
+    result
 }
 
 #[tauri::command]
@@ -46,6 +73,11 @@ async fn execute_query(
     row_limit: Option<usize>,
     tab_id: String,
 ) -> Result<QueryExecutionResult, CommandError> {
+    let metadata = safe_connection_metadata(&connection);
+    let query_length = query.len();
+    log::info!(
+        "execute_query start: {metadata:?}; tab_id={tab_id}; query_length={query_length}; row_limit={row_limit:?}"
+    );
     let adapter = adapter_for(connection);
 
     let handle = tokio::spawn(async move {
@@ -71,22 +103,39 @@ async fn execute_query(
         .unwrap_or_else(|e| e.into_inner())
         .remove(&tab_id);
 
+    match &result {
+        Ok(execution) => log::info!(
+            "execute_query success: {metadata:?}; tab_id={tab_id}; result_set_count={}; execution_time_ms={}",
+            execution.result_sets.len(),
+            execution.execution_time_ms
+        ),
+        Err(error) => log::warn!(
+            "execute_query failed: {metadata:?}; tab_id={tab_id}; code={}",
+            error.code
+        ),
+    }
+
     result
 }
 
 #[tauri::command]
 fn cancel_query(tab_id: String) {
+    log::info!("cancel_query requested: tab_id={tab_id}");
     if let Some(handle) = RUNNING_QUERIES
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .remove(&tab_id)
     {
         handle.abort();
+        log::info!("cancel_query aborted running query: tab_id={tab_id}");
+    } else {
+        log::info!("cancel_query no running query: tab_id={tab_id}");
     }
 }
 
 #[tauri::command]
 fn clear_connection_pool(connection_id: String) {
+    log::info!("clear_connection_pool: connection_id={connection_id}");
     invalidate_connection_pool(&connection_id);
 }
 
@@ -96,8 +145,18 @@ fn clear_connection_pool(connection_id: String) {
 #[allow(clippy::expect_used)]
 pub fn run() {
     init_sql_drivers();
+    log::info!("dbadger backend starting");
 
     tauri::Builder::default()
+        .plugin(
+            tauri_plugin_log::Builder::default()
+                .targets([
+                    Target::new(TargetKind::Stdout),
+                    Target::new(TargetKind::LogDir { file_name: None }),
+                ])
+                .level(log::LevelFilter::Info)
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_persisted_scope::init())

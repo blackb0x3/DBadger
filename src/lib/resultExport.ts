@@ -1,5 +1,6 @@
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
+import { logger } from "./logger";
 
 import { getResultTableModel } from "./resultFormats";
 import { toTableJsonValue } from "./resultFormats";
@@ -81,6 +82,12 @@ export async function exportResultSet(
   resultSet: QueryResultSet,
   format: ResultExportFileFormat,
 ): Promise<string | undefined> {
+  logger.info("results.export.start", {
+    resultSetId: resultSet.id,
+    resultKind: resultSet.result.kind,
+    format,
+    rowCount: "rowCount" in resultSet.result ? resultSet.result.rowCount : undefined,
+  });
   const payload = getResultExportPayload(resultSet);
   const exportText = format === "csv" ? payload?.csvText : payload?.jsonText;
 
@@ -95,10 +102,19 @@ export async function exportResultSet(
   });
 
   if (!destination) {
+    logger.info("results.export.cancelled", {
+      resultSetId: resultSet.id,
+      format,
+    });
     return undefined;
   }
 
   await writeTextFile(destination, exportText);
+  logger.info("results.export.success", {
+    resultSetId: resultSet.id,
+    format,
+    destination,
+  });
   return destination;
 }
 

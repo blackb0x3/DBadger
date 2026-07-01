@@ -174,6 +174,9 @@ export interface AppSettings {
     findReplaceAutoRefresh: boolean;
     expandedPaths: string[];
   };
+  diagnostics: {
+    debugConsoleLogging: boolean;
+  };
   recentFiles: RecentFileEntry[];
   recentProjects: RecentProjectEntry[];
   activeProjectRootPath?: string;
@@ -210,7 +213,7 @@ type PathsOf<T, P extends string = ""> = T extends object
 export type AppSettingsPath = PathsOf<AppSettings>;
 
 export interface StoredAppSettings {
-  version: 5;
+  version: 6;
   settings: Partial<AppSettings>;
 }
 
