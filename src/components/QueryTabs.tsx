@@ -46,6 +46,13 @@ interface QueryTabsProps {
   onLoadSchema: (connection: ConnectionConfig, node?: SchemaNode) => Promise<SchemaNode[]>;
 }
 
+interface CompletionPrewarmStatusProps {
+  activeTab?: QueryTab;
+  activeConnection?: ConnectionConfig;
+  contextKey: string;
+  onLoadSchema: (connection: ConnectionConfig, node?: SchemaNode) => Promise<SchemaNode[]>;
+}
+
 const databaseIcons: Record<DatabaseKind, IconType> = {
   postgresql: SiPostgresql,
   sqlite: SiSqlite,
@@ -87,6 +94,56 @@ function SourceIconBadge({ kind }: { kind: QueryTab["source"]["kind"] }) {
   );
 }
 
+function CompletionPrewarmStatus({
+  activeTab,
+  activeConnection,
+  contextKey,
+  onLoadSchema,
+}: CompletionPrewarmStatusProps) {
+  const completionPrewarm = useCompletionPrewarm({
+    connection: activeConnection,
+    onLoadSchema,
+    contextKey,
+    configureConnectionContext: true,
+    clearContextOnMissingConnection: true,
+    onError: (error) => {
+      console.error("[completions] failed to load schema entities", error);
+    },
+  });
+
+  if (!activeTab || !activeConnection) {
+    return null;
+  }
+
+  if (completionPrewarm.status === "loading") {
+    return (
+      <span
+        className="db-text-muted hidden min-w-36 shrink-0 items-center gap-2 text-xs lg:inline-flex"
+        aria-live="polite"
+      >
+        <span
+          className="h-3 w-3 rounded-full border border-[color:var(--db-border-strong)] border-t-[color:var(--db-accent)] motion-safe:animate-spin"
+          aria-hidden="true"
+        />
+        Autocomplete loading
+      </span>
+    );
+  }
+
+  if (completionPrewarm.status === "error") {
+    return (
+      <span
+        className="hidden min-w-36 shrink-0 text-xs text-[color:var(--db-danger)] lg:inline"
+        aria-live="polite"
+      >
+        Autocomplete unavailable
+      </span>
+    );
+  }
+
+  return null;
+}
+
 export const QueryTabs = memo(function QueryTabs({
   tabs,
   activeTabId,
@@ -117,6 +174,9 @@ export const QueryTabs = memo(function QueryTabs({
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
   const editorTheme = getMonacoThemeName(editorColorScheme);
+  const completionContextKey = activeTab
+    ? `${activeTab.id}:${activeConnection?.id ?? "none"}`
+    : "no-active-tab";
 
   useEffect(() => {
     activeTabRef.current = activeTab;
@@ -125,16 +185,6 @@ export const QueryTabs = memo(function QueryTabs({
   useEffect(() => {
     onRunRef.current = onRun;
   }, [onRun]);
-
-  useCompletionPrewarm({
-    connection: activeConnection,
-    onLoadSchema,
-    configureConnectionContext: true,
-    clearContextOnMissingConnection: true,
-    onError: (error) => {
-      console.error("[completions] failed to load schema entities", error);
-    },
-  });
 
   useEffect(() => {
     const editorInstance = editorInstanceRef.current;
@@ -264,13 +314,15 @@ export const QueryTabs = memo(function QueryTabs({
             className="db-input !w-[11.2rem] shrink-0"
             value={activeTab?.connectionId ?? ""}
             disabled={!activeTab}
-            onChange={(event) =>
-              activeTab
-                ? onUpdateTab(activeTab.id, {
-                    connectionId: event.currentTarget.value || undefined,
-                  })
-                : undefined
-            }
+            onChange={(event) => {
+              const connectionId = event.currentTarget.value || undefined;
+
+              if (activeTab) {
+                onUpdateTab(activeTab.id, {
+                  connectionId,
+                });
+              }
+            }}
           >
             <option value="">No connection</option>
             {connections.map((connection) => (
@@ -368,6 +420,12 @@ export const QueryTabs = memo(function QueryTabs({
               ? `${getLanguageForConnection(activeConnection)} · ${activeTabIsFile ? "File" : "Scratchpad"}`
               : "No tab open"}
           </span>
+          <CompletionPrewarmStatus
+            activeTab={activeTab}
+            activeConnection={activeConnection}
+            contextKey={completionContextKey}
+            onLoadSchema={onLoadSchema}
+          />
           {running ? (
             <button
               type="button"

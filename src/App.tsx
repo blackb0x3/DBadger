@@ -5,7 +5,6 @@ import { AppMainLayout } from "./components/AppMainLayout";
 import { AppMenu } from "./components/AppMenu";
 import { useAppCommandContext } from "./hooks/useAppCommandContext";
 import { useAppSettings } from "./hooks/useAppSettings";
-import { useCompletionPrewarm } from "./hooks/useCompletionPrewarm";
 import { useConnections } from "./hooks/useConnections";
 import { useGlobalKeyboardShortcuts } from "./hooks/useGlobalKeyboardShortcuts";
 import { useModalState } from "./hooks/useModalState";
@@ -72,7 +71,6 @@ function App() {
     connections,
     loadingConnections,
     activeConnectionId,
-    activeConnection,
     setActiveConnectionId,
     initConnections,
     applyConnections,
@@ -383,11 +381,6 @@ function App() {
     settings.workspace.rememberActiveConnection,
     setActiveConnectionId,
   ]);
-
-  useCompletionPrewarm({
-    connection: activeConnection,
-    onLoadSchema: handleLoadSchema,
-  });
 
   const activeTabConnection = useMemo(
     () => getConnectionForQueryTab(activeTab, connections),
