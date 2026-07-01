@@ -4,9 +4,11 @@ use std::{
     time::Instant,
 };
 
-use anyhow::{Context, Result};
+use anyhow::{anyhow, Context, Result};
 use async_trait::async_trait;
-use neo4rs::{query as neo_query, ConfigBuilder, Graph, Node, Path, Relation, UnboundedRelation};
+use neo4rs::{
+    query as neo_query, BoltType, ConfigBuilder, Graph, Node, Path, Relation, UnboundedRelation,
+};
 use serde_json::{Map, Value};
 
 static NEO4J_GRAPH_CACHE: std::sync::LazyLock<Mutex<HashMap<String, Graph>>> =
@@ -14,8 +16,8 @@ static NEO4J_GRAPH_CACHE: std::sync::LazyLock<Mutex<HashMap<String, Graph>>> =
 
 use super::{
     schema_node, schema_node_with_meta, single_execution_result, DatabaseAdapter, GraphResultData,
-    GraphResultEdge, GraphResultNode, QueryExecutionResult, QueryResultSetData, ResultSummary,
-    SchemaNode, SchemaNodeKind,
+    GraphResultEdge, GraphResultNode, QueryExecutionResult, QueryParameterValue, QueryParameters,
+    QueryResultSetData, ResultSummary, SchemaNode, SchemaNodeKind,
 };
 
 pub(crate) struct Neo4jAdapter {
@@ -103,8 +105,10 @@ impl DatabaseAdapter for Neo4jAdapter {
         &self,
         query: &str,
         row_limit: Option<usize>,
+        parameters: &QueryParameters,
     ) -> Result<QueryExecutionResult> {
         let started_at = Instant::now();
+        validate_named_parameters("Neo4j", parameters)?;
         let graph = self.graph()?;
         let limit = row_limit.unwrap_or(usize::MAX);
 
@@ -112,7 +116,11 @@ impl DatabaseAdapter for Neo4jAdapter {
         // `CALL … YIELD` are handled correctly regardless of their opening
         // keyword. We detect whether the query produced rows by checking
         // whether the stream was non-empty.
-        let mut stream = graph.execute(neo_query(query)).await?;
+        let mut cypher = neo_query(query);
+        for (name, parameter) in &parameters.named {
+            cypher = cypher.param(name, query_parameter_to_bolt(parameter)?);
+        }
+        let mut stream = graph.execute(cypher).await?;
         let mut documents = Vec::new();
         let mut graph_data = GraphAccumulator::default();
 
@@ -149,6 +157,28 @@ impl DatabaseAdapter for Neo4jAdapter {
             },
             started_at,
         ))
+    }
+}
+
+fn validate_named_parameters(adapter_label: &str, parameters: &QueryParameters) -> Result<()> {
+    if !parameters.positional.is_empty() {
+        return Err(anyhow!(
+            "{adapter_label} query execution accepts named parameters only."
+        ));
+    }
+
+    parameters.validate_named_keys()
+}
+
+fn query_parameter_to_bolt(parameter: &QueryParameterValue) -> Result<BoltType> {
+    match parameter {
+        QueryParameterValue::Null => Ok(BoltType::try_from(Value::Null)?),
+        QueryParameterValue::Boolean { value } => Ok((*value).into()),
+        QueryParameterValue::Integer { value } => Ok((*value).into()),
+        QueryParameterValue::Float { value } => Ok((*value).into()),
+        QueryParameterValue::String { value } => Ok(value.clone().into()),
+        QueryParameterValue::Json { value } => BoltType::try_from(value.clone())
+            .map_err(|error| anyhow!("Neo4j json parameter conversion failed: {error}")),
     }
 }
 
@@ -530,6 +560,7 @@ fn property_data_type_label(data_types: Vec<String>) -> Option<String> {
 #[allow(clippy::expect_used)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     fn make_node(id: &str, labels: Vec<&str>) -> GraphResultNode {
         GraphResultNode {
@@ -657,5 +688,46 @@ mod tests {
         assert_eq!(result.nodes[0].id, "a");
         assert_eq!(result.nodes[1].id, "m");
         assert_eq!(result.nodes[2].id, "z");
+    }
+
+    #[test]
+    fn query_parameter_to_bolt_converts_json_values() {
+        let value = query_parameter_to_bolt(&QueryParameterValue::Json {
+            value: json!({
+                "name": "Ada",
+                "scores": [1, 2],
+                "active": true
+            }),
+        });
+        assert!(value.is_ok());
+        let value = match value {
+            Ok(value) => value,
+            Err(error) => panic!("json should convert to bolt: {error:#}"),
+        };
+
+        match value {
+            BoltType::Map(map) => {
+                assert!(map.value.contains_key("name"));
+                assert!(map.value.contains_key("scores"));
+                assert!(map.value.contains_key("active"));
+            }
+            other => panic!("expected bolt map, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn neo4j_parameters_reject_positional_values() {
+        let parameters = QueryParameters {
+            positional: vec![QueryParameterValue::Integer { value: 42 }],
+            named: HashMap::new(),
+        };
+
+        let error = validate_named_parameters("Neo4j", &parameters);
+        assert!(error.is_err());
+        let message = match error {
+            Ok(()) => String::new(),
+            Err(error) => format!("{error:#}"),
+        };
+        assert!(message.contains("named parameters only"));
     }
 }

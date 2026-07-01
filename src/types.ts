@@ -115,6 +115,19 @@ export type ConnectionConfig =
   | Neo4jConnection
   | AzureSqlConnection;
 
+export type QueryParameterValue =
+  | { type: "null" }
+  | { type: "boolean"; value: boolean }
+  | { type: "integer"; value: number }
+  | { type: "float"; value: number }
+  | { type: "string"; value: string }
+  | { type: "json"; value: JsonValue };
+
+export interface QueryParameters {
+  positional?: QueryParameterValue[];
+  named?: Record<string, QueryParameterValue>;
+}
+
 export interface StoredConnections {
   version: 1;
   connections: ConnectionConfig[];

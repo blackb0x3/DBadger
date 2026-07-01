@@ -19,7 +19,8 @@ static MONGO_CLIENT_CACHE: std::sync::LazyLock<Mutex<HashMap<String, MongoClient
 
 use super::{
     schema_node, schema_node_with_meta, single_execution_result, DatabaseAdapter,
-    QueryExecutionResult, QueryResultSetData, ResultSummary, SchemaNode, SchemaNodeKind,
+    QueryExecutionResult, QueryParameterValue, QueryParameters, QueryResultSetData, ResultSummary,
+    SchemaNode, SchemaNodeKind,
 };
 
 const MONGO_FIELD_SAMPLE_LIMIT: i64 = 50;
@@ -135,11 +136,16 @@ impl DatabaseAdapter for MongoAdapter {
         &self,
         query: &str,
         row_limit: Option<usize>,
+        parameters: &QueryParameters,
     ) -> Result<QueryExecutionResult> {
         let started_at = Instant::now();
+        validate_named_parameters("MongoDB", parameters)?;
         let client = self.client().await?;
-        let command: MongoCommand =
+        let command_value: Value =
             serde_json::from_str(query).context("MongoDB queries must be valid JSON documents.")?;
+        let command_value = resolve_mongo_parameters(command_value, parameters)?;
+        let command: MongoCommand = serde_json::from_value(command_value)
+            .context("MongoDB queries must be valid command documents.")?;
 
         let database_name = command
             .database
@@ -476,6 +482,65 @@ fn document_to_json(document: Document) -> Result<Value> {
     serde_json::to_value(document).context("Failed to serialize BSON document.")
 }
 
+fn validate_named_parameters(adapter_label: &str, parameters: &QueryParameters) -> Result<()> {
+    if !parameters.positional.is_empty() {
+        return Err(anyhow!(
+            "{adapter_label} query execution accepts named parameters only."
+        ));
+    }
+
+    parameters.validate_named_keys()
+}
+
+fn resolve_mongo_parameters(value: Value, parameters: &QueryParameters) -> Result<Value> {
+    match value {
+        Value::Array(values) => values
+            .into_iter()
+            .map(|value| resolve_mongo_parameters(value, parameters))
+            .collect(),
+        Value::Object(map) if is_mongo_parameter_placeholder(&map) => {
+            let name = map
+                .get("$param")
+                .and_then(Value::as_str)
+                .context("MongoDB `$param` placeholders require a string parameter name.")?;
+            let parameter = parameters
+                .named
+                .get(name)
+                .ok_or_else(|| anyhow!("Missing MongoDB query parameter `{name}`."))?;
+            query_parameter_to_json(parameter)
+        }
+        Value::Object(map) => map
+            .into_iter()
+            .map(|(key, value)| {
+                Ok((
+                    key,
+                    resolve_mongo_parameters(value, parameters)
+                        .with_context(|| "Failed to resolve MongoDB query parameter.")?,
+                ))
+            })
+            .collect::<Result<Map<String, Value>>>()
+            .map(Value::Object),
+        other => Ok(other),
+    }
+}
+
+fn is_mongo_parameter_placeholder(map: &Map<String, Value>) -> bool {
+    map.len() == 1 && map.contains_key("$param")
+}
+
+fn query_parameter_to_json(parameter: &QueryParameterValue) -> Result<Value> {
+    match parameter {
+        QueryParameterValue::Null => Ok(Value::Null),
+        QueryParameterValue::Boolean { value } => Ok(Value::Bool(*value)),
+        QueryParameterValue::Integer { value } => Ok(Value::Number((*value).into())),
+        QueryParameterValue::Float { value } => serde_json::Number::from_f64(*value)
+            .map(Value::Number)
+            .context("Float query parameters must be finite."),
+        QueryParameterValue::String { value } => Ok(Value::String(value.clone())),
+        QueryParameterValue::Json { value } => Ok(value.clone()),
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 struct DocumentFieldSchema {
     path: String,
@@ -632,6 +697,7 @@ fn bson_type_label(value: &Bson) -> &'static str {
 mod tests {
     use super::*;
     use mongodb::bson::doc;
+    use serde_json::json;
 
     #[test]
     fn infer_document_fields_deduplicates_sorts_paths_and_types() {
@@ -733,5 +799,82 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn resolve_mongo_parameters_replaces_nested_placeholders() {
+        let parameters = QueryParameters {
+            positional: Vec::new(),
+            named: HashMap::from([
+                (
+                    "customerId".to_string(),
+                    QueryParameterValue::String {
+                        value: "cust-1".to_string(),
+                    },
+                ),
+                (
+                    "minimumAge".to_string(),
+                    QueryParameterValue::Integer { value: 21 },
+                ),
+                (
+                    "profile".to_string(),
+                    QueryParameterValue::Json {
+                        value: json!({ "active": true, "tags": ["alpha"] }),
+                    },
+                ),
+            ]),
+        };
+
+        let resolved = resolve_mongo_parameters(
+            json!({
+                "operation": "find",
+                "filter": {
+                    "customerId": { "$param": "customerId" },
+                    "age": { "$gte": { "$param": "minimumAge" } },
+                    "profile": { "$param": "profile" }
+                }
+            }),
+            &parameters,
+        );
+        assert!(resolved.is_ok());
+        let resolved = match resolved {
+            Ok(value) => value,
+            Err(error) => panic!("placeholders should resolve: {error:#}"),
+        };
+
+        assert_eq!(
+            resolved,
+            json!({
+                "operation": "find",
+                "filter": {
+                    "customerId": "cust-1",
+                    "age": { "$gte": 21 },
+                    "profile": { "active": true, "tags": ["alpha"] }
+                }
+            })
+        );
+    }
+
+    #[test]
+    fn resolve_mongo_parameters_reports_missing_parameter_without_values() {
+        let parameters = QueryParameters {
+            positional: Vec::new(),
+            named: HashMap::from([(
+                "secret".to_string(),
+                QueryParameterValue::String {
+                    value: "do-not-log".to_string(),
+                },
+            )]),
+        };
+
+        let error =
+            resolve_mongo_parameters(json!({ "filter": { "$param": "missing" } }), &parameters);
+        assert!(error.is_err());
+        let message = match error {
+            Ok(_) => String::new(),
+            Err(error) => format!("{error:#}"),
+        };
+        assert!(message.contains("Missing MongoDB query parameter"));
+        assert!(!message.contains("do-not-log"));
     }
 }

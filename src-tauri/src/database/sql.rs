@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::Path, sync::Mutex, time::Instant};
 
-use anyhow::{Context, Result};
+use anyhow::{anyhow, Context, Result};
 use async_trait::async_trait;
 use futures::TryStreamExt;
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
@@ -13,8 +13,8 @@ static SQL_POOL_CACHE: std::sync::LazyLock<Mutex<HashMap<String, AnyPool>>> =
 use super::{
     build_columns, bundle_execution_result, extract_result_labels, init_sql_drivers,
     query_log_entry, sanitize_sql_identifier, schema_node, schema_node_with_meta,
-    split_sql_statements, table_result_set, DatabaseAdapter, QueryExecutionResult, SchemaNode,
-    SchemaNodeKind, SqlResultColumn,
+    split_sql_statements, table_result_set, DatabaseAdapter, QueryExecutionResult,
+    QueryParameterValue, QueryParameters, SchemaNode, SchemaNodeKind, SqlResultColumn,
 };
 
 pub(crate) enum SqlDialect {
@@ -61,8 +61,10 @@ impl DatabaseAdapter for SqlAdapter {
         &self,
         query: &str,
         row_limit: Option<usize>,
+        parameters: &QueryParameters,
     ) -> Result<QueryExecutionResult> {
         let started_at = Instant::now();
+        validate_sql_parameters(self.label(), parameters)?;
         let pool = self.connect_sql(None).await?;
         let mut conn = pool.acquire().await?;
         let statements = split_sql_statements(query);
@@ -77,7 +79,8 @@ impl DatabaseAdapter for SqlAdapter {
             let columns = sql_result_columns(&describe);
 
             if !columns.is_empty() {
-                let mut stream = sqlx::query(statement).fetch(&mut *conn);
+                let query = bind_sql_parameters(sqlx::query(statement), parameters, self.label())?;
+                let mut stream = query.fetch(&mut *conn);
                 let mut payload: Vec<_> = Vec::new();
                 let mut limited = false;
                 while let Some(row) = stream.try_next().await? {
@@ -117,12 +120,14 @@ impl DatabaseAdapter for SqlAdapter {
                         if row_count == 1 { "" } else { "s" },
                         if limited { " (row limit applied)" } else { "" },
                     ),
-                    Some(statement.to_string()),
+                    None,
                     Some(statement_index + 1),
                 ));
             } else {
                 let result: sqlx::any::AnyQueryResult =
-                    sqlx::query(statement).execute(&mut *conn).await?;
+                    bind_sql_parameters(sqlx::query(statement), parameters, self.label())?
+                        .execute(&mut *conn)
+                        .await?;
                 logs.push(query_log_entry(
                     format!("log-statement-{}", statement_index + 1),
                     "success",
@@ -131,7 +136,7 @@ impl DatabaseAdapter for SqlAdapter {
                         statement_index + 1,
                         result.rows_affected()
                     ),
-                    Some(statement.to_string()),
+                    None,
                     Some(statement_index + 1),
                 ));
             }
@@ -139,6 +144,49 @@ impl DatabaseAdapter for SqlAdapter {
 
         Ok(bundle_execution_result(result_sets, logs, started_at))
     }
+}
+
+fn validate_sql_parameters(adapter_label: &str, parameters: &QueryParameters) -> Result<()> {
+    if !parameters.named.is_empty() {
+        return Err(anyhow!(
+            "{adapter_label} query execution accepts positional parameters only."
+        ));
+    }
+
+    for (index, parameter) in parameters.positional.iter().enumerate() {
+        if matches!(parameter, QueryParameterValue::Json { .. }) {
+            return Err(anyhow!(
+                "{adapter_label} parameter {} has unsupported type json.",
+                index + 1
+            ));
+        }
+    }
+
+    Ok(())
+}
+
+fn bind_sql_parameters<'q>(
+    mut query: sqlx::query::Query<'q, sqlx::Any, sqlx::any::AnyArguments<'q>>,
+    parameters: &'q QueryParameters,
+    adapter_label: &str,
+) -> Result<sqlx::query::Query<'q, sqlx::Any, sqlx::any::AnyArguments<'q>>> {
+    for (index, parameter) in parameters.positional.iter().enumerate() {
+        query = match parameter {
+            QueryParameterValue::Null => query.bind(Option::<String>::None),
+            QueryParameterValue::Boolean { value } => query.bind(*value),
+            QueryParameterValue::Integer { value } => query.bind(*value),
+            QueryParameterValue::Float { value } => query.bind(*value),
+            QueryParameterValue::String { value } => query.bind(value.as_str()),
+            QueryParameterValue::Json { .. } => {
+                return Err(anyhow!(
+                    "{adapter_label} parameter {} has unsupported type json.",
+                    index + 1
+                ));
+            }
+        };
+    }
+
+    Ok(query)
 }
 
 impl SqlAdapter {
@@ -603,7 +651,7 @@ fn sqlite_url(file_path: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::super::build_columns;
+    use super::super::{build_columns, QueryResultSetData};
     use super::*;
 
     // -----------------------------------------------------------------
@@ -688,5 +736,78 @@ mod tests {
                 .and_then(|meta| meta.get("nullable").map(String::as_str)),
             Some("true")
         );
+    }
+
+    #[tokio::test]
+    async fn sqlite_execute_query_binds_positional_parameters() {
+        let adapter = SqlAdapter {
+            id: "sqlite-bind-test".to_string(),
+            data: SqlConnectionData::Sqlite {
+                file_path: ":memory:".to_string(),
+            },
+            dialect: SqlDialect::Sqlite,
+        };
+        let parameters = QueryParameters {
+            positional: vec![
+                QueryParameterValue::Integer { value: 42 },
+                QueryParameterValue::String {
+                    value: "Ada".to_string(),
+                },
+                QueryParameterValue::Boolean { value: true },
+            ],
+            named: HashMap::new(),
+        };
+
+        let result = adapter
+            .execute_query(
+                "SELECT ?1 AS id, ?2 AS name, ?3 AS active",
+                None,
+                &parameters,
+            )
+            .await;
+        assert!(result.is_ok());
+        let result = match result {
+            Ok(result) => result,
+            Err(error) => panic!("query should execute: {error:#}"),
+        };
+
+        assert_eq!(result.result_sets.len(), 1);
+        assert_eq!(result.logs[0].message, None);
+        let row = match &result.result_sets[0].result {
+            QueryResultSetData::Table { rows, .. } => &rows[0],
+            other => panic!("expected table result, got {other:?}"),
+        };
+        assert_eq!(row.get("id"), Some(&Value::from(42)));
+        assert_eq!(row.get("name"), Some(&Value::from("Ada")));
+        assert_eq!(row.get("active"), Some(&Value::from(1)));
+    }
+
+    #[test]
+    fn sql_parameters_reject_named_and_json_values() {
+        let named = QueryParameters {
+            positional: Vec::new(),
+            named: HashMap::from([("id".to_string(), QueryParameterValue::Integer { value: 42 })]),
+        };
+        let named_error = validate_sql_parameters("SQLite", &named);
+        assert!(named_error.is_err());
+        let named_message = match named_error {
+            Ok(()) => String::new(),
+            Err(error) => format!("{error:#}"),
+        };
+        assert!(named_message.contains("positional parameters only"));
+
+        let json = QueryParameters {
+            positional: vec![QueryParameterValue::Json {
+                value: Value::Object(Map::new()),
+            }],
+            named: HashMap::new(),
+        };
+        let json_error = validate_sql_parameters("SQLite", &json);
+        assert!(json_error.is_err());
+        let json_message = match json_error {
+            Ok(()) => String::new(),
+            Err(error) => format!("{error:#}"),
+        };
+        assert!(json_message.contains("unsupported type json"));
     }
 }

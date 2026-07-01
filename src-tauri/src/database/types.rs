@@ -178,8 +178,9 @@ pub(crate) fn default_azure_sql_schema_visibility() -> AzureSqlSchemaVisibility 
 mod tests {
     use super::{
         safe_connection_metadata, AzureSqlAuth, AzureSqlSchemaVisibility, ConnectionConfig,
-        SafeConnectionMetadata,
+        QueryParameterValue, QueryParameters, SafeConnectionMetadata,
     };
+    use serde_json::json;
 
     #[test]
     fn redaction_excludes_database_urls_and_passwords() {
@@ -233,6 +234,64 @@ mod tests {
         assert!(!rendered.contains("secret"));
         assert!(!rendered.contains("tenant"));
         assert!(!rendered.contains("client"));
+    }
+
+    #[test]
+    fn query_parameters_deserialize_positional_values() {
+        let parameters_result = serde_json::from_value::<QueryParameters>(json!({
+            "positional": [
+                { "type": "null" },
+                { "type": "boolean", "value": true },
+                { "type": "integer", "value": 42 },
+                { "type": "float", "value": 4.2 },
+                { "type": "string", "value": "Ada" },
+                { "type": "json", "value": { "active": true } }
+            ]
+        }));
+        assert!(parameters_result.is_ok());
+        let parameters = match parameters_result {
+            Ok(parameters) => parameters,
+            Err(error) => panic!("valid query parameters: {error}"),
+        };
+
+        assert_eq!(parameters.count(), 6);
+        assert_eq!(
+            parameters.positional[2],
+            QueryParameterValue::Integer { value: 42 }
+        );
+    }
+
+    #[test]
+    fn query_parameters_reject_unknown_value_type() {
+        let result = serde_json::from_value::<QueryParameters>(json!({
+            "positional": [{ "type": "date", "value": "2026-07-01" }]
+        }));
+
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn query_parameters_validate_named_keys() {
+        let parameters_result = serde_json::from_value::<QueryParameters>(json!({
+            "named": {
+                "customer_id": { "type": "integer", "value": 42 },
+                "bad-name": { "type": "string", "value": "Ada" }
+            }
+        }));
+        assert!(parameters_result.is_ok());
+        let parameters = match parameters_result {
+            Ok(parameters) => parameters,
+            Err(error) => panic!("shape is valid before semantic validation: {error}"),
+        };
+
+        let error = parameters.validate_named_keys();
+        assert!(error.is_err());
+        let rendered = match error {
+            Ok(()) => String::new(),
+            Err(error) => format!("{error:#}"),
+        };
+        assert!(rendered.contains("Invalid query parameter name"));
+        assert!(!rendered.contains("Ada"));
     }
 }
 
@@ -320,6 +379,52 @@ impl CommandError {
 pub struct ConnectionTestResult {
     pub success: bool,
     pub message: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct QueryParameters {
+    #[serde(default)]
+    pub positional: Vec<QueryParameterValue>,
+    #[serde(default)]
+    pub named: HashMap<String, QueryParameterValue>,
+}
+
+impl QueryParameters {
+    pub fn count(&self) -> usize {
+        self.positional.len() + self.named.len()
+    }
+
+    pub fn validate_named_keys(&self) -> anyhow::Result<()> {
+        for name in self.named.keys() {
+            if !is_valid_parameter_name(name) {
+                anyhow::bail!("Invalid query parameter name `{name}`.");
+            }
+        }
+
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum QueryParameterValue {
+    Null,
+    Boolean { value: bool },
+    Integer { value: i64 },
+    Float { value: f64 },
+    String { value: String },
+    Json { value: Value },
+}
+
+fn is_valid_parameter_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    match chars.next() {
+        Some(first) if first == '_' || first.is_ascii_alphabetic() => {}
+        _ => return false,
+    }
+
+    chars.all(|ch| ch == '_' || ch.is_ascii_alphanumeric())
 }
 
 // ---------------------------------------------------------------------------

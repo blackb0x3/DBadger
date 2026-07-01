@@ -22,7 +22,8 @@ pub(crate) use types::safe_connection_metadata;
 pub use types::{
     AzureSqlAuth, AzureSqlSchemaVisibility, CommandError, ConnectionConfig, ConnectionTestResult,
     GraphResultData, GraphResultEdge, GraphResultNode, QueryExecutionResult, QueryLogEntry,
-    QueryResultSet, QueryResultSetData, ResultSummary, SchemaNode, SchemaNodeKind, SqlResultColumn,
+    QueryParameterValue, QueryParameters, QueryResultSet, QueryResultSetData, ResultSummary,
+    SchemaNode, SchemaNodeKind, SqlResultColumn,
 };
 
 // ---------------------------------------------------------------------------
@@ -37,6 +38,7 @@ pub trait DatabaseAdapter: Send + Sync {
         &self,
         query: &str,
         row_limit: Option<usize>,
+        parameters: &QueryParameters,
     ) -> Result<QueryExecutionResult>;
 }
 

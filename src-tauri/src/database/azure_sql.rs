@@ -4,7 +4,7 @@ use std::{
     time::Instant,
 };
 
-use anyhow::{Context, Result};
+use anyhow::{anyhow, Context, Result};
 use async_trait::async_trait;
 use azure_core::credentials::{Secret, TokenCredential};
 use azure_identity::{
@@ -15,7 +15,7 @@ use futures::TryStreamExt;
 use serde_json::{Map, Value};
 use tiberius::{
     error::Error as TiberiusError, AuthMethod, Client as TiberiusClient, ColumnData, ColumnType,
-    Config as TiberiusConfig, EncryptionLevel, QueryItem,
+    Config as TiberiusConfig, EncryptionLevel, Query as TiberiusQuery, QueryItem,
 };
 use tokio::net::TcpStream;
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
@@ -34,8 +34,8 @@ static AZURE_SQL_CLIENT_CACHE: LazyLock<Mutex<HashMap<String, AzureSqlClientSlot
 use super::{
     build_columns, bundle_execution_result, extract_result_labels, query_log_entry, schema_node,
     schema_node_with_meta, table_result_set, AzureSqlAuth, AzureSqlSchemaVisibility,
-    DatabaseAdapter, QueryExecutionResult, QueryLogEntry, QueryResultSet, SchemaNode,
-    SchemaNodeKind, SqlResultColumn,
+    DatabaseAdapter, QueryExecutionResult, QueryLogEntry, QueryParameterValue, QueryParameters,
+    QueryResultSet, SchemaNode, SchemaNodeKind, SqlResultColumn,
 };
 
 type AzureSqlClient = TiberiusClient<Compat<TcpStream>>;
@@ -258,15 +258,25 @@ impl DatabaseAdapter for AzureSqlAdapter {
         &self,
         query: &str,
         row_limit: Option<usize>,
+        parameters: &QueryParameters,
     ) -> Result<QueryExecutionResult> {
         let started_at = Instant::now();
+        validate_azure_parameters(parameters)?;
         let result_labels = extract_result_labels(query);
         let mut client = self.acquire_client().await?;
 
         // Send the entire query as a single batch so that variable declarations,
         // temp tables, and other session state persist across statements.
-        let result =
-            azure_query_result_sets(&mut client, query, 1, 0, row_limit, &result_labels).await;
+        let result = azure_query_result_sets(
+            &mut client,
+            query,
+            1,
+            0,
+            row_limit,
+            &result_labels,
+            parameters,
+        )
+        .await;
 
         // If the connection was reset (e.g. Azure SQL closed an idle TCP socket),
         // drop the dead client rather than returning it to the pool, then retry
@@ -275,9 +285,16 @@ impl DatabaseAdapter for AzureSqlAdapter {
             if is_connection_reset(e) {
                 drop(client);
                 let mut fresh = self.new_client().await?;
-                let retry =
-                    azure_query_result_sets(&mut fresh, query, 1, 0, row_limit, &result_labels)
-                        .await;
+                let retry = azure_query_result_sets(
+                    &mut fresh,
+                    query,
+                    1,
+                    0,
+                    row_limit,
+                    &result_labels,
+                    parameters,
+                )
+                .await;
                 self.return_client(fresh);
                 let (result_sets, logs, _) = retry?;
                 return Ok(bundle_execution_result(result_sets, logs, started_at));
@@ -665,9 +682,11 @@ async fn azure_query_result_sets(
     result_index_start: usize,
     row_limit: Option<usize>,
     result_labels: &[Option<String>],
+    parameters: &QueryParameters,
 ) -> Result<(Vec<QueryResultSet>, Vec<QueryLogEntry>, usize)> {
     let limit = row_limit.unwrap_or(usize::MAX);
-    let mut stream = client.query(query, &[]).await?;
+    let query = bind_azure_parameters(TiberiusQuery::new(query), parameters)?;
+    let mut stream = query.query(client).await?;
     let mut result_sets = Vec::new();
     let mut logs = Vec::new();
     let mut current_columns: Option<Vec<SqlResultColumn>> = None;
@@ -699,7 +718,7 @@ async fn azure_query_result_sets(
                             "Statement {} produced result set {} with {} rows",
                             statement_index, result_index, row_count
                         ),
-                        Some(query.to_string()),
+                        None,
                         Some(statement_index),
                     ));
                 }
@@ -742,7 +761,7 @@ async fn azure_query_result_sets(
                 "Statement {} produced result set {} with {} rows",
                 statement_index, result_index, row_count
             ),
-            Some(query.to_string()),
+            None,
             Some(statement_index),
         ));
     } else {
@@ -753,12 +772,54 @@ async fn azure_query_result_sets(
                 "Statement {} completed without a row result set",
                 statement_index
             ),
-            Some(query.to_string()),
+            None,
             Some(statement_index),
         ));
     }
 
     Ok((result_sets, logs, result_index))
+}
+
+fn validate_azure_parameters(parameters: &QueryParameters) -> Result<()> {
+    if !parameters.named.is_empty() {
+        return Err(anyhow!(
+            "Azure SQL query execution accepts positional parameters only."
+        ));
+    }
+
+    for (index, parameter) in parameters.positional.iter().enumerate() {
+        if matches!(parameter, QueryParameterValue::Json { .. }) {
+            return Err(anyhow!(
+                "Azure SQL parameter {} has unsupported type json.",
+                index + 1
+            ));
+        }
+    }
+
+    Ok(())
+}
+
+fn bind_azure_parameters<'a>(
+    mut query: TiberiusQuery<'a>,
+    parameters: &'a QueryParameters,
+) -> Result<TiberiusQuery<'a>> {
+    for (index, parameter) in parameters.positional.iter().enumerate() {
+        match parameter {
+            QueryParameterValue::Null => query.bind(Option::<&str>::None),
+            QueryParameterValue::Boolean { value } => query.bind(*value),
+            QueryParameterValue::Integer { value } => query.bind(*value),
+            QueryParameterValue::Float { value } => query.bind(*value),
+            QueryParameterValue::String { value } => query.bind(value.as_str()),
+            QueryParameterValue::Json { .. } => {
+                return Err(anyhow!(
+                    "Azure SQL parameter {} has unsupported type json.",
+                    index + 1
+                ));
+            }
+        }
+    }
+
+    Ok(query)
 }
 
 fn should_store_azure_row(stored_row_count: usize, limit: usize, limited: &mut bool) -> bool {
@@ -956,5 +1017,53 @@ mod tests {
             Some("Row limit of 3 applied.".to_string())
         );
         assert_eq!(azure_result_message(second_stored, second_limited, 3), None);
+    }
+
+    #[test]
+    fn azure_parameters_accept_scalar_positional_values() {
+        let parameters = QueryParameters {
+            positional: vec![
+                QueryParameterValue::Null,
+                QueryParameterValue::Boolean { value: true },
+                QueryParameterValue::Integer { value: 42 },
+                QueryParameterValue::Float { value: 4.2 },
+                QueryParameterValue::String {
+                    value: "Ada".to_string(),
+                },
+            ],
+            named: HashMap::new(),
+        };
+
+        assert!(validate_azure_parameters(&parameters).is_ok());
+        assert!(bind_azure_parameters(TiberiusQuery::new("SELECT @P1"), &parameters).is_ok());
+    }
+
+    #[test]
+    fn azure_parameters_reject_named_and_json_values() {
+        let named = QueryParameters {
+            positional: Vec::new(),
+            named: HashMap::from([("id".to_string(), QueryParameterValue::Integer { value: 42 })]),
+        };
+        let named_error = validate_azure_parameters(&named);
+        assert!(named_error.is_err());
+        let named_message = match named_error {
+            Ok(()) => String::new(),
+            Err(error) => format!("{error:#}"),
+        };
+        assert!(named_message.contains("positional parameters only"));
+
+        let json = QueryParameters {
+            positional: vec![QueryParameterValue::Json {
+                value: Value::Object(Map::new()),
+            }],
+            named: HashMap::new(),
+        };
+        let json_error = validate_azure_parameters(&json);
+        assert!(json_error.is_err());
+        let json_message = match json_error {
+            Ok(()) => String::new(),
+            Err(error) => format!("{error:#}"),
+        };
+        assert!(json_message.contains("unsupported type json"));
     }
 }

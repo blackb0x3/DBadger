@@ -7,7 +7,8 @@ use tokio::task::AbortHandle;
 
 use database::{
     adapter_for, init_sql_drivers, invalidate_connection_pool, safe_connection_metadata,
-    CommandError, ConnectionConfig, ConnectionTestResult, QueryExecutionResult, SchemaNode,
+    CommandError, ConnectionConfig, ConnectionTestResult, QueryExecutionResult, QueryParameters,
+    SchemaNode,
 };
 
 static RUNNING_QUERIES: LazyLock<Mutex<HashMap<String, AbortHandle>>> =
@@ -72,17 +73,20 @@ async fn execute_query(
     query: String,
     row_limit: Option<usize>,
     tab_id: String,
+    parameters: Option<QueryParameters>,
 ) -> Result<QueryExecutionResult, CommandError> {
     let metadata = safe_connection_metadata(&connection);
     let query_length = query.len();
+    let parameters = parameters.unwrap_or_default();
+    let parameter_count = parameters.count();
     log::info!(
-        "execute_query start: {metadata:?}; tab_id={tab_id}; query_length={query_length}; row_limit={row_limit:?}"
+        "execute_query start: {metadata:?}; tab_id={tab_id}; query_length={query_length}; row_limit={row_limit:?}; parameter_count={parameter_count}"
     );
     let adapter = adapter_for(connection);
 
     let handle = tokio::spawn(async move {
         adapter
-            .execute_query(&query, row_limit)
+            .execute_query(&query, row_limit, &parameters)
             .await
             .map_err(|error| CommandError::new("query", error))
     });

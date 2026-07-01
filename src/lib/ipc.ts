@@ -7,6 +7,7 @@ import type {
   GraphResultEdge,
   GraphResultNode,
   JsonValue,
+  QueryParameters,
   QueryExecutionResult,
   QueryLogEntry,
   QueryResultSet,
@@ -29,6 +30,45 @@ const JsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
     z.record(z.string(), JsonValueSchema),
   ]),
 );
+
+const ParameterJsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
+  z.union([
+    z.null(),
+    z.boolean(),
+    z.number().finite(),
+    z.string(),
+    z.array(ParameterJsonValueSchema),
+    z.record(z.string(), ParameterJsonValueSchema),
+  ]),
+);
+
+export const QueryParameterValueSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("null") }).strict(),
+  z.object({ type: z.literal("boolean"), value: z.boolean() }).strict(),
+  z.object({ type: z.literal("integer"), value: z.number().int().safe() }).strict(),
+  z.object({ type: z.literal("float"), value: z.number().finite() }).strict(),
+  z.object({ type: z.literal("string"), value: z.string() }).strict(),
+  z.object({ type: z.literal("json"), value: ParameterJsonValueSchema }).strict(),
+]);
+
+const ParameterNameSchema = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/);
+
+export const QueryParametersSchema: z.ZodType<QueryParameters> = z
+  .object({
+    positional: z.array(QueryParameterValueSchema).optional(),
+    named: z.record(ParameterNameSchema, QueryParameterValueSchema).optional(),
+  })
+  .strict()
+  .refine(
+    (value) =>
+      !(
+        value.positional !== undefined &&
+        value.positional.length > 0 &&
+        value.named !== undefined &&
+        Object.keys(value.named).length > 0
+      ),
+    "Query parameters must be either positional or named, not both.",
+  );
 
 export const SchemaNodeSchema: z.ZodType<SchemaNode> = z.object({
   id: z.string(),
@@ -159,12 +199,16 @@ export async function invokeExecuteQuery(
   query: string,
   rowLimit?: number,
   tabId?: string,
+  parameters?: QueryParameters,
 ): Promise<QueryExecutionResult> {
+  const validatedParameters =
+    parameters === undefined ? undefined : QueryParametersSchema.parse(parameters);
   const raw = await invoke("execute_query", {
     connection,
     query,
     rowLimit,
     tabId,
+    parameters: validatedParameters,
   });
   return QueryExecutionResultSchema.parse(raw);
 }
