@@ -179,6 +179,7 @@ export function SchemaBrowser({
                       nodes={rootState.children}
                       treeState={treeState}
                       onToggle={(node) => void toggleNode(connection, node)}
+                      depthGuides={[]}
                     />
                     {rootState.loading ? <TreeMessage message="Loading…" /> : null}
                     {rootState.error ? (
@@ -200,45 +201,44 @@ function TreeChildren({
   nodes,
   treeState,
   onToggle,
-  depth = 0,
+  depthGuides,
 }: {
   connectionId: string;
   nodes: SchemaNode[];
   treeState: SchemaTreeState;
   onToggle: (node: SchemaNode) => void;
-  depth?: number;
+  depthGuides: boolean[];
 }) {
   return (
-    <div className="space-y-1">
-      {nodes.map((node) => {
+    <div>
+      {nodes.map((node, index) => {
         const key = makeNodeKey(connectionId, node);
         const state = treeState[key];
         const isExpanded = state?.expanded ?? false;
+        const isLast = index === nodes.length - 1;
 
         return (
           <div key={key}>
-            <button
-              type="button"
-              className="db-tree-button flex w-full items-center gap-1.5 rounded-xl px-2 py-1.5 text-left text-[13px] transition"
-              style={{ paddingLeft: `${depth * 12 + 10}px` }}
+            <SchemaTreeRow
+              node={node}
+              expanded={isExpanded}
+              loading={state?.loading}
+              depthGuides={depthGuides}
+              isLast={isLast}
               onClick={() => {
                 if (!node.leaf) {
                   onToggle(node);
                 }
               }}
-            >
-              <span className="db-text-subtle w-3 text-[11px]">{node.leaf ? "•" : isExpanded ? "▾" : "▸"}</span>
-              <NodeKindBadge kind={node.kind} />
-              <span className="truncate">{node.label}</span>
-            </button>
+            />
             {!node.leaf && isExpanded ? (
-              <div className="mt-1">
+              <div>
                 <TreeChildren
                   connectionId={connectionId}
                   nodes={state?.children ?? []}
                   treeState={treeState}
                   onToggle={onToggle}
-                  depth={depth + 1}
+                  depthGuides={[...depthGuides, !isLast]}
                 />
                 {state?.loading ? <TreeMessage message="Loading…" /> : null}
                 {state?.error ? <TreeMessage message={state.error} tone="error" /> : null}
@@ -248,6 +248,81 @@ function TreeChildren({
         );
       })}
     </div>
+  );
+}
+
+function SchemaTreeRow({
+  node,
+  expanded,
+  loading,
+  depthGuides,
+  isLast,
+  onClick,
+}: {
+  node: SchemaNode;
+  expanded: boolean;
+  loading?: boolean;
+  depthGuides: boolean[];
+  isLast: boolean;
+  onClick: () => void;
+}) {
+  const connectorColumnWidth = 14;
+  const connectorWidth = (depthGuides.length + 1) * connectorColumnWidth;
+  const currentConnectorLeft = depthGuides.length * connectorColumnWidth + 6;
+  const dataType = getNodeDataTypeLabel(node);
+
+  return (
+    <button
+      type="button"
+      className="db-tree-button group flex w-full items-center rounded-lg py-1 pr-2 text-left text-[13px] transition"
+      onClick={onClick}
+    >
+      <span
+        className="relative h-5 shrink-0"
+        style={{ width: `${connectorWidth}px` }}
+        aria-hidden="true"
+      >
+        {depthGuides.map((hasLine, index) =>
+          hasLine ? (
+            <span
+              key={index}
+              className="absolute bottom-0 top-0 border-l-2 border-[color:var(--db-border-subtle)] opacity-100"
+              style={{ left: `${index * connectorColumnWidth + 6}px` }}
+            />
+          ) : null,
+        )}
+        <span
+          className={`absolute top-0 border-l-2 border-[color:var(--db-border-subtle)] opacity-100 ${
+            isLast ? "h-1/2" : "bottom-0"
+          }`}
+          style={{ left: `${currentConnectorLeft}px` }}
+        />
+        <span
+          className="absolute top-1/2 w-2 border-t-2 border-[color:var(--db-border-subtle)] opacity-100"
+          style={{ left: `${currentConnectorLeft}px` }}
+        />
+      </span>
+      <span className="db-text-subtle flex h-5 w-4 shrink-0 items-center justify-center text-[11px]">
+        {node.leaf ? "•" : expanded ? "▾" : "▸"}
+      </span>
+      <NodeKindBadge kind={node.kind} />
+      <span className="ml-1.5 min-w-0 flex-1 truncate">
+        <span>{node.label}</span>
+        {dataType ? (
+          <span className="db-text-muted ml-1.5 text-[11px]" title={dataType}>
+            {dataType}
+          </span>
+        ) : null}
+      </span>
+      {loading ? (
+        <span
+          className="db-text-subtle ml-1.5 shrink-0 motion-safe:animate-pulse"
+          aria-label="Loading"
+        >
+          Loading
+        </span>
+      ) : null}
+    </button>
   );
 }
 
@@ -272,6 +347,15 @@ function NodeKindBadge({ kind }: { kind: SchemaNode["kind"] }) {
       {shortLabel[kind]}
     </span>
   );
+}
+
+function getNodeDataTypeLabel(node: SchemaNode) {
+  if (!["column", "field", "property"].includes(node.kind)) {
+    return undefined;
+  }
+
+  const dataType = node.meta?.dataType?.trim();
+  return dataType && dataType.length > 0 ? dataType : undefined;
 }
 
 function TreeMessage({

@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     sync::Mutex,
     time::Instant,
 };
@@ -18,8 +18,8 @@ static MONGO_CLIENT_CACHE: std::sync::LazyLock<Mutex<HashMap<String, MongoClient
     std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 
 use super::{
-    schema_node, single_execution_result, DatabaseAdapter, QueryExecutionResult,
-    QueryResultSetData, ResultSummary, SchemaNode, SchemaNodeKind,
+    schema_node, schema_node_with_meta, single_execution_result, DatabaseAdapter,
+    QueryExecutionResult, QueryResultSetData, ResultSummary, SchemaNode, SchemaNodeKind,
 };
 
 const MONGO_FIELD_SAMPLE_LIMIT: i64 = 50;
@@ -108,18 +108,21 @@ impl DatabaseAdapter for MongoAdapter {
                     documents.push(document);
                 }
 
-                Ok(flatten_document_fields(&documents)
+                Ok(infer_document_fields(&documents)
                     .into_iter()
-                    .map(|field_path| {
-                        schema_node(
+                    .map(|field| {
+                        let mut meta = HashMap::new();
+                        meta.insert("dataType".to_string(), field.data_type);
+                        schema_node_with_meta(
                             SchemaNodeKind::Field,
-                            &field_path,
+                            &field.path,
                             vec![
                                 database_name.clone(),
                                 collection_name.clone(),
-                                field_path.clone(),
+                                field.path.clone(),
                             ],
                             true,
+                            Some(meta),
                         )
                     })
                     .collect())
@@ -473,17 +476,64 @@ fn document_to_json(document: Document) -> Result<Value> {
     serde_json::to_value(document).context("Failed to serialize BSON document.")
 }
 
-fn flatten_document_fields(documents: &[Document]) -> Vec<String> {
-    let mut fields = BTreeSet::new();
+#[derive(Debug, PartialEq, Eq)]
+struct DocumentFieldSchema {
+    path: String,
+    data_type: String,
+}
+
+#[derive(Default)]
+struct FieldTypeAccumulator {
+    scalar_types: BTreeSet<String>,
+    array_element_types: BTreeSet<String>,
+}
+
+impl FieldTypeAccumulator {
+    fn insert_scalar(&mut self, data_type: String) {
+        self.scalar_types.insert(data_type);
+    }
+
+    fn insert_array_elements(&mut self, data_types: BTreeSet<String>) {
+        self.array_element_types.extend(data_types);
+    }
+
+    fn data_type_label(self) -> String {
+        let mut data_types = self.scalar_types;
+        if !self.array_element_types.is_empty() {
+            data_types.insert(format!(
+                "array<{}>",
+                self.array_element_types
+                    .into_iter()
+                    .collect::<Vec<_>>()
+                    .join(" | ")
+            ));
+        }
+
+        data_types.into_iter().collect::<Vec<_>>().join(" | ")
+    }
+}
+
+fn infer_document_fields(documents: &[Document]) -> Vec<DocumentFieldSchema> {
+    let mut fields: BTreeMap<String, FieldTypeAccumulator> = BTreeMap::new();
 
     for document in documents {
         collect_document_fields(document, "", &mut fields);
     }
 
-    fields.into_iter().collect()
+    fields
+        .into_iter()
+        .map(|(path, accumulator)| DocumentFieldSchema {
+            path,
+            data_type: accumulator.data_type_label(),
+        })
+        .collect()
 }
 
-fn collect_document_fields(document: &Document, prefix: &str, fields: &mut BTreeSet<String>) {
+fn collect_document_fields(
+    document: &Document,
+    prefix: &str,
+    fields: &mut BTreeMap<String, FieldTypeAccumulator>,
+) {
     for (key, value) in document {
         let path = if prefix.is_empty() {
             key.to_string()
@@ -494,27 +544,87 @@ fn collect_document_fields(document: &Document, prefix: &str, fields: &mut BTree
     }
 }
 
-fn collect_bson_field(value: &Bson, path: &str, fields: &mut BTreeSet<String>) {
+fn collect_bson_field(
+    value: &Bson,
+    path: &str,
+    fields: &mut BTreeMap<String, FieldTypeAccumulator>,
+) {
     match value {
         Bson::Document(document) if !document.is_empty() => {
             collect_document_fields(document, path, fields);
         }
+        Bson::Document(_) => {
+            insert_field_type(fields, path, "object".to_string());
+        }
         Bson::Array(values) => {
-            let mut nested = BTreeSet::new();
+            let mut element_types = BTreeSet::new();
             for value in values {
-                if let Bson::Document(document) = value {
-                    collect_document_fields(document, path, &mut nested);
+                match value {
+                    Bson::Document(document) if !document.is_empty() => {
+                        collect_document_fields(document, path, fields);
+                    }
+                    Bson::Document(_) => {
+                        element_types.insert("object".to_string());
+                    }
+                    other => {
+                        element_types.insert(bson_type_label(other).to_string());
+                    }
                 }
             }
-            if nested.is_empty() {
-                fields.insert(path.to_string());
-            } else {
-                fields.extend(nested);
+            if !element_types.is_empty() {
+                insert_array_field_types(fields, path, element_types);
             }
         }
         _ => {
-            fields.insert(path.to_string());
+            insert_field_type(fields, path, bson_type_label(value).to_string());
         }
+    }
+}
+
+fn insert_field_type(
+    fields: &mut BTreeMap<String, FieldTypeAccumulator>,
+    path: &str,
+    data_type: String,
+) {
+    fields
+        .entry(path.to_string())
+        .or_default()
+        .insert_scalar(data_type);
+}
+
+fn insert_array_field_types(
+    fields: &mut BTreeMap<String, FieldTypeAccumulator>,
+    path: &str,
+    data_types: BTreeSet<String>,
+) {
+    fields
+        .entry(path.to_string())
+        .or_default()
+        .insert_array_elements(data_types);
+}
+
+fn bson_type_label(value: &Bson) -> &'static str {
+    match value {
+        Bson::Double(_) => "double",
+        Bson::String(_) => "string",
+        Bson::Array(_) => "array",
+        Bson::Document(_) => "object",
+        Bson::Boolean(_) => "boolean",
+        Bson::Null => "null",
+        Bson::RegularExpression(_) => "regex",
+        Bson::JavaScriptCode(_) | Bson::JavaScriptCodeWithScope(_) => "javascript",
+        Bson::Int32(_) => "int32",
+        Bson::Int64(_) => "int64",
+        Bson::Timestamp(_) => "timestamp",
+        Bson::Binary(_) => "binary",
+        Bson::ObjectId(_) => "objectId",
+        Bson::DateTime(_) => "date",
+        Bson::Symbol(_) => "symbol",
+        Bson::Decimal128(_) => "decimal128",
+        Bson::Undefined => "undefined",
+        Bson::MaxKey => "maxKey",
+        Bson::MinKey => "minKey",
+        _ => "unknown",
     }
 }
 
@@ -524,7 +634,7 @@ mod tests {
     use mongodb::bson::doc;
 
     #[test]
-    fn flatten_document_fields_deduplicates_and_sorts_paths() {
+    fn infer_document_fields_deduplicates_sorts_paths_and_types() {
         let documents = vec![
             doc! {
                 "name": "Ada",
@@ -539,28 +649,89 @@ mod tests {
         ];
 
         assert_eq!(
-            flatten_document_fields(&documents),
+            infer_document_fields(&documents),
             vec![
-                "active".to_string(),
-                "customer.email".to_string(),
-                "customer.tier".to_string(),
-                "name".to_string(),
-                "orders.status".to_string(),
-                "orders.total".to_string(),
+                DocumentFieldSchema {
+                    path: "active".to_string(),
+                    data_type: "boolean".to_string(),
+                },
+                DocumentFieldSchema {
+                    path: "customer.email".to_string(),
+                    data_type: "string".to_string(),
+                },
+                DocumentFieldSchema {
+                    path: "customer.tier".to_string(),
+                    data_type: "string".to_string(),
+                },
+                DocumentFieldSchema {
+                    path: "name".to_string(),
+                    data_type: "string".to_string(),
+                },
+                DocumentFieldSchema {
+                    path: "orders.status".to_string(),
+                    data_type: "string".to_string(),
+                },
+                DocumentFieldSchema {
+                    path: "orders.total".to_string(),
+                    data_type: "int32".to_string(),
+                },
             ]
         );
     }
 
     #[test]
-    fn flatten_document_fields_keeps_empty_documents_and_scalar_arrays() {
+    fn infer_document_fields_keeps_empty_documents_and_scalar_arrays() {
         let documents = vec![doc! {
             "empty": {},
             "tags": ["a", "b"],
         }];
 
         assert_eq!(
-            flatten_document_fields(&documents),
-            vec!["empty".to_string(), "tags".to_string()]
+            infer_document_fields(&documents),
+            vec![
+                DocumentFieldSchema {
+                    path: "empty".to_string(),
+                    data_type: "object".to_string(),
+                },
+                DocumentFieldSchema {
+                    path: "tags".to_string(),
+                    data_type: "array<string>".to_string(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn infer_document_fields_renders_sampled_union_types_deterministically() {
+        let documents = vec![
+            doc! {
+                "count": 1,
+                "externalId": mongodb::bson::oid::ObjectId::new(),
+                "values": [1, "two"],
+            },
+            doc! {
+                "count": Bson::Null,
+                "externalId": "legacy",
+                "values": [true],
+            },
+        ];
+
+        assert_eq!(
+            infer_document_fields(&documents),
+            vec![
+                DocumentFieldSchema {
+                    path: "count".to_string(),
+                    data_type: "int32 | null".to_string(),
+                },
+                DocumentFieldSchema {
+                    path: "externalId".to_string(),
+                    data_type: "objectId | string".to_string(),
+                },
+                DocumentFieldSchema {
+                    path: "values".to_string(),
+                    data_type: "array<boolean | int32 | string>".to_string(),
+                },
+            ]
         );
     }
 }

@@ -1,4 +1,8 @@
-use std::{collections::HashMap, sync::Mutex, time::Instant};
+use std::{
+    collections::{BTreeSet, HashMap},
+    sync::Mutex,
+    time::Instant,
+};
 
 use anyhow::{Context, Result};
 use async_trait::async_trait;
@@ -9,9 +13,9 @@ static NEO4J_GRAPH_CACHE: std::sync::LazyLock<Mutex<HashMap<String, Graph>>> =
     std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 
 use super::{
-    schema_node, single_execution_result, DatabaseAdapter, GraphResultData, GraphResultEdge,
-    GraphResultNode, QueryExecutionResult, QueryResultSetData, ResultSummary, SchemaNode,
-    SchemaNodeKind,
+    schema_node, schema_node_with_meta, single_execution_result, DatabaseAdapter, GraphResultData,
+    GraphResultEdge, GraphResultNode, QueryExecutionResult, QueryResultSetData, ResultSummary,
+    SchemaNode, SchemaNodeKind,
 };
 
 pub(crate) struct Neo4jAdapter {
@@ -76,22 +80,7 @@ impl DatabaseAdapter for Neo4jAdapter {
                     .context("Missing Neo4j label node path.")?
                     .clone();
                 let graph = self.graph()?;
-                let mut stream = graph
-                    .execute(
-                        neo_query(
-                            "CALL db.schema.nodeTypeProperties()
-                             YIELD nodeLabels, propertyName
-                             WHERE propertyName IS NOT NULL AND $label IN nodeLabels
-                             RETURN DISTINCT propertyName
-                             ORDER BY propertyName",
-                        )
-                        .param("label", label.clone()),
-                    )
-                    .await?;
-                let mut properties = Vec::new();
-                while let Some(row) = stream.next().await? {
-                    properties.push(row.get::<String>("propertyName")?);
-                }
+                let properties = fetch_label_properties(&graph, label).await?;
 
                 Ok(property_schema_nodes(&node.path, properties))
             }
@@ -102,23 +91,7 @@ impl DatabaseAdapter for Neo4jAdapter {
                     .context("Missing Neo4j relationship-type node path.")?
                     .clone();
                 let graph = self.graph()?;
-                let mut stream = graph
-                    .execute(
-                        neo_query(
-                            "CALL db.schema.relTypeProperties()
-                             YIELD relType, propertyName
-                             WHERE propertyName IS NOT NULL
-                               AND replace(replace(relType, ':', ''), '`', '') = $relationshipType
-                             RETURN DISTINCT propertyName
-                             ORDER BY propertyName",
-                        )
-                        .param("relationshipType", relationship_type.clone()),
-                    )
-                    .await?;
-                let mut properties = Vec::new();
-                while let Some(row) = stream.next().await? {
-                    properties.push(row.get::<String>("propertyName")?);
-                }
+                let properties = fetch_relationship_properties(&graph, relationship_type).await?;
 
                 Ok(property_schema_nodes(&node.path, properties))
             }
@@ -401,15 +374,154 @@ fn element_properties(
     properties
 }
 
-fn property_schema_nodes(parent_path: &[String], property_names: Vec<String>) -> Vec<SchemaNode> {
-    property_names
+#[derive(Debug, PartialEq, Eq)]
+struct PropertySchema {
+    name: String,
+    data_types: Vec<String>,
+}
+
+async fn fetch_label_properties(graph: &Graph, label: String) -> Result<Vec<PropertySchema>> {
+    match graph
+        .execute(
+            neo_query(
+                "CALL db.schema.nodeTypeProperties()
+                 YIELD nodeLabels, propertyName, propertyTypes
+                 WHERE propertyName IS NOT NULL AND $label IN nodeLabels
+                 RETURN DISTINCT propertyName, propertyTypes
+                 ORDER BY propertyName",
+            )
+            .param("label", label.clone()),
+        )
+        .await
+    {
+        Ok(stream) => collect_property_schema(stream).await,
+        Err(_) => fetch_label_property_names(graph, label).await,
+    }
+}
+
+async fn fetch_relationship_properties(
+    graph: &Graph,
+    relationship_type: String,
+) -> Result<Vec<PropertySchema>> {
+    match graph
+        .execute(
+            neo_query(
+                "CALL db.schema.relTypeProperties()
+                 YIELD relType, propertyName, propertyTypes
+                 WHERE propertyName IS NOT NULL
+                   AND replace(replace(relType, ':', ''), '`', '') = $relationshipType
+                 RETURN DISTINCT propertyName, propertyTypes
+                 ORDER BY propertyName",
+            )
+            .param("relationshipType", relationship_type.clone()),
+        )
+        .await
+    {
+        Ok(stream) => collect_property_schema(stream).await,
+        Err(_) => fetch_relationship_property_names(graph, relationship_type).await,
+    }
+}
+
+async fn collect_property_schema(
+    mut stream: neo4rs::DetachedRowStream,
+) -> Result<Vec<PropertySchema>> {
+    let mut properties = Vec::new();
+
+    while let Some(row) = stream.next().await? {
+        let property_types = row.get::<Vec<String>>("propertyTypes").unwrap_or_default();
+        properties.push(PropertySchema {
+            name: row.get::<String>("propertyName")?,
+            data_types: property_types,
+        });
+    }
+
+    Ok(properties)
+}
+
+async fn fetch_label_property_names(graph: &Graph, label: String) -> Result<Vec<PropertySchema>> {
+    let mut stream = graph
+        .execute(
+            neo_query(
+                "CALL db.schema.nodeTypeProperties()
+                 YIELD nodeLabels, propertyName
+                 WHERE propertyName IS NOT NULL AND $label IN nodeLabels
+                 RETURN DISTINCT propertyName
+                 ORDER BY propertyName",
+            )
+            .param("label", label.clone()),
+        )
+        .await?;
+    let mut properties = Vec::new();
+    while let Some(row) = stream.next().await? {
+        properties.push(PropertySchema {
+            name: row.get::<String>("propertyName")?,
+            data_types: Vec::new(),
+        });
+    }
+
+    Ok(properties)
+}
+
+async fn fetch_relationship_property_names(
+    graph: &Graph,
+    relationship_type: String,
+) -> Result<Vec<PropertySchema>> {
+    let mut stream = graph
+        .execute(
+            neo_query(
+                "CALL db.schema.relTypeProperties()
+                 YIELD relType, propertyName
+                 WHERE propertyName IS NOT NULL
+                   AND replace(replace(relType, ':', ''), '`', '') = $relationshipType
+                 RETURN DISTINCT propertyName
+                 ORDER BY propertyName",
+            )
+            .param("relationshipType", relationship_type.clone()),
+        )
+        .await?;
+    let mut properties = Vec::new();
+    while let Some(row) = stream.next().await? {
+        properties.push(PropertySchema {
+            name: row.get::<String>("propertyName")?,
+            data_types: Vec::new(),
+        });
+    }
+
+    Ok(properties)
+}
+
+fn property_schema_nodes(
+    parent_path: &[String],
+    properties: Vec<PropertySchema>,
+) -> Vec<SchemaNode> {
+    properties
         .into_iter()
-        .map(|property_name| {
+        .map(|property| {
             let mut path = parent_path.to_vec();
-            path.push(property_name.clone());
-            schema_node(SchemaNodeKind::Property, &property_name, path, true)
+            path.push(property.name.clone());
+            let data_type = property_data_type_label(property.data_types);
+            let meta = data_type.map(|data_type| {
+                let mut meta = HashMap::new();
+                meta.insert("dataType".to_string(), data_type);
+                meta
+            });
+
+            schema_node_with_meta(SchemaNodeKind::Property, &property.name, path, true, meta)
         })
         .collect()
+}
+
+fn property_data_type_label(data_types: Vec<String>) -> Option<String> {
+    let data_types = data_types
+        .into_iter()
+        .filter(|data_type| !data_type.trim().is_empty())
+        .collect::<BTreeSet<_>>();
+
+    if data_types.is_empty() {
+        None
+    } else {
+        Some(data_types.into_iter().collect::<Vec<_>>().join(" | "))
+    }
 }
 
 #[cfg(test)]
@@ -440,8 +552,19 @@ mod tests {
     #[test]
     fn property_schema_nodes_append_property_to_parent_path() {
         let parent_path = vec!["Person".to_string()];
-        let nodes =
-            property_schema_nodes(&parent_path, vec!["name".to_string(), "email".to_string()]);
+        let nodes = property_schema_nodes(
+            &parent_path,
+            vec![
+                PropertySchema {
+                    name: "name".to_string(),
+                    data_types: Vec::new(),
+                },
+                PropertySchema {
+                    name: "email".to_string(),
+                    data_types: Vec::new(),
+                },
+            ],
+        );
 
         assert_eq!(nodes.len(), 2);
         assert_eq!(nodes[0].kind, SchemaNodeKind::Property);
@@ -451,6 +574,27 @@ mod tests {
             vec!["Person".to_string(), "name".to_string()]
         );
         assert!(nodes[0].leaf);
+    }
+
+    #[test]
+    fn property_schema_nodes_attach_sorted_data_type_metadata() {
+        let parent_path = vec!["Person".to_string()];
+        let nodes = property_schema_nodes(
+            &parent_path,
+            vec![PropertySchema {
+                name: "score".to_string(),
+                data_types: vec![
+                    "String".to_string(),
+                    "Integer".to_string(),
+                    "String".to_string(),
+                ],
+            }],
+        );
+
+        assert_eq!(
+            nodes[0].meta.as_ref().and_then(|meta| meta.get("dataType")),
+            Some(&"Integer | String".to_string())
+        );
     }
 
     #[test]
