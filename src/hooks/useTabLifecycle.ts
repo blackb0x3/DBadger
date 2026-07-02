@@ -40,6 +40,11 @@ export interface CloseTabOptions {
   nextActiveTabMode?: "history" | "sequence";
 }
 
+export interface AddQueryTabOptions {
+  query?: string;
+  connectionId?: string | null;
+}
+
 export function useTabLifecycle(
   connections: ConnectionConfig[],
   activeConnectionId: string | undefined,
@@ -299,13 +304,17 @@ export function useTabLifecycle(
     };
   }, []);
 
-  const addTab = useCallback(() => {
+  const addTab = useCallback((options: AddQueryTabOptions = {}) => {
     const connection = resolveNewTabConnection({
       connections,
       activeConnectionId,
       settings,
+      connectionId: options.connectionId,
     });
-    const nextTab = makeQueryTab(tabs.length, connection);
+    const nextTab = {
+      ...makeQueryTab(tabs.length, connection),
+      ...(typeof options.query === "string" ? { query: options.query } : {}),
+    };
     setWorkspaceTabs((current) => [...current, createQueryWorkspaceTab(nextTab)]);
     setActiveTabId(nextTab.id);
   }, [
@@ -438,11 +447,19 @@ function resolveNewTabConnection({
   connections,
   activeConnectionId,
   settings,
+  connectionId,
 }: {
   connections: ConnectionConfig[];
   activeConnectionId: string | undefined;
   settings: AppSettings;
+  connectionId?: string | null;
 }) {
+  if (connectionId !== undefined) {
+    return connectionId === null
+      ? undefined
+      : connections.find((entry) => entry.id === connectionId);
+  }
+
   if (settings.workspace.defaultNewTabConnectionMode !== "active") {
     return undefined;
   }

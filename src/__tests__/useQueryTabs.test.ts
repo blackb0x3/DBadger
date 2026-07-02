@@ -130,7 +130,6 @@ const settings: AppSettings = {
   },
   queryHistory: {
     enabled: true,
-    includeRedactedPreview: false,
     maxEntries: 500,
     maxAgeDays: 30,
     entries: [],
@@ -281,6 +280,42 @@ describe("useQueryTabs", () => {
     expect(tabs).toHaveLength(1);
     expect(activeTabId).toBe(tabs[0]?.id);
     expect(tabs[0]?.source.kind).toBe("scratchpad");
+
+    act(() => root.unmount());
+  });
+
+  it("addTab can create a scratchpad with initial query and connection", () => {
+    let tabs: ReturnType<typeof useQueryTabs>["tabs"] = [];
+    let activeTabId: string | undefined = undefined;
+    let addTab!: ReturnType<typeof useQueryTabs>["addTab"];
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        postgresConnections,
+        undefined,
+        undefined,
+        settings,
+        noopToast,
+        false,
+      );
+      tabs = r.tabs;
+      activeTabId = r.activeTabId;
+      addTab = r.addTab;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+
+    act(() => addTab({ query: "SELECT * FROM history", connectionId: "conn-1" }));
+
+    expect(tabs).toHaveLength(1);
+    expect(activeTabId).toBe(tabs[0]?.id);
+    expect(tabs[0]).toMatchObject({
+      connectionId: "conn-1",
+      query: "SELECT * FROM history",
+      source: { kind: "scratchpad" },
+    });
 
     act(() => root.unmount());
   });
@@ -504,9 +539,9 @@ describe("useQueryTabs", () => {
     act(() => root.unmount());
   });
 
-  it("records query history metadata on success", async () => {
+  it("records query history snapshot on success", async () => {
     vi.mocked(invokeExecuteQuery).mockResolvedValue(makeTableResult(1));
-    const onQueryHistoryEntry = vi.fn<(entry: QueryHistoryEntry, query: string) => void>();
+    const onQueryHistoryEntry = vi.fn<(entry: QueryHistoryEntry) => void>();
 
     let activeTabId: string | undefined = undefined;
     let addTab!: () => void;
@@ -547,13 +582,9 @@ describe("useQueryTabs", () => {
       resultSetCount: 1,
       rowCounts: [1],
       status: "success",
-      source: {
-        kind: "scratchpad",
-        tabId,
-      },
+      query: "SELECT 1",
     });
-    expect(onQueryHistoryEntry.mock.calls[0]?.[0]).not.toHaveProperty("preview");
-    expect(onQueryHistoryEntry.mock.calls[0]?.[1]).toBe("SELECT 1");
+    expect(onQueryHistoryEntry.mock.calls[0]?.[0]).toHaveProperty("result");
 
     act(() => root.unmount());
   });
@@ -605,7 +636,7 @@ describe("useQueryTabs", () => {
     vi.mocked(invokeExecuteQuery).mockRejectedValue(
       new Error("connection refused"),
     );
-    const onQueryHistoryEntry = vi.fn<(entry: QueryHistoryEntry, query: string) => void>();
+    const onQueryHistoryEntry = vi.fn<(entry: QueryHistoryEntry) => void>();
 
     let activeWorkspaceTab: QueryWorkspaceTab | undefined;
     let isActiveTabRunning = false;
@@ -650,9 +681,9 @@ describe("useQueryTabs", () => {
       resultSetCount: 0,
       rowCounts: [],
       status: "failure",
+      query: "INVALID SQL",
       errorMessage: "connection refused",
     });
-    expect(onQueryHistoryEntry.mock.calls[0]?.[1]).toBe("INVALID SQL");
 
     act(() => root.unmount());
   });

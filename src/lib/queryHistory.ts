@@ -1,15 +1,21 @@
 import type {
   ConnectionConfig,
+  GraphResultData,
+  JsonValue,
   QueryExecutionResult,
   QueryHistoryEntry,
   QueryHistorySettings,
-  QueryHistorySourceRef,
-  QueryTab,
+  QueryLogEntry,
+  QueryResultSet,
+  QueryResultSetData,
+  ResultSummary,
+  SqlResultColumn,
 } from "../types";
+
+export const QUERY_HISTORY_RESULT_ROW_LIMIT = 100;
 
 export const DEFAULT_QUERY_HISTORY_SETTINGS: QueryHistorySettings = {
   enabled: true,
-  includeRedactedPreview: false,
   maxEntries: 500,
   maxAgeDays: 30,
   entries: [],
@@ -19,7 +25,7 @@ const MIN_QUERY_HISTORY_ENTRIES = 10;
 const MAX_QUERY_HISTORY_ENTRIES = 5000;
 const MIN_QUERY_HISTORY_AGE_DAYS = 1;
 const MAX_QUERY_HISTORY_AGE_DAYS = 365;
-const MAX_PREVIEW_LENGTH = 240;
+const MAX_ERROR_LENGTH = 240;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const SECRET_KEY_PATTERN =
@@ -36,26 +42,22 @@ const WHITESPACE_PATTERN = /\s+/g;
 
 interface CreateQueryHistoryEntryOptions {
   connection: ConnectionConfig;
-  tab: QueryTab;
   query: string;
   status: QueryHistoryEntry["status"];
   durationMs: number;
   result?: QueryExecutionResult;
   errorMessage?: string;
-  includeRedactedPreview: boolean;
   executedAt?: string;
   id?: string;
 }
 
 export function createQueryHistoryEntry({
   connection,
-  tab,
   query,
   status,
   durationMs,
   result,
   errorMessage,
-  includeRedactedPreview,
   executedAt = new Date().toISOString(),
   id = crypto.randomUUID(),
 }: CreateQueryHistoryEntryOptions): QueryHistoryEntry {
@@ -70,14 +72,27 @@ export function createQueryHistoryEntry({
     connectionId: connection.id,
     connectionName: connection.name,
     connectionKind: connection.kind,
+    query,
     executedAt,
     durationMs: Math.max(0, Math.round(durationMs)),
     resultSetCount: result?.resultSets.length ?? 0,
     rowCounts,
     status,
-    ...(includeRedactedPreview ? { preview: redactQueryPreview(query) } : {}),
+    ...(result ? { result: createQueryHistoryResultSnapshot(result) } : {}),
     ...(errorMessage ? { errorMessage: redactQueryPreview(errorMessage) } : {}),
-    source: createQueryHistorySourceRef(tab),
+  };
+}
+
+export function createQueryHistoryResultSnapshot(
+  result: QueryExecutionResult,
+): QueryExecutionResult {
+  return {
+    executionTimeMs: Math.max(0, Math.round(result.executionTimeMs)),
+    logs: result.logs.map((log) => ({ ...log })),
+    resultSets: result.resultSets.map((resultSet) => ({
+      ...resultSet,
+      result: sampleResultSetData(resultSet.result),
+    })),
   };
 }
 
@@ -120,10 +135,6 @@ export function normalizeQueryHistorySettings(
     typeof input.enabled === "boolean"
       ? input.enabled
       : DEFAULT_QUERY_HISTORY_SETTINGS.enabled;
-  const includeRedactedPreview =
-    typeof input.includeRedactedPreview === "boolean"
-      ? input.includeRedactedPreview
-      : DEFAULT_QUERY_HISTORY_SETTINGS.includeRedactedPreview;
   const maxEntries = normalizeIntegerInRange(
     input.maxEntries,
     MIN_QUERY_HISTORY_ENTRIES,
@@ -139,7 +150,6 @@ export function normalizeQueryHistorySettings(
 
   return {
     enabled,
-    includeRedactedPreview,
     maxEntries,
     maxAgeDays,
     entries: enabled
@@ -180,26 +190,26 @@ export function redactQueryPreview(query: string): string {
     .replace(WHITESPACE_PATTERN, " ")
     .trim();
 
-  return redacted.length > MAX_PREVIEW_LENGTH
-    ? `${redacted.slice(0, MAX_PREVIEW_LENGTH - 1)}...`
+  return redacted.length > MAX_ERROR_LENGTH
+    ? `${redacted.slice(0, MAX_ERROR_LENGTH - 1)}...`
     : redacted;
 }
 
-function createQueryHistorySourceRef(tab: QueryTab): QueryHistorySourceRef {
-  if (tab.source.kind === "file") {
-    return {
-      kind: "file",
-      tabId: tab.id,
-      tabTitle: tab.title,
-      path: tab.source.path,
-    };
+function sampleResultSetData(result: QueryResultSetData): QueryResultSetData {
+  switch (result.kind) {
+    case "table":
+      return {
+        ...result,
+        rows: result.rows.slice(0, QUERY_HISTORY_RESULT_ROW_LIMIT),
+      };
+    case "documents":
+      return {
+        ...result,
+        documents: result.documents.slice(0, QUERY_HISTORY_RESULT_ROW_LIMIT),
+      };
+    case "message":
+      return { ...result };
   }
-
-  return {
-    kind: "scratchpad",
-    tabId: tab.id,
-    tabTitle: tab.title,
-  };
 }
 
 function normalizeEntry(value: unknown): QueryHistoryEntry[] {
@@ -210,10 +220,10 @@ function normalizeEntry(value: unknown): QueryHistoryEntry[] {
   const id = normalizeNonEmptyString(value.id);
   const connectionId = normalizeNonEmptyString(value.connectionId);
   const connectionName = normalizeNonEmptyString(value.connectionName);
+  const query = normalizeNonEmptyString(value.query);
   const executedAt = normalizeTimestamp(value.executedAt);
-  const source = normalizeSource(value.source);
 
-  if (!id || !connectionId || !connectionName || !executedAt || !source) {
+  if (!id || !connectionId || !connectionName || !query || !executedAt) {
     return [];
   }
 
@@ -234,12 +244,19 @@ function normalizeEntry(value: unknown): QueryHistoryEntry[] {
     return [];
   }
 
+  const result = normalizeQueryExecutionResult(value.result);
+
+  if (status === "success" && !result) {
+    return [];
+  }
+
   return [
     {
       id,
       connectionId,
       connectionName,
       connectionKind,
+      query,
       executedAt,
       durationMs: normalizeIntegerInRange(value.durationMs, 0, Number.MAX_SAFE_INTEGER, 0),
       resultSetCount: normalizeIntegerInRange(
@@ -256,48 +273,203 @@ function normalizeEntry(value: unknown): QueryHistoryEntry[] {
           )
         : [],
       status,
-      ...(typeof value.preview === "string" && value.preview.length > 0
-        ? { preview: value.preview.slice(0, MAX_PREVIEW_LENGTH) }
-        : {}),
+      ...(result ? { result: createQueryHistoryResultSnapshot(result) } : {}),
       ...(typeof value.errorMessage === "string" && value.errorMessage.length > 0
-        ? { errorMessage: value.errorMessage.slice(0, MAX_PREVIEW_LENGTH) }
+        ? { errorMessage: value.errorMessage.slice(0, MAX_ERROR_LENGTH) }
         : {}),
-      source,
     },
   ];
 }
 
-function normalizeSource(value: unknown): QueryHistorySourceRef | null {
+function normalizeQueryExecutionResult(value: unknown): QueryExecutionResult | null {
+  if (!isRecord(value) || !Array.isArray(value.resultSets)) {
+    return null;
+  }
+
+  return {
+    executionTimeMs: normalizeIntegerInRange(
+      value.executionTimeMs,
+      0,
+      Number.MAX_SAFE_INTEGER,
+      0,
+    ),
+    logs: Array.isArray(value.logs) ? value.logs.flatMap(normalizeLogEntry) : [],
+    resultSets: value.resultSets.flatMap(normalizeResultSet),
+  };
+}
+
+function normalizeResultSet(value: unknown): QueryResultSet[] {
+  if (!isRecord(value)) {
+    return [];
+  }
+
+  const id = normalizeNonEmptyString(value.id);
+  const label = normalizeNonEmptyString(value.label);
+  const result = normalizeResultSetData(value.result);
+
+  return id && label && result ? [{ id, label, result }] : [];
+}
+
+function normalizeResultSetData(value: unknown): QueryResultSetData | null {
   if (!isRecord(value)) {
     return null;
   }
 
-  const tabId = normalizeNonEmptyString(value.tabId);
-  const tabTitle = normalizeNonEmptyString(value.tabTitle);
+  switch (value.kind) {
+    case "table":
+      return {
+        kind: "table",
+        columns: Array.isArray(value.columns)
+          ? value.columns.flatMap(normalizeSqlResultColumn)
+          : [],
+        rows: Array.isArray(value.rows)
+          ? value.rows.flatMap(normalizeJsonRecord).slice(0, QUERY_HISTORY_RESULT_ROW_LIMIT)
+          : [],
+        rowCount: normalizeIntegerInRange(value.rowCount, 0, Number.MAX_SAFE_INTEGER, 0),
+        ...(typeof value.message === "string" || value.message === null
+          ? { message: value.message }
+          : {}),
+      };
+    case "documents":
+      return {
+        kind: "documents",
+        documents: Array.isArray(value.documents)
+          ? value.documents.filter(isJsonValue).slice(0, QUERY_HISTORY_RESULT_ROW_LIMIT)
+          : [],
+        rowCount: normalizeIntegerInRange(value.rowCount, 0, Number.MAX_SAFE_INTEGER, 0),
+        summary: normalizeResultSummary(value.summary),
+        graph: normalizeGraphResultData(value.graph),
+      };
+    case "message": {
+      const message = normalizeNonEmptyString(value.message);
+      return message
+        ? {
+            kind: "message",
+            message,
+            summary: normalizeResultSummary(value.summary),
+          }
+        : null;
+    }
+    default:
+      return null;
+  }
+}
 
-  if (!tabId || !tabTitle) {
+function normalizeSqlResultColumn(value: unknown): SqlResultColumn[] {
+  if (!isRecord(value)) {
+    return [];
+  }
+
+  const key = normalizeNonEmptyString(value.key);
+  const name = normalizeNonEmptyString(value.name);
+  const dataType = normalizeNonEmptyString(value.dataType);
+
+  return key && name && dataType
+    ? [
+        {
+          key,
+          name,
+          dataType,
+          nullable:
+            typeof value.nullable === "boolean" || value.nullable === null
+              ? value.nullable
+              : undefined,
+        },
+      ]
+    : [];
+}
+
+function normalizeLogEntry(value: unknown): QueryLogEntry[] {
+  if (!isRecord(value)) {
+    return [];
+  }
+
+  const id = normalizeNonEmptyString(value.id);
+  const title = normalizeNonEmptyString(value.title);
+  const tone =
+    value.tone === "info" || value.tone === "success" || value.tone === "error"
+      ? value.tone
+      : null;
+
+  return id && title && tone
+    ? [
+        {
+          id,
+          tone,
+          title,
+          message:
+            typeof value.message === "string" || value.message === null
+              ? value.message
+              : undefined,
+          statementIndex:
+            typeof value.statementIndex === "number" || value.statementIndex === null
+              ? value.statementIndex
+              : undefined,
+        },
+      ]
+    : [];
+}
+
+function normalizeResultSummary(value: unknown): ResultSummary | null {
+  if (!isRecord(value)) {
     return null;
   }
 
-  if (value.kind === "file") {
-    const path = normalizeNonEmptyString(value.path);
-    return path
-      ? {
-          kind: "file",
-          tabId,
-          tabTitle,
-          path,
-        }
-      : null;
+  return {
+    rows:
+      typeof value.rows === "number" && Number.isFinite(value.rows)
+        ? Math.max(0, Math.round(value.rows))
+        : typeof value.rows === "undefined"
+          ? undefined
+          : null,
+    details: isJsonValue(value.details) ? value.details : null,
+  };
+}
+
+function normalizeGraphResultData(value: unknown): GraphResultData | null {
+  if (!isRecord(value)) {
+    return null;
   }
 
-  return value.kind === "scratchpad"
-    ? {
-        kind: "scratchpad",
-        tabId,
-        tabTitle,
-      }
-    : null;
+  return {
+    nodes: Array.isArray(value.nodes)
+      ? value.nodes.flatMap((node) => {
+          if (!isRecord(node)) {
+            return [];
+          }
+          const id = normalizeNonEmptyString(node.id);
+          return id
+            ? [{
+                id,
+                labels: Array.isArray(node.labels)
+                  ? node.labels.filter((label): label is string => typeof label === "string")
+                  : [],
+                properties: normalizeJsonRecord(node.properties)[0] ?? {},
+              }]
+            : [];
+        })
+      : [],
+    edges: Array.isArray(value.edges)
+      ? value.edges.flatMap((edge) => {
+          if (!isRecord(edge)) {
+            return [];
+          }
+          const id = normalizeNonEmptyString(edge.id);
+          const type = normalizeNonEmptyString(edge.type);
+          const startNodeId = normalizeNonEmptyString(edge.startNodeId);
+          const endNodeId = normalizeNonEmptyString(edge.endNodeId);
+          return id && type && startNodeId && endNodeId
+            ? [{
+                id,
+                type,
+                startNodeId,
+                endNodeId,
+                properties: normalizeJsonRecord(edge.properties)[0] ?? {},
+              }]
+            : [];
+        })
+      : [],
+  };
 }
 
 function normalizeTimestamp(value: unknown): string | null {
@@ -323,6 +495,38 @@ function normalizeIntegerInRange(
   }
 
   return fallback;
+}
+
+function normalizeJsonRecord(value: unknown): Record<string, JsonValue>[] {
+  if (!isRecord(value)) {
+    return [];
+  }
+
+  const entries = Object.entries(value).filter((entry): entry is [string, JsonValue] =>
+    isJsonValue(entry[1]),
+  );
+  return [Object.fromEntries(entries)];
+}
+
+function isJsonValue(value: unknown): value is JsonValue {
+  if (
+    value === null ||
+    typeof value === "boolean" ||
+    typeof value === "number" ||
+    typeof value === "string"
+  ) {
+    return typeof value !== "number" || Number.isFinite(value);
+  }
+
+  if (Array.isArray(value)) {
+    return value.every(isJsonValue);
+  }
+
+  if (isRecord(value)) {
+    return Object.values(value).every(isJsonValue);
+  }
+
+  return false;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -19,7 +19,7 @@ export function useQueryExecution(
   settings: AppSettings,
   pushToast: (toast: Omit<AppToast, "id">) => void,
   setWorkspaceTabs: React.Dispatch<React.SetStateAction<QueryWorkspaceTab[]>>,
-  onQueryHistoryEntry?: (entry: QueryHistoryEntry, query: string) => void,
+  onQueryHistoryEntry?: (entry: QueryHistoryEntry) => void,
 ) {
   const executionSequenceRef = useRef(0);
   const workspaceTabsRef = useRef(workspaceTabs);
@@ -134,15 +134,11 @@ export function useQueryExecution(
         onQueryHistoryEntry?.(
           createQueryHistoryEntry({
             connection,
-            tab,
             query,
             status: "success",
             durationMs: result.executionTimeMs,
             result,
-            includeRedactedPreview:
-              settingsSnapshot.queryHistory.includeRedactedPreview,
           }),
-          query,
         );
       }
 
@@ -182,15 +178,11 @@ export function useQueryExecution(
         onQueryHistoryEntry?.(
           createQueryHistoryEntry({
             connection,
-            tab,
             query,
             status: "failure",
             durationMs: performance.now() - startedAtMs,
             errorMessage,
-            includeRedactedPreview:
-              settingsSnapshot.queryHistory.includeRedactedPreview,
           }),
-          query,
         );
       }
       setWorkspaceTabs((current) =>

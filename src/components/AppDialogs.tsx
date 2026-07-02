@@ -1,6 +1,7 @@
 import { AboutDialog } from "./AboutDialog";
 import { ConnectionManager } from "./ConnectionManager";
 import { KeyboardShortcutsDialog } from "./KeyboardShortcutsDialog";
+import { QueryHistorySnapshotDialog } from "./QueryHistorySnapshotDialog";
 import { SettingsPanel } from "./SettingsPanel";
 import { ToastViewport } from "./ToastViewport";
 import {
@@ -13,6 +14,7 @@ import type {
   AppToast,
   ConnectionConfig,
   ConnectionTestResult,
+  QueryHistoryEntry,
 } from "../types";
 
 interface AppDialogsProps {
@@ -25,12 +27,14 @@ interface AppDialogsProps {
   isConnectionManagerOpen: boolean;
   isKeyboardShortcutsOpen: boolean;
   isSettingsOpen: boolean;
+  queryHistorySnapshotEntry: QueryHistoryEntry | null;
   windowCloseConfirmMode: WindowCloseConfirmMode | null;
   dirtyFileCount: number;
   closingWindow: boolean;
   onCloseAbout: () => void;
   onCloseConnectionManager: () => void;
   onCloseKeyboardShortcuts: () => void;
+  onCloseQueryHistorySnapshot: () => void;
   onCloseSettings: () => void;
   onSaveSettings: (settings: AppSettings) => Promise<boolean>;
   onSaveConnection: (connection: ConnectionConfig) => Promise<void>;
@@ -53,12 +57,14 @@ export function AppDialogs({
   isConnectionManagerOpen,
   isKeyboardShortcutsOpen,
   isSettingsOpen,
+  queryHistorySnapshotEntry,
   windowCloseConfirmMode,
   dirtyFileCount,
   closingWindow,
   onCloseAbout,
   onCloseConnectionManager,
   onCloseKeyboardShortcuts,
+  onCloseQueryHistorySnapshot,
   onCloseSettings,
   onSaveSettings,
   onSaveConnection,
@@ -96,6 +102,12 @@ export function AppDialogs({
       <AboutDialog
         open={isAboutOpen}
         onClose={onCloseAbout}
+      />
+      <QueryHistorySnapshotDialog
+        open={queryHistorySnapshotEntry !== null}
+        entry={queryHistorySnapshotEntry}
+        settings={settings}
+        onClose={onCloseQueryHistorySnapshot}
       />
       <WindowCloseConfirmDialog
         open={windowCloseConfirmMode !== null}

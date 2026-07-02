@@ -1424,22 +1424,22 @@ export const SETTINGS_TREE: SettingsTreeNode[] = [
     id: "query-history",
     title: "Query History",
     description:
-      "Control automatic query execution history, preview redaction, and local retention.",
-    keywords: ["query history", "history", "privacy", "retention", "redaction"],
+      "Control automatic query execution history snapshots and local retention.",
+    keywords: ["query history", "history", "privacy", "retention", "snapshot"],
     children: [
       {
         kind: "page",
         id: "query-history.retention",
         title: "History retention",
         description:
-          "Choose whether DBadger records safe execution metadata and how long entries are kept.",
-        keywords: ["query history", "save history", "redacted preview", "max entries", "max age"],
+          "Choose whether DBadger records execution snapshots and how long entries are kept.",
+        keywords: ["query history", "save history", "snapshots", "max entries", "max age"],
         sections: [
           {
             id: "query-history.retention.privacy",
             title: "Privacy",
             description:
-              "History stores safe metadata by default. Raw query text is not saved.",
+              "History stores executed query text and sampled result data locally.",
             fields: [
               {
                 kind: "choice",
@@ -1451,33 +1451,13 @@ export const SETTINGS_TREE: SettingsTreeNode[] = [
                     value: true,
                     title: "Record history",
                     description:
-                      "Save safe query execution metadata for the Query History tool window.",
+                      "Save query text and up to 100 rows or documents per result set for Query History.",
                   },
                   {
                     value: false,
                     title: "Do not record history",
                     description:
                       "Stop saving Query History entries and clear persisted entries during normalization.",
-                  },
-                ],
-              },
-              {
-                kind: "choice",
-                id: "query-history.retention.privacy.preview",
-                label: "Redacted previews",
-                path: "queryHistory.includeRedactedPreview",
-                options: [
-                  {
-                    value: false,
-                    title: "Metadata only",
-                    description:
-                      "Do not store query previews in history entries.",
-                  },
-                  {
-                    value: true,
-                    title: "Store redacted previews",
-                    description:
-                      "Store a short preview after removing literals, URLs, comments, and credential-looking values.",
                   },
                 ],
               },

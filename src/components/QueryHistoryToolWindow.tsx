@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { LuExternalLink, LuPlay, LuTrash2 } from "react-icons/lu";
+import { LuPlus, LuTrash2 } from "react-icons/lu";
 
 import { databaseLabel } from "../lib/query";
 import type { QueryHistoryEntry, QueryHistoryStatus } from "../types";
@@ -9,11 +9,9 @@ type QueryHistoryFilter = "all" | QueryHistoryStatus;
 export interface QueryHistoryToolWindowProps {
   entries: QueryHistoryEntry[];
   enabled: boolean;
-  canRerun: (entry: QueryHistoryEntry) => boolean;
-  canOpenSource: (entry: QueryHistoryEntry) => boolean;
   onClear: () => void;
-  onRerun: (entry: QueryHistoryEntry) => void;
-  onOpenSource: (entry: QueryHistoryEntry) => void;
+  onOpenEntry: (entry: QueryHistoryEntry) => void;
+  onCreateQueryTab: (entry: QueryHistoryEntry) => void;
 }
 
 const FILTERS: Array<{ id: QueryHistoryFilter; label: string }> = [
@@ -30,11 +28,9 @@ const TIME_FORMATTER = new Intl.DateTimeFormat(undefined, {
 export function QueryHistoryToolWindow({
   entries,
   enabled,
-  canRerun,
-  canOpenSource,
   onClear,
-  onRerun,
-  onOpenSource,
+  onOpenEntry,
+  onCreateQueryTab,
 }: QueryHistoryToolWindowProps) {
   const [filter, setFilter] = useState<QueryHistoryFilter>("all");
   const filteredEntries = useMemo(
@@ -81,10 +77,8 @@ export function QueryHistoryToolWindow({
           entries={filteredEntries}
           enabled={enabled}
           filter={filter}
-          canRerun={canRerun}
-          canOpenSource={canOpenSource}
-          onRerun={onRerun}
-          onOpenSource={onOpenSource}
+          onOpenEntry={onOpenEntry}
+          onCreateQueryTab={onCreateQueryTab}
         />
       </div>
     </section>
@@ -95,18 +89,14 @@ function QueryHistoryBody({
   entries,
   enabled,
   filter,
-  canRerun,
-  canOpenSource,
-  onRerun,
-  onOpenSource,
+  onOpenEntry,
+  onCreateQueryTab,
 }: {
   entries: QueryHistoryEntry[];
   enabled: boolean;
   filter: QueryHistoryFilter;
-  canRerun: (entry: QueryHistoryEntry) => boolean;
-  canOpenSource: (entry: QueryHistoryEntry) => boolean;
-  onRerun: (entry: QueryHistoryEntry) => void;
-  onOpenSource: (entry: QueryHistoryEntry) => void;
+  onOpenEntry: (entry: QueryHistoryEntry) => void;
+  onCreateQueryTab: (entry: QueryHistoryEntry) => void;
 }) {
   if (!enabled) {
     return (
@@ -138,10 +128,8 @@ function QueryHistoryBody({
         <li key={entry.id}>
           <QueryHistoryListItem
             entry={entry}
-            canRerun={canRerun(entry)}
-            canOpenSource={canOpenSource(entry)}
-            onRerun={() => onRerun(entry)}
-            onOpenSource={() => onOpenSource(entry)}
+            onOpen={() => onOpenEntry(entry)}
+            onCreateQueryTab={() => onCreateQueryTab(entry)}
           />
         </li>
       ))}
@@ -151,19 +139,26 @@ function QueryHistoryBody({
 
 function QueryHistoryListItem({
   entry,
-  canRerun,
-  canOpenSource,
-  onRerun,
-  onOpenSource,
+  onOpen,
+  onCreateQueryTab,
 }: {
   entry: QueryHistoryEntry;
-  canRerun: boolean;
-  canOpenSource: boolean;
-  onRerun: () => void;
-  onOpenSource: () => void;
+  onOpen: () => void;
+  onCreateQueryTab: () => void;
 }) {
   return (
-    <article className="db-panel-muted rounded-2xl border p-3">
+    <article
+      className="db-panel-muted cursor-pointer rounded-2xl border p-3 transition hover:border-[color:var(--db-accent)] hover:bg-[color:var(--db-surface-hover)]"
+      role="button"
+      tabIndex={0}
+      onClick={onOpen}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onOpen();
+        }
+      }}
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -188,40 +183,24 @@ function QueryHistoryListItem({
             {entry.resultSetCount} result set{entry.resultSetCount === 1 ? "" : "s"}
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            className="db-text-secondary rounded-lg p-1.5 transition hover:bg-[color:var(--db-surface-hover)] hover:text-[color:var(--db-text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
-            disabled={!canOpenSource}
-            title="Open source"
-            onClick={onOpenSource}
-          >
-            <LuExternalLink aria-hidden="true" />
-            <span className="sr-only">Open source</span>
-          </button>
-          <button
-            type="button"
-            className="db-text-secondary rounded-lg p-1.5 transition hover:bg-[color:var(--db-surface-hover)] hover:text-[color:var(--db-text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
-            disabled={!canRerun}
-            title="Rerun query"
-            onClick={onRerun}
-          >
-            <LuPlay aria-hidden="true" />
-            <span className="sr-only">Rerun query</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          className="db-text-secondary shrink-0 rounded-lg p-1.5 transition hover:bg-[color:var(--db-surface-hover)] hover:text-[color:var(--db-text-primary)]"
+          title="New query tab"
+          onClick={(event) => {
+            event.stopPropagation();
+            onCreateQueryTab();
+          }}
+        >
+          <LuPlus aria-hidden="true" />
+          <span className="sr-only">New query tab</span>
+        </button>
       </div>
 
       {entry.rowCounts.length > 0 ? (
         <p className="db-text-secondary mt-2 text-xs">
           Rows: {formatRowCounts(entry.rowCounts)}
         </p>
-      ) : null}
-
-      {entry.preview ? (
-        <pre className="db-panel-soft db-text-secondary mt-2 max-h-24 overflow-auto rounded-xl border p-2 text-xs">
-          {entry.preview}
-        </pre>
       ) : null}
 
       {entry.status === "failure" && entry.errorMessage ? (

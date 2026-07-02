@@ -5,13 +5,13 @@ import {
   createQueryHistoryEntry,
   DEFAULT_QUERY_HISTORY_SETTINGS,
   normalizeQueryHistorySettings,
+  QUERY_HISTORY_RESULT_ROW_LIMIT,
   redactQueryPreview,
 } from "../lib/queryHistory";
 import type {
   ConnectionConfig,
   QueryExecutionResult,
   QueryHistoryEntry,
-  QueryTab,
 } from "../types";
 
 const connection: ConnectionConfig = {
@@ -26,13 +26,8 @@ const connection: ConnectionConfig = {
   ssl: false,
 };
 
-const tab: QueryTab = {
-  id: "tab-1",
-  title: "Scratch 1",
-  connectionId: "connection-1",
-  query: "select 1;",
-  source: { kind: "scratchpad" },
-};
+const rows = Array.from({ length: 125 }, (_, index) => ({ id: index + 1 }));
+const documents = Array.from({ length: 130 }, (_, index) => ({ id: index + 1 }));
 
 const result: QueryExecutionResult = {
   resultSets: [
@@ -41,9 +36,19 @@ const result: QueryExecutionResult = {
       label: "Result 1",
       result: {
         kind: "table",
-        columns: [],
-        rows: [],
-        rowCount: 2,
+        columns: [{ key: "id", name: "id", dataType: "integer" }],
+        rows,
+        rowCount: rows.length,
+      },
+    },
+    {
+      id: "documents-1",
+      label: "Documents",
+      result: {
+        kind: "documents",
+        documents,
+        rowCount: documents.length,
+        summary: { rows: documents.length },
       },
     },
     {
@@ -55,7 +60,13 @@ const result: QueryExecutionResult = {
       },
     },
   ],
-  logs: [],
+  logs: [
+    {
+      id: "log-1",
+      tone: "success",
+      title: "Executed",
+    },
+  ],
   executionTimeMs: 12,
 };
 
@@ -65,31 +76,41 @@ function makeEntry(overrides: Partial<QueryHistoryEntry> = {}): QueryHistoryEntr
     connectionId: "connection-1",
     connectionName: "Warehouse",
     connectionKind: "postgresql",
+    query: "select 1;",
     executedAt: "2026-06-30T12:00:00.000Z",
     durationMs: 12,
     resultSetCount: 1,
     rowCounts: [2],
     status: "success",
-    source: {
-      kind: "scratchpad",
-      tabId: "tab-1",
-      tabTitle: "Scratch 1",
+    result: {
+      resultSets: [
+        {
+          id: "result-1",
+          label: "Result 1",
+          result: {
+            kind: "table",
+            columns: [{ key: "id", name: "id", dataType: "integer" }],
+            rows: [{ id: 1 }],
+            rowCount: 2,
+          },
+        },
+      ],
+      logs: [],
+      executionTimeMs: 12,
     },
     ...overrides,
   };
 }
 
 describe("query history", () => {
-  it("creates safe success metadata without storing a preview by default", () => {
+  it("creates persistent snapshots with executed query text and sampled results", () => {
     const entry = createQueryHistoryEntry({
       id: "entry-1",
       connection,
-      tab,
       query: "select * from users where password = 'secret';",
       status: "success",
       durationMs: result.executionTimeMs,
       result,
-      includeRedactedPreview: false,
       executedAt: "2026-06-30T12:00:00.000Z",
     });
 
@@ -98,20 +119,44 @@ describe("query history", () => {
       connectionId: "connection-1",
       connectionName: "Warehouse",
       connectionKind: "postgresql",
+      query: "select * from users where password = 'secret';",
       durationMs: 12,
-      resultSetCount: 2,
-      rowCounts: [2, null],
+      resultSetCount: 3,
+      rowCounts: [125, 130, null],
       status: "success",
-      source: {
-        kind: "scratchpad",
-        tabId: "tab-1",
-      },
     });
-    expect(entry).not.toHaveProperty("preview");
-    expect(JSON.stringify(entry)).not.toContain("secret");
+    const tableResult = entry.result?.resultSets[0]?.result;
+    const documentResult = entry.result?.resultSets[1]?.result;
+    expect(tableResult?.kind).toBe("table");
+    expect(tableResult?.kind === "table" ? tableResult.rows : []).toHaveLength(
+      QUERY_HISTORY_RESULT_ROW_LIMIT,
+    );
+    expect(tableResult?.kind === "table" ? tableResult.rowCount : null).toBe(125);
+    expect(documentResult?.kind).toBe("documents");
+    expect(
+      documentResult?.kind === "documents" ? documentResult.documents : [],
+    ).toHaveLength(QUERY_HISTORY_RESULT_ROW_LIMIT);
+    expect(documentResult?.kind === "documents" ? documentResult.rowCount : null).toBe(130);
+    expect(entry.result?.logs).toEqual(result.logs);
   });
 
-  it("redacts previews before storing query-shaped text", () => {
+  it("redacts failure errors before storing query-shaped text", () => {
+    const entry = createQueryHistoryEntry({
+      id: "entry-1",
+      connection,
+      query: "INVALID SQL",
+      status: "failure",
+      durationMs: 5,
+      errorMessage: "password = 'secret' and token = abc123",
+      executedAt: "2026-06-30T12:00:00.000Z",
+    });
+
+    expect(entry.query).toBe("INVALID SQL");
+    expect(entry.result).toBeUndefined();
+    expect(entry.errorMessage).toBe("password = [redacted] and token = [redacted]");
+  });
+
+  it("redacts query-shaped text", () => {
     expect(
       redactQueryPreview(`
         -- token is hidden
@@ -181,5 +226,31 @@ describe("query history", () => {
       id: "entry-1",
       durationMs: 20,
     });
+  });
+
+  it("drops legacy metadata-only entries during normalization", () => {
+    const settings = normalizeQueryHistorySettings({
+      ...DEFAULT_QUERY_HISTORY_SETTINGS,
+      entries: [
+        {
+          id: "legacy",
+          connectionId: "connection-1",
+          connectionName: "Warehouse",
+          connectionKind: "postgresql",
+          executedAt: "2026-06-30T12:00:00.000Z",
+          durationMs: 12,
+          resultSetCount: 1,
+          rowCounts: [1],
+          status: "success",
+          source: {
+            kind: "scratchpad",
+            tabId: "tab-1",
+            tabTitle: "Scratch 1",
+          },
+        },
+      ],
+    });
+
+    expect(settings.entries).toEqual([]);
   });
 });

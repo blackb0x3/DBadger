@@ -231,7 +231,7 @@ type PathsOf<T, P extends string = ""> = T extends object
 export type AppSettingsPath = PathsOf<AppSettings>;
 
 export interface StoredAppSettings {
-  version: 7;
+  version: 8;
   settings: Partial<AppSettings>;
 }
 
@@ -347,37 +347,23 @@ export interface QueryTab {
 
 export type QueryHistoryStatus = "success" | "failure";
 
-export type QueryHistorySourceRef =
-  | {
-      kind: "scratchpad";
-      tabId: string;
-      tabTitle: string;
-    }
-  | {
-      kind: "file";
-      tabId: string;
-      tabTitle: string;
-      path: string;
-    };
-
 export interface QueryHistoryEntry {
   id: string;
   connectionId: string;
   connectionName: string;
   connectionKind: DatabaseKind;
+  query: string;
   executedAt: string;
   durationMs: number;
   resultSetCount: number;
   rowCounts: Array<number | null>;
   status: QueryHistoryStatus;
-  preview?: string;
+  result?: QueryExecutionResult;
   errorMessage?: string;
-  source: QueryHistorySourceRef;
 }
 
 export interface QueryHistorySettings {
   enabled: boolean;
-  includeRedactedPreview: boolean;
   maxEntries: number;
   maxAgeDays: number;
   entries: QueryHistoryEntry[];

@@ -51,9 +51,8 @@ function App() {
     null,
   );
   const [searchFocusNonce, setSearchFocusNonce] = useState(0);
-  const [queryHistoryRuntimeQueries, setQueryHistoryRuntimeQueries] = useState<
-    Record<string, string>
-  >({});
+  const [queryHistorySnapshotEntryId, setQueryHistorySnapshotEntryId] =
+    useState<string | null>(null);
 
   const {
     isAboutOpen,
@@ -122,14 +121,7 @@ function App() {
     savedExpandedPaths: settings.project.expandedPaths,
   });
 
-  const handleQueryHistoryEntry = useCallback((
-    entry: QueryHistoryEntry,
-    query: string,
-  ) => {
-    setQueryHistoryRuntimeQueries((current) => ({
-      ...current,
-      [entry.id]: query,
-    }));
+  const handleQueryHistoryEntry = useCallback((entry: QueryHistoryEntry) => {
     handleTransformSettings((current) => ({
       ...current,
       queryHistory: appendQueryHistoryEntry(current.queryHistory, entry),
@@ -166,7 +158,7 @@ function App() {
     activeProject?.rootPath,
     settings,
     pushToast,
-    isAppDialogOpen,
+    isAppDialogOpen || queryHistorySnapshotEntryId !== null,
     {
       onFileOpened: (file) =>
         handleTransformSettings((current) => recordRecentFile(current, file)),
@@ -198,7 +190,19 @@ function App() {
     persistScratchpads: persistScratchpadsBeforeClose,
   });
 
-  const isModalOpen = isAppDialogOpen || windowCloseConfirmMode !== null;
+  const selectedQueryHistorySnapshotEntry = useMemo(
+    () =>
+      queryHistorySnapshotEntryId
+        ? settings.queryHistory.entries.find((entry) => entry.id === queryHistorySnapshotEntryId) ??
+          null
+        : null,
+    [queryHistorySnapshotEntryId, settings.queryHistory.entries],
+  );
+
+  const isModalOpen =
+    isAppDialogOpen ||
+    selectedQueryHistorySnapshotEntry !== null ||
+    windowCloseConfirmMode !== null;
 
   const handleToolWindowsChange = useCallback(
     (toolWindows: ToolWindowLayoutState) => {
@@ -340,48 +344,38 @@ function App() {
     logger.info("queryHistory.clear", {
       entryCount: settings.queryHistory.entries.length,
     });
-    setQueryHistoryRuntimeQueries({});
+    setQueryHistorySnapshotEntryId(null);
     handleTransformSettings((current) => ({
       ...current,
       queryHistory: clearQueryHistory(current.queryHistory),
     }));
   }, [handleTransformSettings, settings.queryHistory.entries.length]);
 
-  const handleCanOpenQueryHistorySource = useCallback((entry: QueryHistoryEntry) => {
-    return entry.source.kind === "file" || tabs.some((tab) => tab.id === entry.source.tabId);
-  }, [tabs]);
+  const handleOpenQueryHistoryEntry = useCallback((entry: QueryHistoryEntry) => {
+    logger.info("queryHistory.snapshot.open", {
+      entryId: entry.id,
+      connectionId: entry.connectionId,
+      connectionKind: entry.connectionKind,
+      status: entry.status,
+      resultSetCount: entry.resultSetCount,
+    });
+    setQueryHistorySnapshotEntryId(entry.id);
+  }, []);
 
-  const handleOpenQueryHistorySource = useCallback((entry: QueryHistoryEntry) => {
-    const existingTab = tabs.find((tab) => tab.id === entry.source.tabId);
-
-    if (existingTab) {
-      setActiveTabId(existingTab.id);
-      return;
-    }
-
-    if (entry.source.kind === "file") {
-      void openFile(entry.source.path);
-    }
-  }, [openFile, setActiveTabId, tabs]);
-
-  const handleCanRerunQueryHistoryEntry = useCallback((entry: QueryHistoryEntry) => {
-    return Boolean(
-      queryHistoryRuntimeQueries[entry.id] &&
-        tabs.some((tab) => tab.id === entry.source.tabId),
-    );
-  }, [queryHistoryRuntimeQueries, tabs]);
-
-  const handleRerunQueryHistoryEntry = useCallback((entry: QueryHistoryEntry) => {
-    const query = queryHistoryRuntimeQueries[entry.id];
-    const existingTab = tabs.find((tab) => tab.id === entry.source.tabId);
-
-    if (!query || !existingTab) {
-      return;
-    }
-
-    setActiveTabId(existingTab.id);
-    void runQuery(existingTab.id, query);
-  }, [queryHistoryRuntimeQueries, runQuery, setActiveTabId, tabs]);
+  const handleCreateQueryTabFromHistory = useCallback((entry: QueryHistoryEntry) => {
+    logger.info("queryHistory.tab.create", {
+      entryId: entry.id,
+      connectionId: entry.connectionId,
+      connectionKind: entry.connectionKind,
+      queryLength: entry.query.length,
+    });
+    addTab({
+      query: entry.query,
+      connectionId: connections.some((connection) => connection.id === entry.connectionId)
+        ? entry.connectionId
+        : null,
+    });
+  }, [addTab, connections]);
 
   const toolWindowContext: ToolWindowRenderContext = useMemo(() => ({
     projectFiles: {
@@ -431,11 +425,9 @@ function App() {
     queryHistory: {
       entries: settings.queryHistory.entries,
       enabled: settings.queryHistory.enabled,
-      canRerun: handleCanRerunQueryHistoryEntry,
-      canOpenSource: handleCanOpenQueryHistorySource,
       onClear: handleClearQueryHistory,
-      onRerun: handleRerunQueryHistoryEntry,
-      onOpenSource: handleOpenQueryHistorySource,
+      onOpenEntry: handleOpenQueryHistoryEntry,
+      onCreateQueryTab: handleCreateQueryTabFromHistory,
     },
     onOpenConnectionManager: handleOpenConnectionManager,
   }), [
@@ -469,11 +461,9 @@ function App() {
     handleSearchOpenFile,
     settings.queryHistory.entries,
     settings.queryHistory.enabled,
-    handleCanRerunQueryHistoryEntry,
-    handleCanOpenQueryHistorySource,
     handleClearQueryHistory,
-    handleRerunQueryHistoryEntry,
-    handleOpenQueryHistorySource,
+    handleOpenQueryHistoryEntry,
+    handleCreateQueryTabFromHistory,
     handleOpenConnectionManager,
   ]);
 
@@ -810,12 +800,14 @@ function App() {
         isConnectionManagerOpen={isConnectionManagerOpen}
         isKeyboardShortcutsOpen={isKeyboardShortcutsOpen}
         isSettingsOpen={isSettingsOpen}
+        queryHistorySnapshotEntry={selectedQueryHistorySnapshotEntry}
         windowCloseConfirmMode={windowCloseConfirmMode}
         dirtyFileCount={dirtyFileTabs.length}
         closingWindow={closingWindow}
         onCloseAbout={() => setIsAboutOpen(false)}
         onCloseConnectionManager={() => setIsConnectionManagerOpen(false)}
         onCloseKeyboardShortcuts={() => setIsKeyboardShortcutsOpen(false)}
+        onCloseQueryHistorySnapshot={() => setQueryHistorySnapshotEntryId(null)}
         onCloseSettings={() => setIsSettingsOpen(false)}
         onSaveSettings={saveSettings}
         onSaveConnection={handleSaveConnection}

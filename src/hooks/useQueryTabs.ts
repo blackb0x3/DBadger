@@ -19,7 +19,7 @@ export function useQueryTabs(
   callbacks?: {
     onFileOpened?: (file: { path: string; name: string }) => void;
     onFileSaved?: (file: { path: string; name: string }) => void;
-    onQueryHistoryEntry?: (entry: QueryHistoryEntry, query: string) => void;
+    onQueryHistoryEntry?: (entry: QueryHistoryEntry) => void;
   },
 ) {
   const lifecycle = useTabLifecycle(

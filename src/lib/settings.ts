@@ -50,7 +50,7 @@ import type {
 
 const STORAGE_DIR = "dbadger";
 const SETTINGS_FILE = `${STORAGE_DIR}/settings.json`;
-const CURRENT_SETTINGS_VERSION = 7;
+const CURRENT_SETTINGS_VERSION = 8;
 const MAX_RECENT_ITEMS = 10;
 
 const DEFAULT_RESULT_OUTPUT_FORMATS: Record<DatabaseKind, QueryResultOutputFormat> = {
@@ -541,8 +541,6 @@ export function getAppSettingValue(
       return settings.project.findReplaceAutoRefresh;
     case "queryHistory.enabled":
       return settings.queryHistory.enabled;
-    case "queryHistory.includeRedactedPreview":
-      return settings.queryHistory.includeRedactedPreview;
     case "queryHistory.maxEntries":
       return settings.queryHistory.maxEntries;
     case "queryHistory.maxAgeDays":
@@ -905,14 +903,6 @@ export function setAppSettingValue(
           enabled: Boolean(value),
         }),
       };
-    case "queryHistory.includeRedactedPreview":
-      return {
-        ...settings,
-        queryHistory: normalizeQueryHistorySettings({
-          ...settings.queryHistory,
-          includeRedactedPreview: Boolean(value),
-        }),
-      };
     case "queryHistory.maxEntries":
       return {
         ...settings,
@@ -960,7 +950,11 @@ function normalizeStoredSettings(data: unknown): AppSettings {
 
   const obj = data as Record<string, unknown>;
   if (
-    (obj.version === 7 || obj.version === 6 || obj.version === 5 || obj.version === 4) &&
+    (obj.version === 8 ||
+      obj.version === 7 ||
+      obj.version === 6 ||
+      obj.version === 5 ||
+      obj.version === 4) &&
     typeof obj.settings === "object" &&
     obj.settings !== null
   ) {
