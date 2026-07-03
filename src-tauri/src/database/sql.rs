@@ -782,6 +782,37 @@ mod tests {
         assert_eq!(row.get("active"), Some(&Value::from(1)));
     }
 
+    #[tokio::test]
+    async fn sqlite_execute_query_reuses_numbered_positional_parameters() {
+        let adapter = SqlAdapter {
+            id: "sqlite-repeat-bind-test".to_string(),
+            data: SqlConnectionData::Sqlite {
+                file_path: ":memory:".to_string(),
+            },
+            dialect: SqlDialect::Sqlite,
+        };
+        let parameters = QueryParameters {
+            positional: vec![QueryParameterValue::Integer { value: 42 }],
+            named: HashMap::new(),
+        };
+
+        let result = adapter
+            .execute_query("SELECT ?1 AS id, ?1 AS parent_id", None, &parameters)
+            .await;
+        assert!(result.is_ok());
+        let result = match result {
+            Ok(result) => result,
+            Err(error) => panic!("query should execute: {error:#}"),
+        };
+
+        let row = match &result.result_sets[0].result {
+            QueryResultSetData::Table { rows, .. } => &rows[0],
+            other => panic!("expected table result, got {other:?}"),
+        };
+        assert_eq!(row.get("id"), Some(&Value::from(42)));
+        assert_eq!(row.get("parent_id"), Some(&Value::from(42)));
+    }
+
     #[test]
     fn sql_parameters_reject_named_and_json_values() {
         let named = QueryParameters {
