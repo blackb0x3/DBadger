@@ -1,17 +1,25 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { clearCompletionCache } from "../lib/completions";
 import { loadConnections, saveConnections } from "../lib/connections";
 import { invokeFetchSchema, invokeTestConnection } from "../lib/ipc";
 import { logger, redactConnectionMetadata } from "../lib/logger";
+import { makeSchemaNodeKey } from "../lib/schemaTree";
 import { upsertConnection } from "../lib/tabs";
 import type { AppToast, ConnectionConfig, ConnectionTestResult, SchemaNode } from "../types";
 import { extractErrorMessage } from "../types";
+
+interface SchemaCacheEntry {
+  connectionId: string;
+  promise: Promise<SchemaNode[]>;
+  nodes?: SchemaNode[];
+}
 
 export function useConnections(pushToast: (toast: Omit<AppToast, "id">) => void) {
   const [connections, setConnections] = useState<ConnectionConfig[]>([]);
   const [loadingConnections, setLoadingConnections] = useState(true);
   const [activeConnectionId, setActiveConnectionId] = useState<string>();
+  const schemaCacheRef = useRef(new Map<string, SchemaCacheEntry>());
 
   const activeConnection = useMemo(
     () => connections.find((entry) => entry.id === activeConnectionId),
@@ -64,6 +72,7 @@ export function useConnections(pushToast: (toast: Omit<AppToast, "id">) => void)
     } catch {
       return;
     }
+    invalidateSchemaCache(connection.id);
     void invoke("clear_connection_pool", { connectionId: connection.id });
     clearCompletionCache(connection.id);
     if (!activeConnectionId) {
@@ -79,6 +88,7 @@ export function useConnections(pushToast: (toast: Omit<AppToast, "id">) => void)
     } catch {
       return;
     }
+    invalidateSchemaCache(connectionId);
     void invoke("clear_connection_pool", { connectionId });
     clearCompletionCache(connectionId);
     if (activeConnectionId === connectionId) {
@@ -108,20 +118,59 @@ export function useConnections(pushToast: (toast: Omit<AppToast, "id">) => void)
     connection: ConnectionConfig,
     node?: SchemaNode,
   ): Promise<SchemaNode[]> => {
-    logger.info("schema.load.start", {
+    const cacheKey = makeSchemaCacheKey(connection, node);
+    const cached = schemaCacheRef.current.get(cacheKey);
+
+    if (cached?.nodes) {
+      return cached.nodes;
+    }
+
+    if (cached) {
+      return cached.promise;
+    }
+
+    const promise = loadSchemaWithoutCache(connection, node, cacheKey);
+    schemaCacheRef.current.set(cacheKey, {
+      connectionId: connection.id,
+      promise,
+    });
+    return promise;
+  }, []);
+
+  const invalidateSchemaCache = useCallback((connectionId: string) => {
+    for (const [key, entry] of schemaCacheRef.current) {
+      if (entry.connectionId === connectionId) {
+        schemaCacheRef.current.delete(key);
+      }
+    }
+  }, []);
+
+  async function loadSchemaWithoutCache(
+    connection: ConnectionConfig,
+    node: SchemaNode | undefined,
+    cacheKey: string,
+  ): Promise<SchemaNode[]> {
+    const log = node ? logger.debug : logger.info;
+    log("schema.load.start", {
       ...redactConnectionMetadata(connection),
       nodeId: node?.id,
       nodeKind: node?.kind,
     });
     try {
       const nodes = await invokeFetchSchema(connection, node);
-      logger.info("schema.load.success", {
+      log("schema.load.success", {
         ...redactConnectionMetadata(connection),
         nodeId: node?.id,
         nodeCount: nodes.length,
       });
+      schemaCacheRef.current.set(cacheKey, {
+        connectionId: connection.id,
+        promise: Promise.resolve(nodes),
+        nodes,
+      });
       return nodes;
     } catch (error) {
+      schemaCacheRef.current.delete(cacheKey);
       logger.warn("schema.load.failed", {
         ...redactConnectionMetadata(connection),
         nodeId: node?.id,
@@ -130,7 +179,7 @@ export function useConnections(pushToast: (toast: Omit<AppToast, "id">) => void)
       });
       throw error;
     }
-  }, []);
+  }
 
   return {
     connections,
@@ -145,5 +194,14 @@ export function useConnections(pushToast: (toast: Omit<AppToast, "id">) => void)
     handleDeleteConnection,
     handleTestConnection,
     handleLoadSchema,
+    invalidateSchemaCache,
   };
+}
+
+function makeSchemaCacheKey(connection: ConnectionConfig, node?: SchemaNode) {
+  return [
+    connection.id,
+    JSON.stringify(connection),
+    makeSchemaNodeKey(connection.id, node),
+  ].join("\u0000");
 }

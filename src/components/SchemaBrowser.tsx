@@ -22,6 +22,7 @@ export interface SchemaBrowserProps {
     connection: ConnectionConfig,
     node?: SchemaNode,
   ) => Promise<SchemaNode[]>;
+  onInvalidateConnectionSchemaCache?: (connectionId: string) => void;
 }
 
 export function SchemaBrowser({
@@ -29,6 +30,7 @@ export function SchemaBrowser({
   activeConnectionId,
   onActiveConnectionChange,
   loadChildren,
+  onInvalidateConnectionSchemaCache,
 }: SchemaBrowserProps) {
   const [treeState, setTreeState] = useState<SchemaTreeState>({});
   const previousConnectionsRef = useRef(connections);
@@ -120,6 +122,7 @@ export function SchemaBrowser({
 
   function refreshConnection(connection: ConnectionConfig) {
     onActiveConnectionChange(connection.id);
+    onInvalidateConnectionSchemaCache?.(connection.id);
     setTreeState((current) => resetTreeStateForConnection(current, connection.id));
   }
 

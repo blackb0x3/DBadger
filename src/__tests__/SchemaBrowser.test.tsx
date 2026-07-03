@@ -85,7 +85,25 @@ describe("SchemaBrowser", () => {
     fireEvent.click(idButton);
 
     await waitFor(() => {
-      expect(loadChildren).toHaveBeenCalledTimes(3);
+    expect(loadChildren).toHaveBeenCalledTimes(3);
     });
+  });
+
+  it("invalidates cached schema data when refreshing a connection", () => {
+    const invalidateSchemaCache = vi.fn();
+
+    render(
+      <SchemaBrowser
+        connections={[connection]}
+        activeConnectionId={connection.id}
+        onActiveConnectionChange={vi.fn()}
+        loadChildren={vi.fn()}
+        onInvalidateConnectionSchemaCache={invalidateSchemaCache}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /refresh/i }));
+
+    expect(invalidateSchemaCache).toHaveBeenCalledWith(connection.id);
   });
 });
