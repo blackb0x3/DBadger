@@ -1,5 +1,6 @@
 import {
   type ComponentType,
+  type PointerEvent as ReactPointerEvent,
   useEffect,
   useEffectEvent,
   useRef,
@@ -18,6 +19,7 @@ import type {
   ToolWindowId,
   ToolWindowLayoutState,
   ToolWindowSide,
+  ToolWindowTabDragSource,
 } from "../types";
 
 const MIN_CENTER_WIDTH = 360;
@@ -29,6 +31,11 @@ interface ToolWindowHostProps {
   onClose: (id: ToolWindowId) => void;
   onSelect: (side: ToolWindowSide, id: ToolWindowId) => void;
   onWidthCommit: (id: ToolWindowId, side: ToolWindowSide, width: number) => void;
+  onTabPointerDown?: (
+    source: ToolWindowTabDragSource,
+    id: ToolWindowId,
+    event: ReactPointerEvent<HTMLButtonElement>,
+  ) => void;
 }
 
 interface ActiveToolWindowHostProps {
@@ -40,6 +47,11 @@ interface ActiveToolWindowHostProps {
   onClose: (id: ToolWindowId) => void;
   onSelect: (side: ToolWindowSide, id: ToolWindowId) => void;
   onWidthCommit: (id: ToolWindowId, side: ToolWindowSide, width: number) => void;
+  onTabPointerDown?: (
+    source: ToolWindowTabDragSource,
+    id: ToolWindowId,
+    event: ReactPointerEvent<HTMLButtonElement>,
+  ) => void;
 }
 
 export function ToolWindowHost({
@@ -49,6 +61,7 @@ export function ToolWindowHost({
   onClose,
   onSelect,
   onWidthCommit,
+  onTabPointerDown,
 }: ToolWindowHostProps) {
   const activeId = getActiveToolWindowIdForSide(layout, side);
   const visibleIds = getOpenToolWindowIdsForSide(layout, side);
@@ -67,6 +80,7 @@ export function ToolWindowHost({
       onClose={onClose}
       onSelect={onSelect}
       onWidthCommit={onWidthCommit}
+      onTabPointerDown={onTabPointerDown}
     />
   );
 }
@@ -80,6 +94,7 @@ function ActiveToolWindowHost({
   onClose,
   onSelect,
   onWidthCommit,
+  onTabPointerDown,
 }: ActiveToolWindowHostProps) {
   const definition = TOOL_WINDOW_REGISTRY[activeId];
   const dock = side === "left" ? layout.leftDock : layout.rightDock;
@@ -153,6 +168,7 @@ function ActiveToolWindowHost({
   return (
     <div
       ref={hostRef}
+      data-tool-window-group="dock"
       className="flex h-full shrink-0"
       style={{ width: `${width}px` }}
     >
@@ -166,6 +182,9 @@ function ActiveToolWindowHost({
           getLabel={(id) => TOOL_WINDOW_REGISTRY[id].title}
           onSelect={(id) => onSelect(side, id)}
           onClose={() => onClose(activeId)}
+          onTabPointerDown={(id, event) =>
+            onTabPointerDown?.({ kind: "dock", side }, id, event)
+          }
           actions={definition.getActions?.(context)}
         >
           <Component {...componentProps} />

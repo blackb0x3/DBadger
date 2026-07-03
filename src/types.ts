@@ -36,6 +36,15 @@ export type ToolWindowId =
   | "diagnosticsLogs"
   | "storedVariables";
 export type ToolWindowSide = "left" | "right";
+export type ToolWindowTabDragSource =
+  | {
+      kind: "dock";
+      side: ToolWindowSide;
+    }
+  | {
+      kind: "floating";
+      modalId: string;
+    };
 export type AppColorScheme =
   | "dbadger-dark"
   | "visual-studio-dark"
@@ -269,9 +278,21 @@ export interface ToolWindowDockState {
   width?: number;
 }
 
+export interface ToolWindowFloatingModalState {
+  id: string;
+  activeId?: ToolWindowId;
+  order: ToolWindowId[];
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  zIndex: number;
+}
+
 export interface ToolWindowLayoutState {
   leftDock: ToolWindowDockState;
   rightDock: ToolWindowDockState;
+  floatingModals: ToolWindowFloatingModalState[];
   openIds: ToolWindowId[];
 }
 
@@ -294,7 +315,7 @@ type PathsOf<T, P extends string = ""> = T extends object
 export type AppSettingsPath = PathsOf<AppSettings>;
 
 export interface StoredAppSettings {
-  version: 11;
+  version: 12;
   settings: Partial<AppSettings>;
 }
 

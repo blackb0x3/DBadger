@@ -1,18 +1,23 @@
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type PointerEvent, type ReactNode, useRef } from "react";
 
 import { ErrorBoundary } from "./ErrorBoundary";
 import { QueryTabs } from "./QueryTabs";
 import { ResultsPanel } from "./ResultsPanel";
 import { SplitPane } from "./SplitPane";
+import { ToolWindowFloatingLayer } from "./ToolWindowFloatingLayer";
 import { ToolWindowHost } from "./ToolWindowHost";
 import { databaseLabel } from "../lib/query";
-import type { ToolWindowRenderContext } from "../lib/toolWindows";
+import type {
+  ToolWindowFloatingModalGeometry,
+  ToolWindowRenderContext,
+} from "../lib/toolWindows";
 import type {
   AppSettings,
   ConnectionConfig,
   QueryTab,
   ToolWindowId,
   ToolWindowSide,
+  ToolWindowTabDragSource,
 } from "../types";
 
 interface AppMainLayoutProps {
@@ -30,7 +35,20 @@ interface AppMainLayoutProps {
   onCloseApp: () => void;
   onCloseToolWindow: (id: ToolWindowId) => void;
   onSelectToolWindow: (side: ToolWindowSide, id: ToolWindowId) => void;
+  onSelectFloatingToolWindow: (modalId: string, id: ToolWindowId) => void;
   onToolWindowWidthCommit: (id: ToolWindowId, side: ToolWindowSide, width: number) => void;
+  onCreateFloatingToolWindow: (
+    id: ToolWindowId,
+    geometry: Partial<ToolWindowFloatingModalGeometry>,
+  ) => void;
+  onMoveToolWindowToFloatingModal: (id: ToolWindowId, modalId: string) => void;
+  onMoveFloatingToolWindowModal: (modalId: string, x: number, y: number) => void;
+  onResizeFloatingToolWindowModal: (
+    modalId: string,
+    geometry: ToolWindowFloatingModalGeometry,
+  ) => void;
+  onRaiseFloatingToolWindowModal: (modalId: string) => void;
+  onDockFloatingToolWindowModal: (modalId: string, side: ToolWindowSide) => void;
   onEditorResultsRatioCommit: (ratio: number) => void;
 }
 
@@ -49,11 +67,89 @@ export function AppMainLayout({
   onCloseApp,
   onCloseToolWindow,
   onSelectToolWindow,
+  onSelectFloatingToolWindow,
   onToolWindowWidthCommit,
+  onCreateFloatingToolWindow,
+  onMoveToolWindowToFloatingModal,
+  onMoveFloatingToolWindowModal,
+  onResizeFloatingToolWindowModal,
+  onRaiseFloatingToolWindowModal,
+  onDockFloatingToolWindowModal,
   onEditorResultsRatioCommit,
 }: AppMainLayoutProps) {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+
+  function handleToolWindowTabPointerDown(
+    source: ToolWindowTabDragSource,
+    id: ToolWindowId,
+    event: PointerEvent<HTMLButtonElement>,
+  ) {
+    if (event.button !== 0) {
+      return;
+    }
+
+    const sourceGroupRect = event.currentTarget
+      .closest("[data-tool-window-group]")
+      ?.getBoundingClientRect();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    let moved = false;
+
+    const handlePointerMove = (moveEvent: globalThis.PointerEvent) => {
+      if (Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) >= 8) {
+        moved = true;
+      }
+    };
+
+    const handlePointerUp = (upEvent: globalThis.PointerEvent) => {
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", handlePointerUp);
+
+      if (!moved) {
+        return;
+      }
+
+      const targetModalId = getFloatingModalIdAtPoint(
+        upEvent.clientX,
+        upEvent.clientY,
+      );
+      if (
+        targetModalId &&
+        (source.kind !== "floating" || source.modalId !== targetModalId)
+      ) {
+        onMoveToolWindowToFloatingModal(id, targetModalId);
+        return;
+      }
+
+      if (sourceGroupRect && isPointInsideRect(upEvent, sourceGroupRect)) {
+        return;
+      }
+
+      const rootRect = rootRef.current?.getBoundingClientRect();
+      const width = 360;
+      const height = 420;
+      const x = rootRect
+        ? Math.min(
+            Math.max(upEvent.clientX - rootRect.left - 24, 0),
+            Math.max(0, rootRect.width - width),
+          )
+        : 80;
+      const y = rootRect
+        ? Math.min(
+            Math.max(upEvent.clientY - rootRect.top - 16, 0),
+            Math.max(0, rootRect.height - height),
+          )
+        : 72;
+
+      onCreateFloatingToolWindow(id, { x, y, width, height });
+    };
+
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", handlePointerUp, { once: true });
+  }
+
   return (
-    <div className="db-surface-app relative h-full overflow-hidden">
+    <div ref={rootRef} className="db-surface-app relative h-full overflow-hidden">
       <div className="flex h-full flex-col">
         <header
           className={`db-header-bar relative ${
@@ -121,6 +217,7 @@ export function AppMainLayout({
                     onClose={onCloseToolWindow}
                     onSelect={onSelectToolWindow}
                     onWidthCommit={onToolWindowWidthCommit}
+                    onTabPointerDown={handleToolWindowTabPointerDown}
                   />
                   <div className="min-h-0 min-w-0 flex-1">
                     <SplitPane
@@ -143,6 +240,7 @@ export function AppMainLayout({
                     onClose={onCloseToolWindow}
                     onSelect={onSelectToolWindow}
                     onWidthCommit={onToolWindowWidthCommit}
+                    onTabPointerDown={handleToolWindowTabPointerDown}
                   />
                 </div>
               </ErrorBoundary>
@@ -150,6 +248,40 @@ export function AppMainLayout({
           )}
         </div>
       </div>
+      <ToolWindowFloatingLayer
+        layout={settings.layout.toolWindows}
+        context={toolWindowContext}
+        onClose={onCloseToolWindow}
+        onSelect={onSelectFloatingToolWindow}
+        onMove={onMoveFloatingToolWindowModal}
+        onResize={onResizeFloatingToolWindowModal}
+        onRaise={onRaiseFloatingToolWindowModal}
+        onDock={onDockFloatingToolWindowModal}
+        onTabPointerDown={handleToolWindowTabPointerDown}
+      />
     </div>
+  );
+}
+
+function getFloatingModalIdAtPoint(clientX: number, clientY: number) {
+  return document
+    .elementsFromPoint(clientX, clientY)
+    .map((element) =>
+      element instanceof HTMLElement
+        ? element.dataset.toolWindowFloatingModalId
+        : undefined,
+    )
+    .find((id): id is string => typeof id === "string" && id.length > 0);
+}
+
+function isPointInsideRect(
+  event: globalThis.PointerEvent,
+  rect: DOMRect,
+) {
+  return (
+    event.clientX >= rect.left &&
+    event.clientX <= rect.right &&
+    event.clientY >= rect.top &&
+    event.clientY <= rect.bottom
   );
 }

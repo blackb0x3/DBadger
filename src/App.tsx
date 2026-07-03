@@ -253,6 +253,13 @@ function App() {
     moveToolWindow,
     setActiveToolWindow,
     commitToolWindowWidth,
+    createFloatingToolWindowModal,
+    moveToolWindowToFloatingModal,
+    setActiveFloatingToolWindow,
+    moveFloatingToolWindowModal,
+    resizeFloatingToolWindowModal,
+    raiseFloatingToolWindowModal,
+    dockFloatingToolWindowModal,
   } = useToolWindowManager(
     settings.layout.toolWindows,
     settings.layout.toolWindowDefaults,
@@ -908,7 +915,14 @@ function App() {
         onCloseApp={handleControlledClose}
         onCloseToolWindow={closeToolWindow}
         onSelectToolWindow={setActiveToolWindow}
+        onSelectFloatingToolWindow={setActiveFloatingToolWindow}
         onToolWindowWidthCommit={handleToolWindowWidthCommit}
+        onCreateFloatingToolWindow={createFloatingToolWindowModal}
+        onMoveToolWindowToFloatingModal={moveToolWindowToFloatingModal}
+        onMoveFloatingToolWindowModal={moveFloatingToolWindowModal}
+        onResizeFloatingToolWindowModal={resizeFloatingToolWindowModal}
+        onRaiseFloatingToolWindowModal={raiseFloatingToolWindowModal}
+        onDockFloatingToolWindowModal={dockFloatingToolWindowModal}
         onEditorResultsRatioCommit={handleEditorResultsRatioCommit}
       />
       <AppDialogs

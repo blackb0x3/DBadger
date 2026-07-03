@@ -1,3 +1,5 @@
+import type { PointerEvent } from "react";
+
 import type { ToolWindowId } from "../types";
 
 interface ToolWindowTabsProps {
@@ -5,6 +7,7 @@ interface ToolWindowTabsProps {
   ids: ToolWindowId[];
   getLabel: (id: ToolWindowId) => string;
   onSelect: (id: ToolWindowId) => void;
+  onTabPointerDown?: (id: ToolWindowId, event: PointerEvent<HTMLButtonElement>) => void;
 }
 
 export function ToolWindowTabs({
@@ -12,8 +15,9 @@ export function ToolWindowTabs({
   ids,
   getLabel,
   onSelect,
+  onTabPointerDown,
 }: ToolWindowTabsProps) {
-  if (ids.length < 2) {
+  if (ids.length < 2 && !onTabPointerDown) {
     return null;
   }
 
@@ -31,6 +35,7 @@ export function ToolWindowTabs({
                 ? "bg-[color:var(--db-surface-selected)] text-[var(--db-text-primary)]"
                 : "db-text-secondary hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-text-primary)]"
             }`}
+            onPointerDown={(event) => onTabPointerDown?.(id, event)}
             onClick={() => onSelect(id)}
           >
             {getLabel(id)}

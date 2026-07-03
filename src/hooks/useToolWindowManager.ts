@@ -2,11 +2,19 @@ import { useCallback } from "react";
 
 import {
   commitToolWindowWidth as commitToolWindowWidthState,
+  createFloatingToolWindowModal as createFloatingToolWindowModalState,
+  dockFloatingToolWindowModal as dockFloatingToolWindowModalState,
   moveToolWindow as moveToolWindowState,
+  moveFloatingToolWindowModal as moveFloatingToolWindowModalState,
+  moveToolWindowToFloatingModal as moveToolWindowToFloatingModalState,
   openToolWindow as openToolWindowState,
   closeToolWindow as closeToolWindowState,
+  raiseFloatingToolWindowModal as raiseFloatingToolWindowModalState,
+  resizeFloatingToolWindowModal as resizeFloatingToolWindowModalState,
   setActiveToolWindow as setActiveToolWindowState,
+  setActiveFloatingToolWindow as setActiveFloatingToolWindowState,
   toggleToolWindow as toggleToolWindowState,
+  type ToolWindowFloatingModalGeometry,
 } from "../lib/toolWindows";
 import type {
   ToolWindowDefaults,
@@ -55,6 +63,67 @@ export function useToolWindowManager(
     onChange(commitToolWindowWidthState(toolWindows, id, side, width));
   }, [onChange, toolWindows]);
 
+  const createFloatingToolWindowModal = useCallback((
+    id: ToolWindowId,
+    geometry: Partial<ToolWindowFloatingModalGeometry>,
+  ) => {
+    const modalId = `floating-${Date.now().toString(36)}-${Math.random()
+      .toString(36)
+      .slice(2, 8)}`;
+    logger.info("toolWindow.float.create", { id, modalId });
+    onChange(createFloatingToolWindowModalState(toolWindows, id, modalId, geometry));
+  }, [onChange, toolWindows]);
+
+  const moveToolWindowToFloatingModal = useCallback((
+    id: ToolWindowId,
+    modalId: string,
+  ) => {
+    logger.info("toolWindow.float.group", { id, modalId });
+    onChange(moveToolWindowToFloatingModalState(toolWindows, id, modalId));
+  }, [onChange, toolWindows]);
+
+  const setActiveFloatingToolWindow = useCallback((
+    modalId: string,
+    id: ToolWindowId,
+  ) => {
+    logger.debug("toolWindow.float.activate", { id, modalId });
+    onChange(setActiveFloatingToolWindowState(toolWindows, modalId, id));
+  }, [onChange, toolWindows]);
+
+  const moveFloatingToolWindowModal = useCallback((
+    modalId: string,
+    x: number,
+    y: number,
+  ) => {
+    logger.info("toolWindow.float.move", { modalId, x, y });
+    onChange(moveFloatingToolWindowModalState(toolWindows, modalId, x, y));
+  }, [onChange, toolWindows]);
+
+  const resizeFloatingToolWindowModal = useCallback((
+    modalId: string,
+    geometry: ToolWindowFloatingModalGeometry,
+  ) => {
+    logger.info("toolWindow.float.resize", {
+      modalId,
+      width: geometry.width,
+      height: geometry.height,
+    });
+    onChange(resizeFloatingToolWindowModalState(toolWindows, modalId, geometry));
+  }, [onChange, toolWindows]);
+
+  const raiseFloatingToolWindowModal = useCallback((modalId: string) => {
+    logger.debug("toolWindow.float.raise", { modalId });
+    onChange(raiseFloatingToolWindowModalState(toolWindows, modalId));
+  }, [onChange, toolWindows]);
+
+  const dockFloatingToolWindowModal = useCallback((
+    modalId: string,
+    side: ToolWindowSide,
+  ) => {
+    logger.info("toolWindow.float.dock", { modalId, side });
+    onChange(dockFloatingToolWindowModalState(toolWindows, modalId, side));
+  }, [onChange, toolWindows]);
+
   return {
     toggleToolWindow,
     openToolWindow,
@@ -62,5 +131,12 @@ export function useToolWindowManager(
     moveToolWindow,
     setActiveToolWindow,
     commitToolWindowWidth,
+    createFloatingToolWindowModal,
+    moveToolWindowToFloatingModal,
+    setActiveFloatingToolWindow,
+    moveFloatingToolWindowModal,
+    resizeFloatingToolWindowModal,
+    raiseFloatingToolWindowModal,
+    dockFloatingToolWindowModal,
   };
 }

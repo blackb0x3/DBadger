@@ -35,6 +35,7 @@ export interface ToolWindowCommandState {
   label: string;
   open: boolean;
   side: ToolWindowSide;
+  floating: boolean;
 }
 
 export interface AppCommandContext {

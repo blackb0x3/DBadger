@@ -104,6 +104,7 @@ const settings: AppSettings = {
     toolWindows: {
       leftDock: { order: [] },
       rightDock: { order: [] },
+      floatingModals: [],
       openIds: [],
     },
     toolWindowDefaults: {

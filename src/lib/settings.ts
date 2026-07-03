@@ -52,7 +52,7 @@ import type {
 
 const STORAGE_DIR = "dbadger";
 const SETTINGS_FILE = `${STORAGE_DIR}/settings.json`;
-const CURRENT_SETTINGS_VERSION = 11;
+const CURRENT_SETTINGS_VERSION = 12;
 const MAX_RECENT_ITEMS = 10;
 
 const DEFAULT_RESULT_OUTPUT_FORMATS: Record<DatabaseKind, QueryResultOutputFormat> = {
@@ -1071,7 +1071,8 @@ function normalizeStoredSettings(data: unknown): AppSettings {
 
   const obj = data as Record<string, unknown>;
   if (
-    (obj.version === 11 ||
+    (obj.version === 12 ||
+      obj.version === 11 ||
       obj.version === 10 ||
       obj.version === 9 ||
       obj.version === 8 ||

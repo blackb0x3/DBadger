@@ -44,36 +44,43 @@ function makeCommandContext(
         label: "Project Files",
         open: false,
         side: "left",
+        floating: false,
       },
       databaseSchemas: {
         label: "Database Schemas",
         open: false,
         side: "left",
+        floating: false,
       },
       searchResults: {
         label: "Find + Replace",
         open: false,
         side: "left",
+        floating: false,
       },
       queryHistory: {
         label: "Query History",
         open: false,
         side: "right",
+        floating: false,
       },
       snippets: {
         label: "Snippets",
         open: false,
         side: "right",
+        floating: false,
       },
       diagnosticsLogs: {
         label: "Diagnostics Logs",
         open: false,
         side: "right",
+        floating: false,
       },
       storedVariables: {
         label: "Stored Variables",
         open: false,
         side: "right",
+        floating: false,
       },
     },
     actions: {
@@ -268,6 +275,7 @@ describe("command registry", () => {
           label: "Query History",
           open: true,
           side: "right",
+          floating: false,
         },
       },
       actions: {
@@ -302,6 +310,7 @@ describe("command registry", () => {
           label: "Diagnostics Logs",
           open: true,
           side: "right",
+          floating: false,
         },
       },
       actions: {
@@ -336,6 +345,7 @@ describe("command registry", () => {
           label: "Snippets",
           open: true,
           side: "right",
+          floating: false,
         },
       },
       actions: {
@@ -370,6 +380,7 @@ describe("command registry", () => {
           label: "Stored Variables",
           open: true,
           side: "right",
+          floating: false,
         },
       },
       actions: {

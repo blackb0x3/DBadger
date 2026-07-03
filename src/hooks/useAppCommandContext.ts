@@ -13,7 +13,7 @@ import {
   removeRecentProject,
   type AppSettingsPatch,
 } from "../lib/settings";
-import { getToolWindowSide } from "../lib/toolWindows";
+import { getToolWindowSide, isToolWindowFloating } from "../lib/toolWindows";
 import type {
   AppSettings,
   AppToast,
@@ -265,36 +265,43 @@ export function useAppCommandContext({
         label: "Project Files",
         open: settings.layout.toolWindows.openIds.includes("projectFiles"),
         side: getToolWindowSide(settings.layout.toolWindows, "projectFiles") ?? "left",
+        floating: isToolWindowFloating(settings.layout.toolWindows, "projectFiles"),
       },
       databaseSchemas: {
         label: "Database Schemas",
         open: settings.layout.toolWindows.openIds.includes("databaseSchemas"),
         side: getToolWindowSide(settings.layout.toolWindows, "databaseSchemas") ?? "left",
+        floating: isToolWindowFloating(settings.layout.toolWindows, "databaseSchemas"),
       },
       searchResults: {
         label: "Find + Replace",
         open: settings.layout.toolWindows.openIds.includes("searchResults"),
         side: getToolWindowSide(settings.layout.toolWindows, "searchResults") ?? "left",
+        floating: isToolWindowFloating(settings.layout.toolWindows, "searchResults"),
       },
       queryHistory: {
         label: "Query History",
         open: settings.layout.toolWindows.openIds.includes("queryHistory"),
         side: getToolWindowSide(settings.layout.toolWindows, "queryHistory") ?? "right",
+        floating: isToolWindowFloating(settings.layout.toolWindows, "queryHistory"),
       },
       snippets: {
         label: "Snippets",
         open: settings.layout.toolWindows.openIds.includes("snippets"),
         side: getToolWindowSide(settings.layout.toolWindows, "snippets") ?? "right",
+        floating: isToolWindowFloating(settings.layout.toolWindows, "snippets"),
       },
       diagnosticsLogs: {
         label: "Diagnostics Logs",
         open: settings.layout.toolWindows.openIds.includes("diagnosticsLogs"),
         side: getToolWindowSide(settings.layout.toolWindows, "diagnosticsLogs") ?? "right",
+        floating: isToolWindowFloating(settings.layout.toolWindows, "diagnosticsLogs"),
       },
       storedVariables: {
         label: "Stored Variables",
         open: settings.layout.toolWindows.openIds.includes("storedVariables"),
         side: getToolWindowSide(settings.layout.toolWindows, "storedVariables") ?? "right",
+        floating: isToolWindowFloating(settings.layout.toolWindows, "storedVariables"),
       },
     },
     actions: {

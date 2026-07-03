@@ -42,6 +42,7 @@ const settings: AppSettings = {
     toolWindows: {
       leftDock: { order: [] },
       rightDock: { order: [] },
+      floatingModals: [],
       openIds: [],
     },
   },
@@ -116,7 +117,14 @@ function layoutNode(activeQueryTab: QueryTab) {
       onCloseApp={vi.fn()}
       onCloseToolWindow={vi.fn()}
       onSelectToolWindow={vi.fn()}
+      onSelectFloatingToolWindow={vi.fn()}
       onToolWindowWidthCommit={vi.fn()}
+      onCreateFloatingToolWindow={vi.fn()}
+      onMoveToolWindowToFloatingModal={vi.fn()}
+      onMoveFloatingToolWindowModal={vi.fn()}
+      onResizeFloatingToolWindowModal={vi.fn()}
+      onRaiseFloatingToolWindowModal={vi.fn()}
+      onDockFloatingToolWindowModal={vi.fn()}
       onEditorResultsRatioCommit={vi.fn()}
     />
   );
