@@ -1113,6 +1113,49 @@ export const SETTINGS_TREE: SettingsTreeNode[] = [
                 ],
               },
               {
+                id: "layout.tool-windows.defaults.snippets",
+                title: "Snippets",
+                description: "Choose how the Snippets tool window should appear in a fresh workspace layout.",
+                fields: [
+                  {
+                    kind: "choice",
+                    id: "layout.tool-windows.defaults.snippets.visibility",
+                    label: "Open Snippets on startup",
+                    path: "layout.toolWindowDefaults.snippets.openOnStartup",
+                    options: [
+                      {
+                        value: true,
+                        title: "Open on startup",
+                        description: "Include Snippets in the initial workspace layout.",
+                      },
+                      {
+                        value: false,
+                        title: "Keep closed on startup",
+                        description: "Leave Snippets hidden until you open it manually.",
+                      },
+                    ],
+                  },
+                  {
+                    kind: "choice",
+                    id: "layout.tool-windows.defaults.snippets.side",
+                    label: "Default side",
+                    path: "layout.toolWindowDefaults.snippets.defaultSide",
+                    options: [
+                      {
+                        value: "right",
+                        title: "Right side",
+                        description: "Dock Snippets on the right in fresh layouts.",
+                      },
+                      {
+                        value: "left",
+                        title: "Left side",
+                        description: "Dock Snippets on the left in fresh layouts.",
+                      },
+                    ],
+                  },
+                ],
+              },
+              {
                 id: "layout.tool-windows.defaults.diagnostics-logs",
                 title: "Diagnostics Logs",
                 description: "Choose how the Diagnostics Logs tool window should appear in a fresh workspace layout.",

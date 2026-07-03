@@ -137,6 +137,53 @@ describe("loadAppSettings", () => {
     });
   });
 
+  it("normalizes app snippets and ignores malformed entries", async () => {
+    mockExists.mockResolvedValue(true);
+    mockReadTextFile.mockResolvedValue(
+      JSON.stringify({
+        version: 11,
+        settings: {
+          snippets: {
+            app: [
+              {
+                id: "snippet-1",
+                name: "  List users  ",
+                databaseKinds: ["postgresql", "postgresql", "missing"],
+                query: "SELECT * FROM users;",
+                tags: [" admin ", "admin", "reporting"],
+                folderPath: " Queries / Queries / Admin ",
+                createdAt: "2026-07-03T00:00:00.000Z",
+                updatedAt: "2026-07-03T00:00:00.000Z",
+              },
+              {
+                id: "bad-snippet",
+                name: "",
+                databaseKinds: ["postgresql"],
+                query: "",
+                tags: [],
+                createdAt: "2026-07-03T00:00:00.000Z",
+                updatedAt: "2026-07-03T00:00:00.000Z",
+              },
+            ],
+          },
+        },
+      }),
+    );
+
+    const result = await loadAppSettings();
+
+    expect(result.snippets.app).toEqual([
+      expect.objectContaining({
+        id: "snippet-1",
+        name: "List users",
+        databaseKinds: ["postgresql"],
+        query: "SELECT * FROM users;",
+        tags: ["admin", "reporting"],
+        folderPath: "Queries/Admin",
+      }),
+    ]);
+  });
+
   it("defaults malformed debug logging settings", async () => {
     mockExists.mockResolvedValue(true);
     mockReadTextFile.mockResolvedValue(
@@ -332,6 +379,7 @@ describe("loadAppSettings", () => {
           "projectFiles",
           "databaseSchemas",
           "queryHistory",
+          "snippets",
           "diagnosticsLogs",
           "storedVariables",
         ],
@@ -353,6 +401,10 @@ describe("loadAppSettings", () => {
         defaultSide: "left",
       },
       queryHistory: {
+        openOnStartup: false,
+        defaultSide: "right",
+      },
+      snippets: {
         openOnStartup: false,
         defaultSide: "right",
       },
@@ -429,7 +481,7 @@ describe("loadAppSettings", () => {
       },
       rightDock: {
         activeId: undefined,
-        order: ["queryHistory", "diagnosticsLogs", "storedVariables"],
+        order: ["queryHistory", "snippets", "diagnosticsLogs", "storedVariables"],
         width: undefined,
       },
       openIds: ["projectFiles", "databaseSchemas"],
@@ -756,6 +808,10 @@ describe("loadAppSettings", () => {
         openOnStartup: false,
         defaultSide: "right",
       },
+      snippets: {
+        openOnStartup: false,
+        defaultSide: "right",
+      },
       diagnosticsLogs: {
         openOnStartup: false,
         defaultSide: "right",
@@ -809,7 +865,7 @@ describe("loadAppSettings", () => {
       },
       rightDock: {
         activeId: undefined,
-        order: ["queryHistory", "diagnosticsLogs", "storedVariables"],
+        order: ["queryHistory", "snippets", "diagnosticsLogs", "storedVariables"],
         width: undefined,
       },
       openIds: ["projectFiles", "databaseSchemas"],
@@ -852,7 +908,7 @@ describe("loadAppSettings", () => {
       },
       rightDock: {
         activeId: undefined,
-        order: ["queryHistory", "diagnosticsLogs", "storedVariables"],
+        order: ["queryHistory", "snippets", "diagnosticsLogs", "storedVariables"],
         width: undefined,
       },
       openIds: ["projectFiles", "databaseSchemas"],
@@ -1015,13 +1071,13 @@ describe("settings persistence version", () => {
     resetLoggerForTests();
   });
 
-  it("writes version 10 during normal saves", async () => {
+  it("writes version 11 during normal saves", async () => {
     await saveAppSettings(DEFAULT_APP_SETTINGS);
 
     const payload = JSON.parse(
       mockWriteTextFile.mock.calls[0]?.[1] as string,
     ) as { version: number };
-    expect(payload.version).toBe(10);
+    expect(payload.version).toBe(11);
   });
 
   it("logs a save reason during reasoned saves", async () => {
@@ -1056,7 +1112,7 @@ describe("settings persistence version", () => {
     expect(payload.settings.diagnostics?.debugConsoleLogging).toBe(true);
   });
 
-  it("writes version 10 during settings export", async () => {
+  it("writes version 11 during settings export", async () => {
     mockSave.mockResolvedValue("/tmp/dbadger-settings.json");
 
     await exportAppSettings(DEFAULT_APP_SETTINGS);
@@ -1066,7 +1122,7 @@ describe("settings persistence version", () => {
     const payload = JSON.parse(
       lastCall?.[1] as string,
     ) as { version: number };
-    expect(payload.version).toBe(10);
+    expect(payload.version).toBe(11);
   });
 });
 

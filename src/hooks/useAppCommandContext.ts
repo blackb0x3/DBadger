@@ -281,6 +281,11 @@ export function useAppCommandContext({
         open: settings.layout.toolWindows.openIds.includes("queryHistory"),
         side: getToolWindowSide(settings.layout.toolWindows, "queryHistory") ?? "right",
       },
+      snippets: {
+        label: "Snippets",
+        open: settings.layout.toolWindows.openIds.includes("snippets"),
+        side: getToolWindowSide(settings.layout.toolWindows, "snippets") ?? "right",
+      },
       diagnosticsLogs: {
         label: "Diagnostics Logs",
         open: settings.layout.toolWindows.openIds.includes("diagnosticsLogs"),

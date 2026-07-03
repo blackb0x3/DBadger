@@ -32,6 +32,7 @@ export type ToolWindowId =
   | "databaseSchemas"
   | "searchResults"
   | "queryHistory"
+  | "snippets"
   | "diagnosticsLogs"
   | "storedVariables";
 export type ToolWindowSide = "left" | "right";
@@ -171,6 +172,27 @@ export interface StoredVariablesSettings {
   app: StoredVariable[];
 }
 
+export interface QuerySnippet {
+  id: string;
+  name: string;
+  databaseKinds: DatabaseKind[];
+  query: string;
+  tags: string[];
+  folderPath?: string;
+  description?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SnippetLibrary {
+  version: 1;
+  snippets: QuerySnippet[];
+}
+
+export interface SnippetSettings {
+  app: QuerySnippet[];
+}
+
 export interface StoredConnections {
   version: 1;
   connections: ConnectionConfig[];
@@ -235,6 +257,7 @@ export interface AppSettings {
     debugConsoleLogging: boolean;
   };
   variables: StoredVariablesSettings;
+  snippets: SnippetSettings;
   recentFiles: RecentFileEntry[];
   recentProjects: RecentProjectEntry[];
   activeProjectRootPath?: string;
@@ -271,7 +294,7 @@ type PathsOf<T, P extends string = ""> = T extends object
 export type AppSettingsPath = PathsOf<AppSettings>;
 
 export interface StoredAppSettings {
-  version: 10;
+  version: 11;
   settings: Partial<AppSettings>;
 }
 

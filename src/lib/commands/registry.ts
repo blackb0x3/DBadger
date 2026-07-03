@@ -49,6 +49,7 @@ const TOOL_WINDOW_IDS = [
   "databaseSchemas",
   "searchResults",
   "queryHistory",
+  "snippets",
   "diagnosticsLogs",
   "storedVariables",
 ] as const;
@@ -365,6 +366,30 @@ const APP_COMMAND_DEFINITIONS: AppCommandDefinition[] = [
     isEnabled: (context) => context.toolWindows.queryHistory.side !== "right",
     run: (context) => {
       context.actions.toolWindows.move("queryHistory", "right");
+    },
+  },
+  {
+    id: "view.toolWindow.snippets.toggle",
+    label: "Show Snippets",
+    isChecked: (context) => context.toolWindows.snippets.open,
+    run: (context) => {
+      context.actions.toolWindows.toggle("snippets");
+    },
+  },
+  {
+    id: "view.toolWindow.snippets.moveLeft",
+    label: "Move Left",
+    isEnabled: (context) => context.toolWindows.snippets.side !== "left",
+    run: (context) => {
+      context.actions.toolWindows.move("snippets", "left");
+    },
+  },
+  {
+    id: "view.toolWindow.snippets.moveRight",
+    label: "Move Right",
+    isEnabled: (context) => context.toolWindows.snippets.side !== "right",
+    run: (context) => {
+      context.actions.toolWindows.move("snippets", "right");
     },
   },
   {
@@ -935,6 +960,8 @@ function getToolWindowMenuLabel(id: (typeof TOOL_WINDOW_IDS)[number]) {
       return "Find + Replace";
     case "queryHistory":
       return "Query History";
+    case "snippets":
+      return "Snippets";
     case "diagnosticsLogs":
       return "Diagnostics Logs";
     case "storedVariables":

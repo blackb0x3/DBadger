@@ -16,6 +16,7 @@ import {
   DEFAULT_QUERY_HISTORY_SETTINGS,
   normalizeQueryHistorySettings,
 } from "./queryHistory";
+import { normalizeSnippets } from "./snippets";
 import { normalizeVariables } from "./variables";
 import {
   DEFAULT_TOOL_WINDOW_DEFAULTS,
@@ -51,7 +52,7 @@ import type {
 
 const STORAGE_DIR = "dbadger";
 const SETTINGS_FILE = `${STORAGE_DIR}/settings.json`;
-const CURRENT_SETTINGS_VERSION = 10;
+const CURRENT_SETTINGS_VERSION = 11;
 const MAX_RECENT_ITEMS = 10;
 
 const DEFAULT_RESULT_OUTPUT_FORMATS: Record<DatabaseKind, QueryResultOutputFormat> = {
@@ -98,13 +99,21 @@ export interface AppSettingsPatch {
   queryHistory?: Partial<QueryHistorySettings>;
   diagnostics?: Partial<AppSettings["diagnostics"]>;
   variables?: Partial<AppSettings["variables"]>;
+  snippets?: Partial<AppSettings["snippets"]>;
   recentFiles?: AppSettings["recentFiles"];
   recentProjects?: AppSettings["recentProjects"];
   activeProjectRootPath?: string;
 }
 
 export interface AppSettingsSaveOptions {
-  reason?: "queryHistory" | "settings" | "workspace" | "layout" | "project" | "files";
+  reason?:
+    | "queryHistory"
+    | "settings"
+    | "workspace"
+    | "layout"
+    | "project"
+    | "files"
+    | "snippets";
 }
 
 interface AppSettingsInput {
@@ -130,6 +139,7 @@ interface AppSettingsInput {
   queryHistory?: unknown;
   diagnostics?: Partial<AppSettings["diagnostics"]>;
   variables?: unknown;
+  snippets?: unknown;
   recentFiles?: unknown;
   recentProjects?: unknown;
   activeProjectRootPath?: string;
@@ -196,6 +206,9 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     debugConsoleLogging: false,
   },
   variables: {
+    app: [],
+  },
+  snippets: {
     app: [],
   },
   recentFiles: [],
@@ -335,6 +348,10 @@ export function applyAppSettingsPatch(
                 ...current.layout.toolWindowDefaults.queryHistory,
                 ...patch.layout.toolWindowDefaults.queryHistory,
               },
+              snippets: {
+                ...current.layout.toolWindowDefaults.snippets,
+                ...patch.layout.toolWindowDefaults.snippets,
+              },
               diagnosticsLogs: {
                 ...current.layout.toolWindowDefaults.diagnosticsLogs,
                 ...patch.layout.toolWindowDefaults.diagnosticsLogs,
@@ -373,6 +390,11 @@ export function applyAppSettingsPatch(
       ...current.variables,
       ...patch.variables,
       app: patch.variables?.app ?? current.variables.app,
+    },
+    snippets: {
+      ...current.snippets,
+      ...patch.snippets,
+      app: patch.snippets?.app ?? current.snippets.app,
     },
     recentFiles:
       "recentFiles" in patch ? patch.recentFiles ?? [] : current.recentFiles,
@@ -419,6 +441,9 @@ export function makeResetAppSettings(context?: {
         queryHistory: {
           ...DEFAULT_APP_SETTINGS.layout.toolWindowDefaults.queryHistory,
         },
+        snippets: {
+          ...DEFAULT_APP_SETTINGS.layout.toolWindowDefaults.snippets,
+        },
         diagnosticsLogs: {
           ...DEFAULT_APP_SETTINGS.layout.toolWindowDefaults.diagnosticsLogs,
         },
@@ -439,6 +464,9 @@ export function makeResetAppSettings(context?: {
     },
     diagnostics: { ...DEFAULT_APP_SETTINGS.diagnostics },
     variables: {
+      app: [],
+    },
+    snippets: {
       app: [],
     },
     recentFiles: [],
@@ -558,6 +586,10 @@ export function getAppSettingValue(
       return settings.layout.toolWindowDefaults.queryHistory.openOnStartup;
     case "layout.toolWindowDefaults.queryHistory.defaultSide":
       return settings.layout.toolWindowDefaults.queryHistory.defaultSide;
+    case "layout.toolWindowDefaults.snippets.openOnStartup":
+      return settings.layout.toolWindowDefaults.snippets.openOnStartup;
+    case "layout.toolWindowDefaults.snippets.defaultSide":
+      return settings.layout.toolWindowDefaults.snippets.defaultSide;
     case "layout.toolWindowDefaults.diagnosticsLogs.openOnStartup":
       return settings.layout.toolWindowDefaults.diagnosticsLogs.openOnStartup;
     case "layout.toolWindowDefaults.diagnosticsLogs.defaultSide":
@@ -862,6 +894,20 @@ export function setAppSettingValue(
         "defaultSide",
         normalizeToolWindowDefaultSide(String(value)),
       );
+    case "layout.toolWindowDefaults.snippets.openOnStartup":
+      return withToolWindowDefault(
+        settings,
+        "snippets",
+        "openOnStartup",
+        Boolean(value),
+      );
+    case "layout.toolWindowDefaults.snippets.defaultSide":
+      return withToolWindowDefault(
+        settings,
+        "snippets",
+        "defaultSide",
+        normalizeToolWindowDefaultSide(String(value)),
+      );
     case "layout.toolWindowDefaults.diagnosticsLogs.openOnStartup":
       return withToolWindowDefault(
         settings,
@@ -1025,7 +1071,8 @@ function normalizeStoredSettings(data: unknown): AppSettings {
 
   const obj = data as Record<string, unknown>;
   if (
-    (obj.version === 10 ||
+    (obj.version === 11 ||
+      obj.version === 10 ||
       obj.version === 9 ||
       obj.version === 8 ||
       obj.version === 7 ||
@@ -1155,6 +1202,7 @@ function normalizeLegacyAppSettings(settings?: LegacyFlatAppSettings): AppSettin
     project: undefined,
     diagnostics: undefined,
     variables: undefined,
+    snippets: undefined,
     activeProjectRootPath: settings?.activeProjectRootPath,
   });
 }
@@ -1288,6 +1336,7 @@ function normalizeAppSettings(
       ),
     },
     variables: normalizeStoredVariablesSettings(settings?.variables),
+    snippets: normalizeSnippetSettings(settings?.snippets),
     recentFiles: normalizeRecentFiles(settings?.recentFiles),
     recentProjects: normalizeRecentProjects(settings?.recentProjects),
     activeProjectRootPath: normalizeProjectRootPath(settings?.activeProjectRootPath),
@@ -1544,6 +1593,14 @@ function normalizeStoredVariablesSettings(value: unknown): AppSettings["variable
 
   return {
     app: normalizeVariables(input.app, "app"),
+  };
+}
+
+function normalizeSnippetSettings(value: unknown): AppSettings["snippets"] {
+  const input = isRecord(value) ? value : {};
+
+  return {
+    app: normalizeSnippets(input.app),
   };
 }
 

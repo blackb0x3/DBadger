@@ -60,6 +60,11 @@ function makeCommandContext(
         open: false,
         side: "right",
       },
+      snippets: {
+        label: "Snippets",
+        open: false,
+        side: "right",
+      },
       diagnosticsLogs: {
         label: "Diagnostics Logs",
         open: false,
@@ -319,6 +324,40 @@ describe("command registry", () => {
 
     expect(toggle).toHaveBeenCalledWith("diagnosticsLogs");
     expect(move).toHaveBeenCalledWith("diagnosticsLogs", "left");
+  });
+
+  it("routes snippets tool-window commands through tool-window actions", async () => {
+    const toggle = vi.fn();
+    const move = vi.fn();
+    const context = makeCommandContext({
+      toolWindows: {
+        ...makeCommandContext().toolWindows,
+        snippets: {
+          label: "Snippets",
+          open: true,
+          side: "right",
+        },
+      },
+      actions: {
+        ...makeCommandContext().actions,
+        toolWindows: {
+          toggle,
+          move,
+        },
+      },
+    });
+
+    const menu = buildAppMenuModel(context);
+    expect(findMenuEntry(menu, "view.toolWindow.snippets.toggle")).toMatchObject({
+      kind: "action",
+      checked: true,
+    });
+
+    await runAppCommand("view.toolWindow.snippets.toggle", context);
+    await runAppCommand("view.toolWindow.snippets.moveLeft", context);
+
+    expect(toggle).toHaveBeenCalledWith("snippets");
+    expect(move).toHaveBeenCalledWith("snippets", "left");
   });
 
   it("routes stored variables tool-window commands through tool-window actions", async () => {

@@ -13,6 +13,7 @@ import { useModalState } from "./hooks/useModalState";
 import { useProjectWorkspace } from "./hooks/useProjectWorkspace";
 import { useProjectSearch } from "./hooks/useProjectSearch";
 import { useQueryTabs } from "./hooks/useQueryTabs";
+import { useSnippets } from "./hooks/useSnippets";
 import { useStoredVariables } from "./hooks/useStoredVariables";
 import { useToolWindowManager } from "./hooks/useToolWindowManager";
 import { useToasts } from "./hooks/useToasts";
@@ -39,12 +40,14 @@ import {
   recordRecentFile,
   recordRecentProject,
 } from "./lib/settings";
+import { summarizeSnippetForLog } from "./lib/snippets";
 import type {
   ToolWindowId,
   ToolWindowLayoutState,
   ToolWindowSide,
 } from "./types";
-import type { QueryHistoryEntry } from "./types";
+import type { QueryHistoryEntry, QuerySnippet } from "./types";
+import type { SnippetScope } from "./components/SnippetsToolWindow";
 import type { ToolWindowRenderContext } from "./lib/toolWindows";
 
 const COMMAND_SHORTCUT_SECTIONS = buildCommandShortcutSections();
@@ -139,6 +142,12 @@ function App() {
   const storedVariables = useStoredVariables({
     activeProject,
     appVariables: settings.variables.app,
+    transformSettings: handleTransformSettings,
+    pushToast,
+  });
+  const snippets = useSnippets({
+    activeProject,
+    appSnippets: settings.snippets.app,
     transformSettings: handleTransformSettings,
     pushToast,
   });
@@ -407,6 +416,29 @@ function App() {
     });
   }, [addTab, connections]);
 
+  const handleCreateQueryTabFromSnippet = useCallback((
+    scope: SnippetScope,
+    snippet: QuerySnippet,
+  ) => {
+    const activeConnection = connections.find(
+      (connection) => connection.id === activeConnectionId,
+    );
+    const matchingConnectionId =
+      activeConnection && snippet.databaseKinds.includes(activeConnection.kind)
+        ? activeConnection.id
+        : null;
+
+    logger.info("snippets.tab.create", {
+      ...summarizeSnippetForLog(snippet, scope),
+      activeConnectionMatched: Boolean(matchingConnectionId),
+    });
+    addTab({
+      title: snippet.name,
+      query: snippet.query,
+      connectionId: matchingConnectionId,
+    });
+  }, [activeConnectionId, addTab, connections]);
+
   const toolWindowContext: ToolWindowRenderContext = useMemo(() => ({
     projectFiles: {
       project: activeProject,
@@ -460,6 +492,18 @@ function App() {
       onOpenEntry: handleOpenQueryHistoryEntry,
       onCreateQueryTab: handleCreateQueryTabFromHistory,
     },
+    snippets: {
+      appSnippets: settings.snippets.app,
+      projectSnippets: snippets.projectSnippets,
+      projectAvailable: Boolean(activeProject),
+      activeDatabaseKind: connections.find((connection) => connection.id === activeConnectionId)?.kind,
+      onSaveSnippet: snippets.saveSnippet,
+      onDeleteSnippet: snippets.deleteSnippet,
+      onCreateQueryTab: handleCreateQueryTabFromSnippet,
+      onImportSnippets: snippets.importSnippets,
+      onExportSnippets: snippets.exportSnippets,
+      onNotify: pushToast,
+    },
     diagnosticsLogs: {},
     storedVariables: {
       activeTab,
@@ -512,13 +556,16 @@ function App() {
     handleSearchOpenFile,
     settings.queryHistory.entries,
     settings.queryHistory.enabled,
+    settings.snippets.app,
     settings.variables.app,
     storedVariables,
+    snippets,
     activeTab,
     updateTab,
     handleClearQueryHistory,
     handleOpenQueryHistoryEntry,
     handleCreateQueryTabFromHistory,
+    handleCreateQueryTabFromSnippet,
     handleOpenConnectionManager,
   ]);
 

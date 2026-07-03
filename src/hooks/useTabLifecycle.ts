@@ -41,6 +41,7 @@ export interface CloseTabOptions {
 }
 
 export interface AddQueryTabOptions {
+  title?: string;
   query?: string;
   connectionId?: string | null;
 }
@@ -313,6 +314,9 @@ export function useTabLifecycle(
     });
     const nextTab = {
       ...makeQueryTab(tabs.length, connection),
+      ...(typeof options.title === "string" && options.title.trim().length > 0
+        ? { title: options.title.trim() }
+        : {}),
       ...(typeof options.query === "string" ? { query: options.query } : {}),
     };
     setWorkspaceTabs((current) => [...current, createQueryWorkspaceTab(nextTab)]);

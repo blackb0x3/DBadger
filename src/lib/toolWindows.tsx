@@ -17,6 +17,10 @@ import {
   type QueryHistoryToolWindowProps,
 } from "../components/QueryHistoryToolWindow";
 import {
+  SnippetsToolWindow,
+  type SnippetsToolWindowProps,
+} from "../components/SnippetsToolWindow";
+import {
   DiagnosticsLogsToolWindow,
   type DiagnosticsLogsToolWindowProps,
 } from "../components/DiagnosticsLogsToolWindow";
@@ -38,6 +42,7 @@ const TOOL_WINDOW_IDS = [
   "databaseSchemas",
   "searchResults",
   "queryHistory",
+  "snippets",
   "diagnosticsLogs",
   "storedVariables",
 ] as const;
@@ -52,6 +57,7 @@ export interface ToolWindowRenderContext {
   databaseSchemas: DatabaseSchemasToolWindowProps;
   searchResults: SearchResultsToolWindowProps;
   queryHistory: QueryHistoryToolWindowProps;
+  snippets: SnippetsToolWindowProps;
   diagnosticsLogs: DiagnosticsLogsToolWindowProps;
   storedVariables: StoredVariablesToolWindowProps;
   onOpenConnectionManager: () => void;
@@ -112,6 +118,15 @@ const QUERY_HISTORY_TOOL_WINDOW: ToolWindowDefinition<QueryHistoryToolWindowProp
   getProps: (context) => context.queryHistory,
 };
 
+const SNIPPETS_TOOL_WINDOW: ToolWindowDefinition<SnippetsToolWindowProps> = {
+  id: "snippets",
+  title: "Snippets",
+  minWidth: TOOL_WINDOW_MIN_WIDTH,
+  defaultWidth: 380,
+  component: SnippetsToolWindow,
+  getProps: (context) => context.snippets,
+};
+
 const DIAGNOSTICS_LOGS_TOOL_WINDOW: ToolWindowDefinition<DiagnosticsLogsToolWindowProps> = {
   id: "diagnosticsLogs",
   title: "Diagnostics Logs",
@@ -135,6 +150,7 @@ export const TOOL_WINDOW_REGISTRY = {
   databaseSchemas: DATABASE_SCHEMAS_TOOL_WINDOW,
   searchResults: SEARCH_RESULTS_TOOL_WINDOW,
   queryHistory: QUERY_HISTORY_TOOL_WINDOW,
+  snippets: SNIPPETS_TOOL_WINDOW,
   diagnosticsLogs: DIAGNOSTICS_LOGS_TOOL_WINDOW,
   storedVariables: STORED_VARIABLES_TOOL_WINDOW,
 } as unknown as Record<ToolWindowId, ToolWindowDefinition<Record<string, unknown>>>;
@@ -153,6 +169,10 @@ export const DEFAULT_TOOL_WINDOW_DEFAULTS: ToolWindowDefaults = {
     defaultSide: "left",
   },
   queryHistory: {
+    openOnStartup: false,
+    defaultSide: "right",
+  },
+  snippets: {
     openOnStartup: false,
     defaultSide: "right",
   },
@@ -465,6 +485,10 @@ export function normalizeToolWindowDefaults(value: unknown): ToolWindowDefaults 
     queryHistory: normalizeToolWindowDefaultSettings(
       input.queryHistory,
       DEFAULT_TOOL_WINDOW_DEFAULTS.queryHistory,
+    ),
+    snippets: normalizeToolWindowDefaultSettings(
+      input.snippets,
+      DEFAULT_TOOL_WINDOW_DEFAULTS.snippets,
     ),
     diagnosticsLogs: normalizeToolWindowDefaultSettings(
       input.diagnosticsLogs,

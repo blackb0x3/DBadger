@@ -31,6 +31,7 @@ A desktop query workbench for SQL, document, and graph databases. DBadger lets y
 - Schema-aware autocomplete for SQL objects, MongoDB collections/fields, and Neo4j labels, relationship types, and properties
 - Multi-statement script execution with per-statement timing and a dedicated Logs tab
 - Run full script or run selected text — `Ctrl+Enter` / `Cmd+Enter`
+- Stored Variables resolve reusable query parameters from app, project, tab, and session scopes; secret values can be kept in the OS keychain
 - Configurable word wrap, line numbers, minimap, font ligatures, font size, and tab size
 
 ### Result views
@@ -38,6 +39,7 @@ A desktop query workbench for SQL, document, and graph databases. DBadger lets y
 - **Table** — virtualised, paginated grid with sortable/filterable columns, row numbers, and optional SQL type annotations
 - **JSON** — collapsible tree for document and Cypher results
 - **Graph** — node-and-edge visualisation for Neo4j queries that return `Node`, `Relationship`, or `Path` values
+- Query History keeps local execution snapshots with status, timing, row counts, result previews, and one-click scratch-tab recreation
 
 ### Export
 
@@ -49,7 +51,7 @@ A desktop query workbench for SQL, document, and graph databases. DBadger lets y
 
 - Lazy-loaded tree of tables, views, functions, stored procedures, collections, labels, and relationship types
 - Column, MongoDB field, and Neo4j property nodes include data type details when available
-- Per-connection refresh without restarting the app
+- Cached schema trees reduce repeat fetches, with per-connection refresh/invalidation without restarting the app
 
 ### Connection manager
 
@@ -63,6 +65,8 @@ A desktop query workbench for SQL, document, and graph databases. DBadger lets y
 - File-based tabs open `.sql` / `.cypher` / `.json` files directly from disk
 - Project file browser with hidden-file toggle, query-file filter mode, and file/folder create, rename, duplicate, delete, copy path, and reveal actions
 - Find + Replace — regex search and previewed replacements across the project
+- Snippets tool window for reusable app/project query templates organized by database kind, folder, and tags
+- Diagnostics Logs tool window for inspecting redacted frontend/backend workflow logs
 - Optional launch restore for the previous project and scratchpad tabs
 
 ### Appearance

@@ -111,6 +111,7 @@ const settings: AppSettings = {
       databaseSchemas: { openOnStartup: false, defaultSide: "left" },
       searchResults: { openOnStartup: false, defaultSide: "left" },
       queryHistory: { openOnStartup: false, defaultSide: "right" },
+      snippets: { openOnStartup: false, defaultSide: "right" },
       diagnosticsLogs: { openOnStartup: false, defaultSide: "right" },
       storedVariables: { openOnStartup: false, defaultSide: "right" },
     },
@@ -142,6 +143,9 @@ const settings: AppSettings = {
     debugConsoleLogging: false,
   },
   variables: {
+    app: [],
+  },
+  snippets: {
     app: [],
   },
   recentFiles: [],
@@ -360,6 +364,38 @@ describe("useQueryTabs", () => {
     expect(tabs[0]).toMatchObject({
       connectionId: "conn-1",
       query: "SELECT * FROM history",
+      source: { kind: "scratchpad" },
+    });
+
+    act(() => root.unmount());
+  });
+
+  it("addTab can create a titled scratchpad from snippet content", () => {
+    let tabs: ReturnType<typeof useQueryTabs>["tabs"] = [];
+    let addTab!: ReturnType<typeof useQueryTabs>["addTab"];
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        NO_CONNECTIONS,
+        undefined,
+        undefined,
+        settings,
+        noopToast,
+        false,
+      );
+      tabs = r.tabs;
+      addTab = r.addTab;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+
+    act(() => addTab({ title: "Monthly Revenue", query: "SELECT 1;" }));
+
+    expect(tabs[0]).toMatchObject({
+      title: "Monthly Revenue",
+      query: "SELECT 1;",
       source: { kind: "scratchpad" },
     });
 

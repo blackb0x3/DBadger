@@ -22,7 +22,7 @@ describe("tool window layout helpers", () => {
       },
       rightDock: {
         activeId: undefined,
-        order: ["queryHistory", "diagnosticsLogs", "storedVariables"],
+        order: ["queryHistory", "snippets", "diagnosticsLogs", "storedVariables"],
         width: undefined,
       },
       openIds: ["projectFiles", "databaseSchemas"],
@@ -114,7 +114,7 @@ describe("tool window layout helpers", () => {
       },
       rightDock: {
         activeId: undefined,
-        order: ["queryHistory", "diagnosticsLogs", "storedVariables"],
+        order: ["queryHistory", "snippets", "diagnosticsLogs", "storedVariables"],
         width: undefined,
       },
       openIds: [],
@@ -141,6 +141,10 @@ describe("tool window layout helpers", () => {
           openOnStartup: false,
           defaultSide: "right",
         },
+        snippets: {
+          openOnStartup: false,
+          defaultSide: "right",
+        },
         diagnosticsLogs: {
           openOnStartup: false,
           defaultSide: "right",
@@ -158,7 +162,13 @@ describe("tool window layout helpers", () => {
       },
       rightDock: {
         activeId: undefined,
-        order: ["projectFiles", "queryHistory", "diagnosticsLogs", "storedVariables"],
+        order: [
+          "projectFiles",
+          "queryHistory",
+          "snippets",
+          "diagnosticsLogs",
+          "storedVariables",
+        ],
         width: undefined,
       },
       openIds: ["databaseSchemas"],
