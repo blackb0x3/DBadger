@@ -7,6 +7,7 @@ import {
   resetLoggerForTests,
   setDebugLoggingEnabled,
   setLoggerSink,
+  subscribeToLogs,
   type LogEntry,
 } from "../lib/logger";
 import type { ConnectionConfig } from "../types";
@@ -57,6 +58,34 @@ describe("logger", () => {
     });
   });
 
+  it("fans out redacted entries to subscribers without replacing the configured sink", () => {
+    const sinkEntries: LogEntry[] = [];
+    const subscriberEntries: LogEntry[] = [];
+    setLoggerSink((entry) => sinkEntries.push(entry));
+    const unsubscribe = subscribeToLogs((entry) => subscriberEntries.push(entry));
+
+    logger.info("connection.test.start", {
+      connectionString: "mongodb://user:pw@example/app",
+      query: "select * from users",
+      queryLength: 19,
+    });
+
+    unsubscribe();
+    logger.info("connection.test.success");
+
+    expect(sinkEntries).toHaveLength(2);
+    expect(subscriberEntries).toEqual([
+      expect.objectContaining({
+        event: "connection.test.start",
+        payload: {
+          connectionString: "[redacted]",
+          query: "[redacted]",
+          queryLength: 19,
+        },
+      }),
+    ]);
+  });
+
   it("redacts secrets, raw query text, database URLs, and file content", () => {
     expect(
       redactLogPayload({
@@ -69,6 +98,9 @@ describe("logger", () => {
         query: "select * from users",
         fileContent: "contents",
         replacementText: "replace with this",
+        variable: "stored value",
+        parameter: "bound value",
+        keychainRef: "dbadger.variable.app.secret",
         queryLength: 19,
       }),
     ).toEqual({
@@ -81,6 +113,9 @@ describe("logger", () => {
       query: "[redacted]",
       fileContent: "[redacted]",
       replacementText: "[redacted]",
+      variable: "[redacted]",
+      parameter: "[redacted]",
+      keychainRef: "[redacted]",
       queryLength: 19,
     });
   });

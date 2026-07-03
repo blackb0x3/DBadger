@@ -31,6 +31,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 vi.mock("../lib/ipc", () => ({
   invokeExecuteQuery: vi.fn(),
   invokeCancelQuery: vi.fn(),
+  invokeGetSecretVariable: vi.fn(),
 }));
 
 vi.mock("../lib/projectFiles", () => ({
@@ -45,6 +46,7 @@ vi.mock("../lib/projectFiles", () => ({
 // ---------------------------------------------------------------------------
 
 import { invokeExecuteQuery } from "../lib/ipc";
+import { makeStoredVariable } from "../lib/variables";
 import { useQueryTabs } from "../hooks/useQueryTabs";
 import type {
   AppSettings,
@@ -109,6 +111,8 @@ const settings: AppSettings = {
       databaseSchemas: { openOnStartup: false, defaultSide: "left" },
       searchResults: { openOnStartup: false, defaultSide: "left" },
       queryHistory: { openOnStartup: false, defaultSide: "right" },
+      diagnosticsLogs: { openOnStartup: false, defaultSide: "right" },
+      storedVariables: { openOnStartup: false, defaultSide: "right" },
     },
     editorResultsPaneRatio: 0.5,
   },
@@ -137,6 +141,9 @@ const settings: AppSettings = {
   diagnostics: {
     debugConsoleLogging: false,
   },
+  variables: {
+    app: [],
+  },
   recentFiles: [],
   recentProjects: [],
   activeProjectRootPath: undefined,
@@ -156,6 +163,34 @@ const postgresConnections: ConnectionConfig[] = [
     username: "user",
     password: "pass",
     ssl: false,
+  },
+];
+
+const sqliteConnections: ConnectionConfig[] = [
+  {
+    id: "sqlite-1",
+    name: "SQLite",
+    kind: "sqlite",
+    filePath: ":memory:",
+  },
+];
+
+const azureSqlConnections: ConnectionConfig[] = [
+  {
+    id: "azure-1",
+    name: "Azure SQL",
+    kind: "azuresql",
+    server: "localhost",
+    port: 1433,
+    database: "test",
+    encrypt: true,
+    trustServerCertificate: false,
+    schemaVisibility: "dboOnly",
+    auth: {
+      mode: "sql",
+      username: "user",
+      password: "pass",
+    },
   },
 ];
 
@@ -218,6 +253,17 @@ function makeMultiResult(): QueryExecutionResult {
     ],
     executionTimeMs: 1,
   };
+}
+
+function storedVariable(name: string, value: string | number) {
+  return makeStoredVariable({
+    name,
+    scope: "app",
+    type: typeof value === "number" ? "integer" : "string",
+    isSecret: false,
+    value,
+    updatedAt: "2026-07-02T00:00:00.000Z",
+  });
 }
 
 function deferred<T>() {
@@ -489,9 +535,305 @@ describe("useQueryTabs", () => {
       "SELECT 1",
       activeConnectionSettings.results.rowLimit,
       tabId,
+      undefined,
     );
     expect(activeWorkspaceTab?.execution.result).toEqual(makeTableResult(1));
     expect(activeWorkspaceTab?.resultsUi.activeViewId).toBe("result-1");
+
+    act(() => root.unmount());
+  });
+
+  it("runQuery rewrites PostgreSQL DBadger variables before IPC", async () => {
+    vi.mocked(invokeExecuteQuery).mockResolvedValue(makeTableResult(1));
+
+    let activeTabId: string | undefined = undefined;
+    let addTab!: () => void;
+    let runQuery!: (tabId: string, q: string) => Promise<void>;
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        postgresConnections,
+        "conn-1",
+        undefined,
+        settings,
+        noopToast,
+        false,
+        undefined,
+        {
+          appVariables: [storedVariable("id", 42)],
+          projectVariables: [],
+          sessionVariables: [],
+        },
+      );
+      activeTabId = r.activeTabId;
+      addTab = r.addTab;
+      runQuery = r.runQuery;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+
+    act(() => addTab());
+    const tabId = activeTabId ?? "";
+
+    await act(async () => {
+      await runQuery(tabId, "SELECT * FROM users WHERE id = :id OR parent_id = :id");
+    });
+
+    expect(invokeExecuteQuery).toHaveBeenCalledWith(
+      postgresConnections[0],
+      "SELECT * FROM users WHERE id = $1 OR parent_id = $1",
+      settings.results.rowLimit,
+      tabId,
+      {
+        positional: [{ type: "integer", value: 42 }],
+      },
+    );
+
+    act(() => root.unmount());
+  });
+
+  it("runQuery rewrites SQLite DBadger variables before IPC", async () => {
+    vi.mocked(invokeExecuteQuery).mockResolvedValue(makeTableResult(1));
+
+    let activeTabId: string | undefined = undefined;
+    let addTab!: () => void;
+    let runQuery!: (tabId: string, q: string) => Promise<void>;
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        sqliteConnections,
+        "sqlite-1",
+        undefined,
+        settings,
+        noopToast,
+        false,
+        undefined,
+        {
+          appVariables: [storedVariable("id", 42)],
+          projectVariables: [],
+          sessionVariables: [],
+        },
+      );
+      activeTabId = r.activeTabId;
+      addTab = r.addTab;
+      runQuery = r.runQuery;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+
+    act(() => addTab());
+    const tabId = activeTabId ?? "";
+
+    await act(async () => {
+      await runQuery(tabId, "SELECT * FROM users WHERE id = :id OR parent_id = :id");
+    });
+
+    expect(invokeExecuteQuery).toHaveBeenCalledWith(
+      sqliteConnections[0],
+      "SELECT * FROM users WHERE id = ?1 OR parent_id = ?1",
+      settings.results.rowLimit,
+      tabId,
+      {
+        positional: [{ type: "integer", value: 42 }],
+      },
+    );
+
+    act(() => root.unmount());
+  });
+
+  it("runQuery blocks missing PostgreSQL DBadger variables before IPC", async () => {
+    const onMissingParameters = vi.fn();
+    let activeWorkspaceTab: QueryWorkspaceTab | undefined;
+    let activeTabId: string | undefined = undefined;
+    let addTab!: () => void;
+    let runQuery!: (tabId: string, q: string) => Promise<void>;
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        postgresConnections,
+        "conn-1",
+        undefined,
+        settings,
+        noopToast,
+        false,
+        undefined,
+        {
+          appVariables: [],
+          projectVariables: [],
+          sessionVariables: [],
+          onMissingParameters,
+        },
+      );
+      activeWorkspaceTab = r.activeWorkspaceTab;
+      activeTabId = r.activeTabId;
+      addTab = r.addTab;
+      runQuery = r.runQuery;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+
+    act(() => addTab());
+
+    await act(async () => {
+      await runQuery(activeTabId ?? "", "SELECT * FROM users WHERE id = :id");
+    });
+
+    expect(invokeExecuteQuery).not.toHaveBeenCalled();
+    expect(onMissingParameters).toHaveBeenCalledTimes(1);
+    expect(activeWorkspaceTab?.execution.error).toBe("Missing query parameters: id");
+
+    act(() => root.unmount());
+  });
+
+  it("runQuery rewrites Azure SQL DBadger variables before IPC", async () => {
+    vi.mocked(invokeExecuteQuery).mockResolvedValue(makeTableResult(1));
+
+    let activeTabId: string | undefined = undefined;
+    let addTab!: () => void;
+    let runQuery!: (tabId: string, q: string) => Promise<void>;
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        azureSqlConnections,
+        "azure-1",
+        undefined,
+        settings,
+        noopToast,
+        false,
+        undefined,
+        {
+          appVariables: [storedVariable("id", 42)],
+          projectVariables: [],
+          sessionVariables: [],
+        },
+      );
+      activeTabId = r.activeTabId;
+      addTab = r.addTab;
+      runQuery = r.runQuery;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+
+    act(() => addTab());
+    const tabId = activeTabId ?? "";
+
+    await act(async () => {
+      await runQuery(tabId, "SELECT * FROM T WHERE id = @id OR parent_id = @id");
+    });
+
+    expect(invokeExecuteQuery).toHaveBeenCalledWith(
+      azureSqlConnections[0],
+      "SELECT * FROM T WHERE id = @P1 OR parent_id = @P1",
+      settings.results.rowLimit,
+      tabId,
+      {
+        positional: [{ type: "integer", value: 42 }],
+      },
+    );
+
+    act(() => root.unmount());
+  });
+
+  it("runQuery leaves Azure SQL query-declared variables unchanged", async () => {
+    vi.mocked(invokeExecuteQuery).mockResolvedValue(makeTableResult(1));
+
+    let activeTabId: string | undefined = undefined;
+    let addTab!: () => void;
+    let runQuery!: (tabId: string, q: string) => Promise<void>;
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        azureSqlConnections,
+        "azure-1",
+        undefined,
+        settings,
+        noopToast,
+        false,
+        undefined,
+        {
+          appVariables: [storedVariable("id", 42)],
+          projectVariables: [],
+          sessionVariables: [],
+        },
+      );
+      activeTabId = r.activeTabId;
+      addTab = r.addTab;
+      runQuery = r.runQuery;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+
+    act(() => addTab());
+    const tabId = activeTabId ?? "";
+    const query = "DECLARE @id int = 1; SELECT @id";
+
+    await act(async () => {
+      await runQuery(tabId, query);
+    });
+
+    expect(invokeExecuteQuery).toHaveBeenCalledWith(
+      azureSqlConnections[0],
+      query,
+      settings.results.rowLimit,
+      tabId,
+      undefined,
+    );
+
+    act(() => root.unmount());
+  });
+
+  it("runQuery blocks missing Azure SQL DBadger variables before IPC", async () => {
+    const onMissingParameters = vi.fn();
+    let activeWorkspaceTab: QueryWorkspaceTab | undefined;
+    let activeTabId: string | undefined = undefined;
+    let addTab!: () => void;
+    let runQuery!: (tabId: string, q: string) => Promise<void>;
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        azureSqlConnections,
+        "azure-1",
+        undefined,
+        settings,
+        noopToast,
+        false,
+        undefined,
+        {
+          appVariables: [],
+          projectVariables: [],
+          sessionVariables: [],
+          onMissingParameters,
+        },
+      );
+      activeWorkspaceTab = r.activeWorkspaceTab;
+      activeTabId = r.activeTabId;
+      addTab = r.addTab;
+      runQuery = r.runQuery;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+
+    act(() => addTab());
+
+    await act(async () => {
+      await runQuery(activeTabId ?? "", "SELECT * FROM T WHERE id = @id");
+    });
+
+    expect(invokeExecuteQuery).not.toHaveBeenCalled();
+    expect(onMissingParameters).toHaveBeenCalledTimes(1);
+    expect(activeWorkspaceTab?.execution.error).toBe("Missing query parameters: id");
 
     act(() => root.unmount());
   });

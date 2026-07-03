@@ -16,6 +16,7 @@ import {
   DEFAULT_QUERY_HISTORY_SETTINGS,
   normalizeQueryHistorySettings,
 } from "./queryHistory";
+import { normalizeVariables } from "./variables";
 import {
   DEFAULT_TOOL_WINDOW_DEFAULTS,
   createDefaultToolWindowLayout,
@@ -50,7 +51,7 @@ import type {
 
 const STORAGE_DIR = "dbadger";
 const SETTINGS_FILE = `${STORAGE_DIR}/settings.json`;
-const CURRENT_SETTINGS_VERSION = 8;
+const CURRENT_SETTINGS_VERSION = 10;
 const MAX_RECENT_ITEMS = 10;
 
 const DEFAULT_RESULT_OUTPUT_FORMATS: Record<DatabaseKind, QueryResultOutputFormat> = {
@@ -96,9 +97,14 @@ export interface AppSettingsPatch {
   project?: Partial<AppSettings["project"]>;
   queryHistory?: Partial<QueryHistorySettings>;
   diagnostics?: Partial<AppSettings["diagnostics"]>;
+  variables?: Partial<AppSettings["variables"]>;
   recentFiles?: AppSettings["recentFiles"];
   recentProjects?: AppSettings["recentProjects"];
   activeProjectRootPath?: string;
+}
+
+export interface AppSettingsSaveOptions {
+  reason?: "queryHistory" | "settings" | "workspace" | "layout" | "project" | "files";
 }
 
 interface AppSettingsInput {
@@ -123,6 +129,7 @@ interface AppSettingsInput {
   project?: Partial<AppSettings["project"]>;
   queryHistory?: unknown;
   diagnostics?: Partial<AppSettings["diagnostics"]>;
+  variables?: unknown;
   recentFiles?: unknown;
   recentProjects?: unknown;
   activeProjectRootPath?: string;
@@ -188,6 +195,9 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   diagnostics: {
     debugConsoleLogging: false,
   },
+  variables: {
+    app: [],
+  },
   recentFiles: [],
   recentProjects: [],
   activeProjectRootPath: undefined,
@@ -227,10 +237,14 @@ export async function loadAppSettings(): Promise<AppSettings> {
   return normalized;
 }
 
-export async function saveAppSettings(settings: AppSettings): Promise<void> {
+export async function saveAppSettings(
+  settings: AppSettings,
+  options?: AppSettingsSaveOptions,
+): Promise<void> {
   logger.info("settings.save.start", {
     version: CURRENT_SETTINGS_VERSION,
     debugConsoleLogging: settings.diagnostics.debugConsoleLogging,
+    ...settingsSaveReasonPayload(options),
   });
   await ensureStorageDir();
   const payload: StoredAppSettings = {
@@ -241,7 +255,10 @@ export async function saveAppSettings(settings: AppSettings): Promise<void> {
   await writeTextFile(SETTINGS_FILE, JSON.stringify(payload, null, 2), {
     baseDir: BaseDirectory.AppConfig,
   });
-  logger.info("settings.save.success", { version: CURRENT_SETTINGS_VERSION });
+  logger.info("settings.save.success", {
+    version: CURRENT_SETTINGS_VERSION,
+    ...settingsSaveReasonPayload(options),
+  });
 }
 
 export async function exportAppSettings(settings: AppSettings): Promise<string | undefined> {
@@ -318,6 +335,14 @@ export function applyAppSettingsPatch(
                 ...current.layout.toolWindowDefaults.queryHistory,
                 ...patch.layout.toolWindowDefaults.queryHistory,
               },
+              diagnosticsLogs: {
+                ...current.layout.toolWindowDefaults.diagnosticsLogs,
+                ...patch.layout.toolWindowDefaults.diagnosticsLogs,
+              },
+              storedVariables: {
+                ...current.layout.toolWindowDefaults.storedVariables,
+                ...patch.layout.toolWindowDefaults.storedVariables,
+              },
             }
           : {}),
       },
@@ -343,6 +368,11 @@ export function applyAppSettingsPatch(
     diagnostics: {
       ...current.diagnostics,
       ...patch.diagnostics,
+    },
+    variables: {
+      ...current.variables,
+      ...patch.variables,
+      app: patch.variables?.app ?? current.variables.app,
     },
     recentFiles:
       "recentFiles" in patch ? patch.recentFiles ?? [] : current.recentFiles,
@@ -389,6 +419,12 @@ export function makeResetAppSettings(context?: {
         queryHistory: {
           ...DEFAULT_APP_SETTINGS.layout.toolWindowDefaults.queryHistory,
         },
+        diagnosticsLogs: {
+          ...DEFAULT_APP_SETTINGS.layout.toolWindowDefaults.diagnosticsLogs,
+        },
+        storedVariables: {
+          ...DEFAULT_APP_SETTINGS.layout.toolWindowDefaults.storedVariables,
+        },
       },
     },
     notifications: { ...DEFAULT_APP_SETTINGS.notifications },
@@ -402,6 +438,9 @@ export function makeResetAppSettings(context?: {
       entries: [],
     },
     diagnostics: { ...DEFAULT_APP_SETTINGS.diagnostics },
+    variables: {
+      app: [],
+    },
     recentFiles: [],
     recentProjects: [],
     activeProjectRootPath: context?.activeProjectRootPath,
@@ -519,6 +558,14 @@ export function getAppSettingValue(
       return settings.layout.toolWindowDefaults.queryHistory.openOnStartup;
     case "layout.toolWindowDefaults.queryHistory.defaultSide":
       return settings.layout.toolWindowDefaults.queryHistory.defaultSide;
+    case "layout.toolWindowDefaults.diagnosticsLogs.openOnStartup":
+      return settings.layout.toolWindowDefaults.diagnosticsLogs.openOnStartup;
+    case "layout.toolWindowDefaults.diagnosticsLogs.defaultSide":
+      return settings.layout.toolWindowDefaults.diagnosticsLogs.defaultSide;
+    case "layout.toolWindowDefaults.storedVariables.openOnStartup":
+      return settings.layout.toolWindowDefaults.storedVariables.openOnStartup;
+    case "layout.toolWindowDefaults.storedVariables.defaultSide":
+      return settings.layout.toolWindowDefaults.storedVariables.defaultSide;
     case "layout.editorResultsPaneRatio":
       return settings.layout.editorResultsPaneRatio;
     case "notifications.maxVisibleToasts":
@@ -815,6 +862,34 @@ export function setAppSettingValue(
         "defaultSide",
         normalizeToolWindowDefaultSide(String(value)),
       );
+    case "layout.toolWindowDefaults.diagnosticsLogs.openOnStartup":
+      return withToolWindowDefault(
+        settings,
+        "diagnosticsLogs",
+        "openOnStartup",
+        Boolean(value),
+      );
+    case "layout.toolWindowDefaults.diagnosticsLogs.defaultSide":
+      return withToolWindowDefault(
+        settings,
+        "diagnosticsLogs",
+        "defaultSide",
+        normalizeToolWindowDefaultSide(String(value)),
+      );
+    case "layout.toolWindowDefaults.storedVariables.openOnStartup":
+      return withToolWindowDefault(
+        settings,
+        "storedVariables",
+        "openOnStartup",
+        Boolean(value),
+      );
+    case "layout.toolWindowDefaults.storedVariables.defaultSide":
+      return withToolWindowDefault(
+        settings,
+        "storedVariables",
+        "defaultSide",
+        normalizeToolWindowDefaultSide(String(value)),
+      );
     case "layout.editorResultsPaneRatio":
       return {
         ...settings,
@@ -950,7 +1025,9 @@ function normalizeStoredSettings(data: unknown): AppSettings {
 
   const obj = data as Record<string, unknown>;
   if (
-    (obj.version === 8 ||
+    (obj.version === 10 ||
+      obj.version === 9 ||
+      obj.version === 8 ||
       obj.version === 7 ||
       obj.version === 6 ||
       obj.version === 5 ||
@@ -974,6 +1051,10 @@ function normalizeStoredSettings(data: unknown): AppSettings {
   }
 
   return DEFAULT_APP_SETTINGS;
+}
+
+function settingsSaveReasonPayload(options: AppSettingsSaveOptions | undefined) {
+  return options?.reason ? { reason: options.reason } : {};
 }
 
 function normalizeVersion3AppSettings(settings?: AppSettingsInput): AppSettings {
@@ -1073,6 +1154,7 @@ function normalizeLegacyAppSettings(settings?: LegacyFlatAppSettings): AppSettin
     notifications: undefined,
     project: undefined,
     diagnostics: undefined,
+    variables: undefined,
     activeProjectRootPath: settings?.activeProjectRootPath,
   });
 }
@@ -1205,6 +1287,7 @@ function normalizeAppSettings(
         settings?.diagnostics?.debugConsoleLogging,
       ),
     },
+    variables: normalizeStoredVariablesSettings(settings?.variables),
     recentFiles: normalizeRecentFiles(settings?.recentFiles),
     recentProjects: normalizeRecentProjects(settings?.recentProjects),
     activeProjectRootPath: normalizeProjectRootPath(settings?.activeProjectRootPath),
@@ -1456,6 +1539,14 @@ function normalizeDebugConsoleLogging(value: unknown): boolean {
     : DEFAULT_APP_SETTINGS.diagnostics.debugConsoleLogging;
 }
 
+function normalizeStoredVariablesSettings(value: unknown): AppSettings["variables"] {
+  const input = isRecord(value) ? value : {};
+
+  return {
+    app: normalizeVariables(input.app, "app"),
+  };
+}
+
 function getStoredSettingsVersion(data: unknown): number | undefined {
   if (typeof data !== "object" || data === null) {
     return undefined;
@@ -1663,6 +1754,7 @@ function normalizeScratchpadTab(
     title,
     connectionId: normalizeNonEmptyString(obj.connectionId),
     query: typeof obj.query === "string" ? obj.query : "",
+    variables: normalizeVariables(obj.variables, "tab"),
   };
 }
 

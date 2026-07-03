@@ -13,10 +13,12 @@ import { useModalState } from "./hooks/useModalState";
 import { useProjectWorkspace } from "./hooks/useProjectWorkspace";
 import { useProjectSearch } from "./hooks/useProjectSearch";
 import { useQueryTabs } from "./hooks/useQueryTabs";
+import { useStoredVariables } from "./hooks/useStoredVariables";
 import { useToolWindowManager } from "./hooks/useToolWindowManager";
 import { useToasts } from "./hooks/useToasts";
 import { useWindowClose } from "./hooks/useWindowClose";
 import { APP_THEME_ATTRIBUTE } from "./lib/appearance";
+import { attachBackendDiagnosticsLogListener } from "./lib/backendLogListener";
 import {
   buildAppMenuModel,
   buildCommandShortcutSections,
@@ -37,7 +39,11 @@ import {
   recordRecentFile,
   recordRecentProject,
 } from "./lib/settings";
-import type { ToolWindowId, ToolWindowLayoutState, ToolWindowSide } from "./types";
+import type {
+  ToolWindowId,
+  ToolWindowLayoutState,
+  ToolWindowSide,
+} from "./types";
 import type { QueryHistoryEntry } from "./types";
 import type { ToolWindowRenderContext } from "./lib/toolWindows";
 
@@ -51,6 +57,7 @@ function App() {
     null,
   );
   const [searchFocusNonce, setSearchFocusNonce] = useState(0);
+  const [storedVariablesFocusNonce, setStoredVariablesFocusNonce] = useState(0);
   const [queryHistorySnapshotEntryId, setQueryHistorySnapshotEntryId] =
     useState<string | null>(null);
 
@@ -90,6 +97,7 @@ function App() {
     handleDeleteConnection,
     handleTestConnection,
     handleLoadSchema,
+    invalidateSchemaCache,
   } = useConnections(pushToast);
   const {
     activeProject,
@@ -125,8 +133,15 @@ function App() {
     handleTransformSettings((current) => ({
       ...current,
       queryHistory: appendQueryHistoryEntry(current.queryHistory, entry),
-    }));
+    }), { reason: "queryHistory" });
   }, [handleTransformSettings]);
+
+  const storedVariables = useStoredVariables({
+    activeProject,
+    appVariables: settings.variables.app,
+    transformSettings: handleTransformSettings,
+    pushToast,
+  });
 
   const {
     tabs,
@@ -165,6 +180,13 @@ function App() {
       onFileSaved: (file) =>
         handleTransformSettings((current) => recordRecentFile(current, file)),
       onQueryHistoryEntry: handleQueryHistoryEntry,
+    },
+    {
+      appVariables: settings.variables.app,
+      projectVariables: storedVariables.projectVariables,
+      sessionVariables: storedVariables.sessionVariables,
+      onMissingParameters: () =>
+        setStoredVariablesFocusNonce((current) => current + 1),
     },
   );
 
@@ -227,6 +249,14 @@ function App() {
     settings.layout.toolWindowDefaults,
     handleToolWindowsChange,
   );
+
+  useEffect(() => {
+    if (storedVariablesFocusNonce === 0) {
+      return;
+    }
+
+    openToolWindow("storedVariables");
+  }, [openToolWindow, storedVariablesFocusNonce]);
 
   const openSearchFileSnapshots = useMemo(() => tabs
     .filter(isFileQueryTab)
@@ -398,6 +428,7 @@ function App() {
       activeConnectionId,
       onActiveConnectionChange: setActiveConnectionId,
       loadChildren: handleLoadSchema,
+      onInvalidateConnectionSchemaCache: invalidateSchemaCache,
     },
     searchResults: {
       project: activeProject,
@@ -429,6 +460,25 @@ function App() {
       onOpenEntry: handleOpenQueryHistoryEntry,
       onCreateQueryTab: handleCreateQueryTabFromHistory,
     },
+    diagnosticsLogs: {},
+    storedVariables: {
+      activeTab,
+      databaseKind: connections.find((connection) => connection.id === activeTab?.connectionId)?.kind,
+      appVariables: settings.variables.app,
+      projectVariables: storedVariables.projectVariables,
+      sessionVariables: storedVariables.sessionVariables,
+      projectAvailable: Boolean(activeProject),
+      onSaveVariable: (request) =>
+        storedVariables.saveVariable(request, { activeTab, updateTab }),
+      onDeleteVariable: (variable) =>
+        storedVariables.deleteVariable(variable, { activeTab, updateTab }),
+      onCreateMissing: (scope, names) =>
+        storedVariables.createMissingVariables(scope, names, {
+          activeTab,
+          updateTab,
+        }),
+      onNotify: pushToast,
+    },
     onOpenConnectionManager: handleOpenConnectionManager,
   }), [
     activeProject,
@@ -449,6 +499,7 @@ function App() {
     activeConnectionId,
     setActiveConnectionId,
     handleLoadSchema,
+    invalidateSchemaCache,
     searchState,
     searchFocusNonce,
     settings.project.findReplaceAutoRefresh,
@@ -461,6 +512,10 @@ function App() {
     handleSearchOpenFile,
     settings.queryHistory.entries,
     settings.queryHistory.enabled,
+    settings.variables.app,
+    storedVariables,
+    activeTab,
+    updateTab,
     handleClearQueryHistory,
     handleOpenQueryHistoryEntry,
     handleCreateQueryTabFromHistory,
@@ -530,6 +585,25 @@ function App() {
 
   useEffect(() => {
     void initializeApp();
+  }, []);
+
+  useEffect(() => {
+    let detach: (() => void) | undefined;
+    let disposed = false;
+
+    void attachBackendDiagnosticsLogListener().then((nextDetach) => {
+      if (disposed) {
+        nextDetach?.();
+        return;
+      }
+
+      detach = nextDetach;
+    });
+
+    return () => {
+      disposed = true;
+      detach?.();
+    };
   }, []);
 
   useEffect(() => {

@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { z } from "zod";
+import { logger, redactConnectionMetadata, type LogPayload } from "./logger";
 import type {
   ConnectionConfig,
   ConnectionTestResult,
@@ -182,16 +183,34 @@ export const QueryExecutionResultSchema: z.ZodType<QueryExecutionResult> = z.obj
 export async function invokeTestConnection(
   connection: ConnectionConfig,
 ): Promise<ConnectionTestResult> {
-  const raw = await invoke("test_connection", { connection });
-  return ConnectionTestResultSchema.parse(raw);
+  return withInvokeLogging(
+    "test_connection",
+    redactConnectionMetadata(connection),
+    async () => {
+      const raw = await invoke("test_connection", { connection });
+      return ConnectionTestResultSchema.parse(raw);
+    },
+    (result) => ({ success: result.success }),
+  );
 }
 
 export async function invokeFetchSchema(
   connection: ConnectionConfig,
   node?: SchemaNode,
 ): Promise<SchemaNode[]> {
-  const raw = await invoke("fetch_schema", { connection, node });
-  return z.array(SchemaNodeSchema).parse(raw);
+  return withInvokeLogging(
+    "fetch_schema",
+    {
+      ...redactConnectionMetadata(connection),
+      nodeId: node?.id,
+      nodeKind: node?.kind,
+    },
+    async () => {
+      const raw = await invoke("fetch_schema", { connection, node });
+      return z.array(SchemaNodeSchema).parse(raw);
+    },
+    (result) => ({ nodeCount: result.length }),
+  );
 }
 
 export async function invokeExecuteQuery(
@@ -203,16 +222,116 @@ export async function invokeExecuteQuery(
 ): Promise<QueryExecutionResult> {
   const validatedParameters =
     parameters === undefined ? undefined : QueryParametersSchema.parse(parameters);
-  const raw = await invoke("execute_query", {
-    connection,
-    query,
-    rowLimit,
-    tabId,
-    parameters: validatedParameters,
-  });
-  return QueryExecutionResultSchema.parse(raw);
+  return withInvokeLogging(
+    "execute_query",
+    {
+      ...redactConnectionMetadata(connection),
+      tabId,
+      queryLength: query.length,
+      rowLimit,
+      parameterCount: countQueryParameters(validatedParameters),
+      secretCount: countSecretQueryParameters(validatedParameters),
+    },
+    async () => {
+      const raw = await invoke("execute_query", {
+        connection,
+        query,
+        rowLimit,
+        tabId,
+        parameters: validatedParameters,
+      });
+      return QueryExecutionResultSchema.parse(raw);
+    },
+    (result) => ({
+      resultSetCount: result.resultSets.length,
+      logCount: result.logs.length,
+      executionTimeMs: result.executionTimeMs,
+    }),
+  );
 }
 
 export async function invokeCancelQuery(tabId: string): Promise<void> {
-  await invoke("cancel_query", { tabId });
+  await withInvokeLogging(
+    "cancel_query",
+    { tabId },
+    async () => {
+      await invoke("cancel_query", { tabId });
+    },
+  );
+}
+
+export async function invokeSetSecretVariable(
+  ref: string,
+  serializedValue: string,
+): Promise<void> {
+  await withInvokeLogging(
+    "set_secret_variable",
+    { valueLength: serializedValue.length },
+    async () => {
+      await invoke("set_secret_variable", { ref, serializedValue });
+    },
+  );
+}
+
+export async function invokeGetSecretVariable(ref: string): Promise<string> {
+  return withInvokeLogging(
+    "get_secret_variable",
+    {},
+    async () => {
+      return z.string().parse(await invoke("get_secret_variable", { ref }));
+    },
+    (result) => ({ valueLength: result.length }),
+  );
+}
+
+export async function invokeDeleteSecretVariable(ref: string): Promise<void> {
+  await withInvokeLogging(
+    "delete_secret_variable",
+    {},
+    async () => {
+      await invoke("delete_secret_variable", { ref });
+    },
+  );
+}
+
+async function withInvokeLogging<T>(
+  commandName: string,
+  startPayload: LogPayload,
+  run: () => Promise<T>,
+  summarizeSuccess?: (result: T) => LogPayload,
+): Promise<T> {
+  const startedAt = Date.now();
+  logger.debug("ipc.invoke.start", { commandName, ...startPayload });
+
+  try {
+    const result = await run();
+    logger.debug("ipc.invoke.success", {
+      commandName,
+      elapsedMs: Date.now() - startedAt,
+      ...summarizeSuccess?.(result),
+    });
+    return result;
+  } catch (error) {
+    logger.warn("ipc.invoke.failed", {
+      commandName,
+      elapsedMs: Date.now() - startedAt,
+      errorName: error instanceof Error ? error.name : typeof error,
+    });
+    throw error;
+  }
+}
+
+function countQueryParameters(parameters: QueryParameters | undefined) {
+  if (!parameters) {
+    return 0;
+  }
+
+  return (
+    (parameters.positional?.length ?? 0) +
+    (parameters.named ? Object.keys(parameters.named).length : 0)
+  );
+}
+
+function countSecretQueryParameters(_parameters: QueryParameters | undefined) {
+  return 0;
 }

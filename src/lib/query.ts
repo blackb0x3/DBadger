@@ -125,6 +125,7 @@ export function makeScratchpadSession(
       title: tab.title,
       connectionId: tab.connectionId,
       query: tab.query,
+      variables: tab.variables,
     }));
   const resolvedActiveTabId =
     activeTabId && scratchpadTabs.some((tab) => tab.id === activeTabId)
@@ -146,6 +147,7 @@ export function restoreScratchpadTab(
     connectionId: snapshot.connectionId,
     query: snapshot.query,
     source: { kind: "scratchpad" },
+    variables: snapshot.variables,
   };
 }
 

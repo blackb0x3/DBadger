@@ -31,7 +31,9 @@ export type ToolWindowId =
   | "projectFiles"
   | "databaseSchemas"
   | "searchResults"
-  | "queryHistory";
+  | "queryHistory"
+  | "diagnosticsLogs"
+  | "storedVariables";
 export type ToolWindowSide = "left" | "right";
 export type AppColorScheme =
   | "dbadger-dark"
@@ -132,6 +134,43 @@ export interface QueryParameters {
   named?: Record<string, QueryParameterValue>;
 }
 
+export type StoredVariableScope = "app" | "project" | "tab" | "session";
+export type StoredVariableType =
+  | "null"
+  | "boolean"
+  | "integer"
+  | "float"
+  | "string"
+  | "json";
+
+export interface StoredVariableBase {
+  id: string;
+  name: string;
+  scope: StoredVariableScope;
+  type: StoredVariableType;
+  isSecret: boolean;
+  updatedAt: string;
+  description?: string;
+}
+
+export type StoredVariable = StoredVariableBase &
+  (
+    | {
+        isSecret: false;
+        value: JsonValue;
+        keychainRef?: never;
+      }
+    | {
+        isSecret: true;
+        keychainRef: string;
+        value?: never;
+      }
+  );
+
+export interface StoredVariablesSettings {
+  app: StoredVariable[];
+}
+
 export interface StoredConnections {
   version: 1;
   connections: ConnectionConfig[];
@@ -195,6 +234,7 @@ export interface AppSettings {
   diagnostics: {
     debugConsoleLogging: boolean;
   };
+  variables: StoredVariablesSettings;
   recentFiles: RecentFileEntry[];
   recentProjects: RecentProjectEntry[];
   activeProjectRootPath?: string;
@@ -231,7 +271,7 @@ type PathsOf<T, P extends string = ""> = T extends object
 export type AppSettingsPath = PathsOf<AppSettings>;
 
 export interface StoredAppSettings {
-  version: 8;
+  version: 10;
   settings: Partial<AppSettings>;
 }
 
@@ -289,6 +329,7 @@ export interface ScratchpadTabSnapshot {
   title: string;
   connectionId?: string;
   query: string;
+  variables?: StoredVariable[];
 }
 
 export interface ScratchpadSession {
@@ -343,6 +384,7 @@ export interface QueryTab {
   query: string;
   source: QueryTabSource;
   savedQuery?: string;
+  variables?: StoredVariable[];
 }
 
 export type QueryHistoryStatus = "success" | "failure";

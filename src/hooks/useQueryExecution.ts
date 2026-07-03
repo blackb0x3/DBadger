@@ -1,14 +1,20 @@
 import { useCallback, useRef } from "react";
-import { invokeCancelQuery, invokeExecuteQuery } from "../lib/ipc";
+import {
+  invokeCancelQuery,
+  invokeExecuteQuery,
+  invokeGetSecretVariable,
+} from "../lib/ipc";
 import { logger, redactConnectionMetadata } from "../lib/logger";
 import { createQueryHistoryEntry } from "../lib/queryHistory";
 import { createInitialResultsUiState } from "../lib/queryWorkspace";
+import { resolveQueryVariables } from "../lib/variables";
 import type {
   AppSettings,
   AppToast,
   ConnectionConfig,
   QueryHistoryEntry,
   QueryWorkspaceTab,
+  StoredVariable,
 } from "../types";
 import { extractErrorMessage } from "../types";
 
@@ -20,17 +26,25 @@ export function useQueryExecution(
   pushToast: (toast: Omit<AppToast, "id">) => void,
   setWorkspaceTabs: React.Dispatch<React.SetStateAction<QueryWorkspaceTab[]>>,
   onQueryHistoryEntry?: (entry: QueryHistoryEntry) => void,
+  variables?: {
+    appVariables: StoredVariable[];
+    projectVariables: StoredVariable[];
+    sessionVariables: StoredVariable[];
+    onMissingParameters?: () => void;
+  },
 ) {
   const executionSequenceRef = useRef(0);
   const workspaceTabsRef = useRef(workspaceTabs);
   const connectionsRef = useRef(connections);
   const activeConnectionIdRef = useRef(activeConnectionId);
   const settingsRef = useRef(settings);
+  const variablesRef = useRef(variables);
 
   workspaceTabsRef.current = workspaceTabs;
   connectionsRef.current = connections;
   activeConnectionIdRef.current = activeConnectionId;
   settingsRef.current = settings;
+  variablesRef.current = variables;
 
   // Command/editor handlers can outlive the render that created them; resolve
   // the tab workspace at execution time so newly-created tabs are visible.
@@ -90,6 +104,84 @@ export function useQueryExecution(
     executionSequenceRef.current += 1;
     const executionId = `${tab.id}:${executionSequenceRef.current}`;
     const startedAtMs = performance.now();
+    let resolvedParameters;
+    let executableQuery: string;
+    try {
+      const variablesSnapshot = variablesRef.current;
+      const resolved = await resolveQueryVariables({
+        query,
+        databaseKind: connection.kind,
+        appVariables: variablesSnapshot?.appVariables ?? [],
+        projectVariables: variablesSnapshot?.projectVariables ?? [],
+        tabVariables: tab.variables ?? [],
+        sessionVariables: variablesSnapshot?.sessionVariables ?? [],
+        getSecretValue: invokeGetSecretVariable,
+      });
+
+      if (resolved.missing.length > 0) {
+        variablesSnapshot?.onMissingParameters?.();
+        const missingNames = resolved.missing.map((entry) => entry.parameter.name);
+        logger.warn("query.parameters.missing", {
+          tabId: tab.id,
+          queryLength: query.length,
+          missingParameterCount: missingNames.length,
+          parameterCount: resolved.detected.length,
+          secretCount: resolved.secretCount,
+          ...redactConnectionMetadata(connection),
+        });
+        setWorkspaceTabs((current) =>
+          current.map((entry) =>
+            entry.tab.id === tab.id
+              ? {
+                  ...entry,
+                  execution: {
+                    ...entry.execution,
+                    status: "idle",
+                    error: `Missing query parameters: ${missingNames.join(", ")}`,
+                    executionId: undefined,
+                  },
+                }
+              : entry,
+          ),
+        );
+        return;
+      }
+
+      executableQuery = resolved.query;
+      resolvedParameters = resolved.parameters;
+      logger.info("query.parameters.resolved", {
+        tabId: tab.id,
+        queryLength: query.length,
+        parameterCount: resolved.parameterCount,
+        secretCount: resolved.secretCount,
+        ...redactConnectionMetadata(connection),
+      });
+    } catch (error) {
+      const errorMessage = extractErrorMessage(error);
+      logger.warn("query.parameters.failed", {
+        tabId: tab.id,
+        queryLength: query.length,
+        ...redactConnectionMetadata(connection),
+        error,
+      });
+      setWorkspaceTabs((current) =>
+        current.map((entry) =>
+          entry.tab.id === tab.id
+            ? {
+                ...entry,
+                execution: {
+                  ...entry.execution,
+                  status: "idle",
+                  error: errorMessage,
+                  executionId: undefined,
+                },
+              }
+            : entry,
+        ),
+      );
+      return;
+    }
+
     logger.info("query.execute.start", {
       tabId: tab.id,
       queryLength: query.length,
@@ -116,9 +208,10 @@ export function useQueryExecution(
     try {
       const result = await invokeExecuteQuery(
         connection,
-        query,
+        executableQuery,
         settingsSnapshot.results.rowLimit,
         tab.id,
+        resolvedParameters,
       );
       logger.info("query.execute.success", {
         tabId: tab.id,

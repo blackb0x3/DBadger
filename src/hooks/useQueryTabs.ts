@@ -4,6 +4,7 @@ import type {
   AppToast,
   ConnectionConfig,
   QueryHistoryEntry,
+  StoredVariable,
 } from "../types";
 import { useTabLifecycle, type CloseTabOptions } from "./useTabLifecycle";
 import { useFileOperations } from "./useFileOperations";
@@ -20,6 +21,12 @@ export function useQueryTabs(
     onFileOpened?: (file: { path: string; name: string }) => void;
     onFileSaved?: (file: { path: string; name: string }) => void;
     onQueryHistoryEntry?: (entry: QueryHistoryEntry) => void;
+  },
+  variables?: {
+    appVariables: StoredVariable[];
+    projectVariables: StoredVariable[];
+    sessionVariables: StoredVariable[];
+    onMissingParameters?: () => void;
   },
 ) {
   const lifecycle = useTabLifecycle(
@@ -49,6 +56,7 @@ export function useQueryTabs(
     pushToast,
     lifecycle.setWorkspaceTabs,
     callbacks?.onQueryHistoryEntry,
+    variables,
   );
   const { closeTabWithConfirm } = fileOps;
   const { closeTab: closeLifecycleTab } = lifecycle;

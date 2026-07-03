@@ -2,6 +2,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { invokeExecuteQuery, invokeFetchSchema } from "../lib/ipc";
+import {
+  resetLoggerForTests,
+  setDebugLoggingEnabled,
+  setLoggerSink,
+  type LogEntry,
+} from "../lib/logger";
 import type {
   ConnectionConfig,
   QueryParameters,
@@ -41,8 +47,12 @@ function execution(
 }
 
 describe("invokeExecuteQuery IPC validation", () => {
+  const logEntries: LogEntry[] = [];
+
   beforeEach(() => {
     mockInvoke.mockReset();
+    logEntries.length = 0;
+    resetLoggerForTests();
   });
 
   it("accepts table result payloads", async () => {
@@ -99,6 +109,55 @@ describe("invokeExecuteQuery IPC validation", () => {
       rowLimit: 100,
       tabId: "tab-1",
       parameters,
+    });
+  });
+
+  it("logs safe invoke metadata without credentials or raw query text", async () => {
+    setDebugLoggingEnabled(true);
+    setLoggerSink((entry) => logEntries.push(entry));
+    const credentialedConnection: ConnectionConfig = {
+      id: "pg-1",
+      name: "PostgreSQL",
+      kind: "postgresql",
+      host: "localhost",
+      port: 5432,
+      database: "app",
+      username: "admin",
+      password: "secret-password",
+      ssl: true,
+    };
+    const payload = execution({
+      id: "result-1",
+      label: "Result 1",
+      result: {
+        kind: "table",
+        columns: [],
+        rows: [],
+        rowCount: 0,
+        message: null,
+      },
+    });
+    mockInvoke.mockResolvedValue(payload);
+
+    await invokeExecuteQuery(
+      credentialedConnection,
+      "select * from private_table",
+      50,
+      "tab-1",
+    );
+
+    expect(logEntries.map((entry) => entry.event)).toEqual([
+      "ipc.invoke.start",
+      "ipc.invoke.success",
+    ]);
+    expect(JSON.stringify(logEntries)).not.toContain("secret-password");
+    expect(JSON.stringify(logEntries)).not.toContain("select * from private_table");
+    expect(logEntries[0]?.payload).toMatchObject({
+      commandName: "execute_query",
+      connectionId: "pg-1",
+      databaseKind: "postgresql",
+      queryLength: 27,
+      rowLimit: 50,
     });
   });
 

@@ -60,6 +60,16 @@ function makeCommandContext(
         open: false,
         side: "right",
       },
+      diagnosticsLogs: {
+        label: "Diagnostics Logs",
+        open: false,
+        side: "right",
+      },
+      storedVariables: {
+        label: "Stored Variables",
+        open: false,
+        side: "right",
+      },
     },
     actions: {
       file: {
@@ -275,6 +285,74 @@ describe("command registry", () => {
 
     expect(toggle).toHaveBeenCalledWith("queryHistory");
     expect(move).toHaveBeenCalledWith("queryHistory", "left");
+  });
+
+  it("routes diagnostics logs tool-window commands through tool-window actions", async () => {
+    const toggle = vi.fn();
+    const move = vi.fn();
+    const context = makeCommandContext({
+      toolWindows: {
+        ...makeCommandContext().toolWindows,
+        diagnosticsLogs: {
+          label: "Diagnostics Logs",
+          open: true,
+          side: "right",
+        },
+      },
+      actions: {
+        ...makeCommandContext().actions,
+        toolWindows: {
+          toggle,
+          move,
+        },
+      },
+    });
+
+    const menu = buildAppMenuModel(context);
+    expect(findMenuEntry(menu, "view.toolWindow.diagnosticsLogs.toggle")).toMatchObject({
+      kind: "action",
+      checked: true,
+    });
+
+    await runAppCommand("view.toolWindow.diagnosticsLogs.toggle", context);
+    await runAppCommand("view.toolWindow.diagnosticsLogs.moveLeft", context);
+
+    expect(toggle).toHaveBeenCalledWith("diagnosticsLogs");
+    expect(move).toHaveBeenCalledWith("diagnosticsLogs", "left");
+  });
+
+  it("routes stored variables tool-window commands through tool-window actions", async () => {
+    const toggle = vi.fn();
+    const move = vi.fn();
+    const context = makeCommandContext({
+      toolWindows: {
+        ...makeCommandContext().toolWindows,
+        storedVariables: {
+          label: "Stored Variables",
+          open: true,
+          side: "right",
+        },
+      },
+      actions: {
+        ...makeCommandContext().actions,
+        toolWindows: {
+          toggle,
+          move,
+        },
+      },
+    });
+
+    const menu = buildAppMenuModel(context);
+    expect(findMenuEntry(menu, "view.toolWindow.storedVariables.toggle")).toMatchObject({
+      kind: "action",
+      checked: true,
+    });
+
+    await runAppCommand("view.toolWindow.storedVariables.toggle", context);
+    await runAppCommand("view.toolWindow.storedVariables.moveLeft", context);
+
+    expect(toggle).toHaveBeenCalledWith("storedVariables");
+    expect(move).toHaveBeenCalledWith("storedVariables", "left");
   });
 
   it("routes run selection through the editor bridge when available", async () => {

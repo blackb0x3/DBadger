@@ -1,5 +1,6 @@
 mod database;
 
+use keyring_core::Entry;
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 use tauri_plugin_log::{Target, TargetKind};
@@ -13,6 +14,7 @@ use database::{
 
 static RUNNING_QUERIES: LazyLock<Mutex<HashMap<String, AbortHandle>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+const SECRET_VARIABLE_SERVICE: &str = "DBadger Stored Variables";
 
 #[tauri::command]
 async fn test_connection(
@@ -44,10 +46,11 @@ async fn fetch_schema(
     node: Option<SchemaNode>,
 ) -> Result<Vec<SchemaNode>, CommandError> {
     let metadata = safe_connection_metadata(&connection);
+    let node_id = node.as_ref().map(|entry| entry.id.clone());
     let node_kind = node.as_ref().map(|entry| format!("{:?}", entry.kind));
     log::info!(
         "fetch_schema start: {metadata:?}; node_id={:?}; node_kind={:?}",
-        node.as_ref().map(|entry| entry.id.as_str()),
+        node_id.as_deref(),
         node_kind
     );
     let adapter = adapter_for(connection);
@@ -58,10 +61,17 @@ async fn fetch_schema(
 
     match &result {
         Ok(nodes) => log::info!(
-            "fetch_schema success: {metadata:?}; node_count={}",
+            "fetch_schema success: {metadata:?}; node_id={:?}; node_kind={:?}; node_count={}",
+            node_id.as_deref(),
+            node_kind,
             nodes.len()
         ),
-        Err(error) => log::warn!("fetch_schema failed: {metadata:?}; code={}", error.code),
+        Err(error) => log::warn!(
+            "fetch_schema failed: {metadata:?}; node_id={:?}; node_kind={:?}; code={}",
+            node_id.as_deref(),
+            node_kind,
+            error.code
+        ),
     }
 
     result
@@ -143,12 +153,75 @@ fn clear_connection_pool(connection_id: String) {
     invalidate_connection_pool(&connection_id);
 }
 
+#[tauri::command]
+fn set_secret_variable(r#ref: String, serialized_value: String) -> Result<(), CommandError> {
+    log::info!("set_secret_variable start");
+    let entry = secret_variable_entry(&r#ref)?;
+    let result = entry
+        .set_password(&serialized_value)
+        .map_err(|error| CommandError::new("keychain", anyhow::anyhow!("{error}")));
+
+    match &result {
+        Ok(()) => log::info!("set_secret_variable success"),
+        Err(error) => log::warn!("set_secret_variable failed: code={}", error.code),
+    }
+
+    result
+}
+
+#[tauri::command]
+fn get_secret_variable(r#ref: String) -> Result<String, CommandError> {
+    log::info!("get_secret_variable start");
+    let entry = secret_variable_entry(&r#ref)?;
+    let result = entry
+        .get_password()
+        .map_err(|error| CommandError::new("keychain", anyhow::anyhow!("{error}")));
+
+    match &result {
+        Ok(_) => log::info!("get_secret_variable success"),
+        Err(error) => log::warn!("get_secret_variable failed: code={}", error.code),
+    }
+
+    result
+}
+
+#[tauri::command]
+fn delete_secret_variable(r#ref: String) -> Result<(), CommandError> {
+    log::info!("delete_secret_variable start");
+    let entry = secret_variable_entry(&r#ref)?;
+    let result = entry
+        .delete_credential()
+        .map_err(|error| CommandError::new("keychain", anyhow::anyhow!("{error}")));
+
+    match &result {
+        Ok(()) => log::info!("delete_secret_variable success"),
+        Err(error) => log::warn!("delete_secret_variable failed: code={}", error.code),
+    }
+
+    result
+}
+
+fn secret_variable_entry(r#ref: &str) -> Result<Entry, CommandError> {
+    if r#ref.is_empty() || r#ref.len() > 256 {
+        return Err(CommandError {
+            code: "keychain".to_string(),
+            message: "Invalid secret reference.".to_string(),
+        });
+    }
+
+    Entry::new(SECRET_VARIABLE_SERVICE, r#ref)
+        .map_err(|error| CommandError::new("keychain", anyhow::anyhow!("{error}")))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 // Startup cannot return a `Result` through Tauri's generated entry point; a
 // startup failure should terminate loudly instead of leaving a partial app.
 #[allow(clippy::expect_used)]
 pub fn run() {
     init_sql_drivers();
+    if let Err(error) = keyring::use_native_store(false) {
+        log::warn!("keyring native store unavailable at startup: {error}");
+    }
     log::info!("dbadger backend starting");
 
     tauri::Builder::default()
@@ -157,6 +230,7 @@ pub fn run() {
                 .targets([
                     Target::new(TargetKind::Stdout),
                     Target::new(TargetKind::LogDir { file_name: None }),
+                    Target::new(TargetKind::Webview),
                 ])
                 .level(log::LevelFilter::Info)
                 .build(),
@@ -170,7 +244,10 @@ pub fn run() {
             fetch_schema,
             execute_query,
             cancel_query,
-            clear_connection_pool
+            clear_connection_pool,
+            set_secret_variable,
+            get_secret_variable,
+            delete_secret_variable
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

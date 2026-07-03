@@ -5,6 +5,7 @@ import {
   loadAppSettings,
   makeResetAppSettings,
   saveAppSettings,
+  type AppSettingsSaveOptions,
   type AppSettingsPatch,
 } from "../lib/settings";
 import { extractErrorMessage, type AppSettings, type AppToast } from "../types";
@@ -24,11 +25,14 @@ export function useAppSettings(pushToast: (toast: Omit<AppToast, "id">) => void)
     setSettings(loaded);
   }
 
-  const persistSettings = useCallback(async (nextSettings: AppSettings) => {
+  const persistSettings = useCallback(async (
+    nextSettings: AppSettings,
+    options?: AppSettingsSaveOptions,
+  ) => {
     setSavingSettings(true);
 
     try {
-      await saveAppSettings(nextSettings);
+      await saveAppSettings(nextSettings, options);
       settingsRef.current = nextSettings;
       setSettings(nextSettings);
     } catch (error) {
@@ -43,14 +47,20 @@ export function useAppSettings(pushToast: (toast: Omit<AppToast, "id">) => void)
     }
   }, [pushToast]);
 
-  async function saveSettings(nextSettings: AppSettings) {
-    return enqueueSettingsUpdate(() => nextSettings);
+  async function saveSettings(
+    nextSettings: AppSettings,
+    options?: AppSettingsSaveOptions,
+  ) {
+    return enqueueSettingsUpdate(() => nextSettings, options);
   }
 
   const enqueueSettingsUpdate = useCallback(
-    async (updater: (current: AppSettings) => AppSettings) => {
+    async (
+      updater: (current: AppSettings) => AppSettings,
+      options?: AppSettingsSaveOptions,
+    ) => {
       const task = saveQueueRef.current.then(async () => {
-        await persistSettings(updater(settingsRef.current));
+        await persistSettings(updater(settingsRef.current), options);
       });
 
       saveQueueRef.current = task.catch(() => undefined);
@@ -65,13 +75,22 @@ export function useAppSettings(pushToast: (toast: Omit<AppToast, "id">) => void)
     [persistSettings],
   );
 
-  const saveSettingsPatch = useCallback(async (patch: AppSettingsPatch) => {
-    return enqueueSettingsUpdate((current) => applyAppSettingsPatch(current, patch));
+  const saveSettingsPatch = useCallback(async (
+    patch: AppSettingsPatch,
+    options?: AppSettingsSaveOptions,
+  ) => {
+    return enqueueSettingsUpdate(
+      (current) => applyAppSettingsPatch(current, patch),
+      options,
+    );
   }, [enqueueSettingsUpdate]);
 
   const saveSettingsTransform = useCallback(
-    async (transform: (current: AppSettings) => AppSettings) => {
-      return enqueueSettingsUpdate(transform);
+    async (
+      transform: (current: AppSettings) => AppSettings,
+      options?: AppSettingsSaveOptions,
+    ) => {
+      return enqueueSettingsUpdate(transform, options);
     },
     [enqueueSettingsUpdate],
   );
@@ -83,9 +102,12 @@ export function useAppSettings(pushToast: (toast: Omit<AppToast, "id">) => void)
   }, [saveSettingsPatch]);
 
   const handleTransformSettings = useCallback(
-    (transform: (current: AppSettings) => AppSettings) => {
+    (
+      transform: (current: AppSettings) => AppSettings,
+      options?: AppSettingsSaveOptions,
+    ) => {
       void (async () => {
-        await saveSettingsTransform(transform);
+        await saveSettingsTransform(transform, options);
       })();
     },
     [saveSettingsTransform],

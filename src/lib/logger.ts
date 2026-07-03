@@ -22,6 +22,7 @@ const LEVEL_ORDER: Record<LogLevel, number> = {
 const REDACTED = "[redacted]";
 let minimumLevel: LogLevel = "info";
 let sink: LogSink = defaultConsoleSink;
+const subscribers = new Set<LogSink>();
 
 export const logger = {
   debug(event: string, payload?: LogPayload) {
@@ -44,6 +45,14 @@ export function setDebugLoggingEnabled(enabled: boolean) {
 
 export function setLoggerSink(nextSink?: LogSink) {
   sink = nextSink ?? defaultConsoleSink;
+}
+
+export function subscribeToLogs(subscriber: LogSink) {
+  subscribers.add(subscriber);
+
+  return () => {
+    subscribers.delete(subscriber);
+  };
 }
 
 export function resetLoggerForTests() {
@@ -104,12 +113,18 @@ function writeLog(level: LogLevel, event: string, payload?: LogPayload) {
     return;
   }
 
-  sink({
+  const entry = {
     level,
     event,
     payload: payload ? redactLogPayload(payload) : undefined,
     timestamp: new Date().toISOString(),
-  });
+  };
+
+  sink(entry);
+
+  for (const subscriber of subscribers) {
+    subscriber(entry);
+  }
 }
 
 function defaultConsoleSink(entry: LogEntry) {
@@ -159,11 +174,23 @@ function shouldRedactKey(key: string | undefined, value: unknown) {
 
   const normalized = key.replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
 
+  if (normalized === "secretcount") {
+    return false;
+  }
+
   if (
     normalized.includes("password") ||
     normalized.includes("secret") ||
     normalized.includes("token") ||
     normalized.includes("privatekey") ||
+    normalized.includes("keychain") ||
+    normalized === "variable" ||
+    normalized === "variables" ||
+    normalized === "variablevalue" ||
+    normalized === "param" ||
+    normalized === "parameter" ||
+    normalized === "parameters" ||
+    normalized === "parametervalue" ||
     normalized === "connectionstring"
   ) {
     return true;

@@ -23,6 +23,11 @@ import {
   recordRecentProject,
   saveAppSettings,
 } from "../lib/settings";
+import {
+  resetLoggerForTests,
+  setLoggerSink,
+  type LogEntry,
+} from "../lib/logger";
 
 const mockExists = vi.mocked(exists);
 const mockReadTextFile = vi.mocked(readTextFile);
@@ -280,6 +285,7 @@ describe("loadAppSettings", () => {
           title: "Notes",
           query: "select 1;",
           connectionId: undefined,
+          variables: [],
         },
       ],
       activeTabId: "scratch-1",
@@ -322,7 +328,13 @@ describe("loadAppSettings", () => {
       },
       rightDock: {
         activeId: "projectFiles",
-        order: ["projectFiles", "databaseSchemas", "queryHistory"],
+        order: [
+          "projectFiles",
+          "databaseSchemas",
+          "queryHistory",
+          "diagnosticsLogs",
+          "storedVariables",
+        ],
         width: 420,
       },
       openIds: ["projectFiles", "databaseSchemas"],
@@ -341,6 +353,14 @@ describe("loadAppSettings", () => {
         defaultSide: "left",
       },
       queryHistory: {
+        openOnStartup: false,
+        defaultSide: "right",
+      },
+      diagnosticsLogs: {
+        openOnStartup: false,
+        defaultSide: "right",
+      },
+      storedVariables: {
         openOnStartup: false,
         defaultSide: "right",
       },
@@ -409,7 +429,7 @@ describe("loadAppSettings", () => {
       },
       rightDock: {
         activeId: undefined,
-        order: ["queryHistory"],
+        order: ["queryHistory", "diagnosticsLogs", "storedVariables"],
         width: undefined,
       },
       openIds: ["projectFiles", "databaseSchemas"],
@@ -736,6 +756,14 @@ describe("loadAppSettings", () => {
         openOnStartup: false,
         defaultSide: "right",
       },
+      diagnosticsLogs: {
+        openOnStartup: false,
+        defaultSide: "right",
+      },
+      storedVariables: {
+        openOnStartup: false,
+        defaultSide: "right",
+      },
     });
     expect(result.results.showRowNumbers).toBe(true);
     expect(result.workspace.confirmBeforeClosingDirtyTabs).toBe(true);
@@ -781,7 +809,7 @@ describe("loadAppSettings", () => {
       },
       rightDock: {
         activeId: undefined,
-        order: ["queryHistory"],
+        order: ["queryHistory", "diagnosticsLogs", "storedVariables"],
         width: undefined,
       },
       openIds: ["projectFiles", "databaseSchemas"],
@@ -824,7 +852,7 @@ describe("loadAppSettings", () => {
       },
       rightDock: {
         activeId: undefined,
-        order: ["queryHistory"],
+        order: ["queryHistory", "diagnosticsLogs", "storedVariables"],
         width: undefined,
       },
       openIds: ["projectFiles", "databaseSchemas"],
@@ -871,12 +899,14 @@ describe("loadAppSettings", () => {
           title: "Scratch 1",
           connectionId: undefined,
           query: "",
+          variables: [],
         },
         {
           id: "scratch-2",
           title: "Saved",
           connectionId: undefined,
           query: "select 2;",
+          variables: [],
         },
       ],
       activeTabId: "scratchpad-1",
@@ -982,15 +1012,34 @@ describe("loadAppSettings", () => {
 describe("settings persistence version", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetLoggerForTests();
   });
 
-  it("writes version 8 during normal saves", async () => {
+  it("writes version 10 during normal saves", async () => {
     await saveAppSettings(DEFAULT_APP_SETTINGS);
 
     const payload = JSON.parse(
       mockWriteTextFile.mock.calls[0]?.[1] as string,
     ) as { version: number };
-    expect(payload.version).toBe(8);
+    expect(payload.version).toBe(10);
+  });
+
+  it("logs a save reason during reasoned saves", async () => {
+    const logEntries: LogEntry[] = [];
+    setLoggerSink((entry) => logEntries.push(entry));
+
+    await saveAppSettings(DEFAULT_APP_SETTINGS, { reason: "queryHistory" });
+
+    expect(logEntries).toEqual([
+      expect.objectContaining({
+        event: "settings.save.start",
+        payload: expect.objectContaining({ reason: "queryHistory" }),
+      }),
+      expect.objectContaining({
+        event: "settings.save.success",
+        payload: expect.objectContaining({ reason: "queryHistory" }),
+      }),
+    ]);
   });
 
   it("writes a true debug logging setting during normal saves", async () => {
@@ -1007,7 +1056,7 @@ describe("settings persistence version", () => {
     expect(payload.settings.diagnostics?.debugConsoleLogging).toBe(true);
   });
 
-  it("writes version 8 during settings export", async () => {
+  it("writes version 10 during settings export", async () => {
     mockSave.mockResolvedValue("/tmp/dbadger-settings.json");
 
     await exportAppSettings(DEFAULT_APP_SETTINGS);
@@ -1017,7 +1066,7 @@ describe("settings persistence version", () => {
     const payload = JSON.parse(
       lastCall?.[1] as string,
     ) as { version: number };
-    expect(payload.version).toBe(8);
+    expect(payload.version).toBe(10);
   });
 });
 

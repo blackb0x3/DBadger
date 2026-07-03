@@ -1112,6 +1112,92 @@ export const SETTINGS_TREE: SettingsTreeNode[] = [
                   },
                 ],
               },
+              {
+                id: "layout.tool-windows.defaults.diagnostics-logs",
+                title: "Diagnostics Logs",
+                description: "Choose how the Diagnostics Logs tool window should appear in a fresh workspace layout.",
+                fields: [
+                  {
+                    kind: "choice",
+                    id: "layout.tool-windows.defaults.diagnostics-logs.visibility",
+                    label: "Open Diagnostics Logs on startup",
+                    path: "layout.toolWindowDefaults.diagnosticsLogs.openOnStartup",
+                    options: [
+                      {
+                        value: true,
+                        title: "Open on startup",
+                        description: "Include Diagnostics Logs in the initial workspace layout.",
+                      },
+                      {
+                        value: false,
+                        title: "Keep closed on startup",
+                        description: "Leave Diagnostics Logs hidden until you open it manually.",
+                      },
+                    ],
+                  },
+                  {
+                    kind: "choice",
+                    id: "layout.tool-windows.defaults.diagnostics-logs.side",
+                    label: "Default side",
+                    path: "layout.toolWindowDefaults.diagnosticsLogs.defaultSide",
+                    options: [
+                      {
+                        value: "right",
+                        title: "Right side",
+                        description: "Dock Diagnostics Logs on the right in fresh layouts.",
+                      },
+                      {
+                        value: "left",
+                        title: "Left side",
+                        description: "Dock Diagnostics Logs on the left in fresh layouts.",
+                      },
+                    ],
+                  },
+                ],
+              },
+              {
+                id: "layout.tool-windows.defaults.stored-variables",
+                title: "Stored Variables",
+                description: "Choose how the Stored Variables tool window should appear in a fresh workspace layout.",
+                fields: [
+                  {
+                    kind: "choice",
+                    id: "layout.tool-windows.defaults.stored-variables.visibility",
+                    label: "Open Stored Variables on startup",
+                    path: "layout.toolWindowDefaults.storedVariables.openOnStartup",
+                    options: [
+                      {
+                        value: true,
+                        title: "Open on startup",
+                        description: "Include Stored Variables in the initial workspace layout.",
+                      },
+                      {
+                        value: false,
+                        title: "Keep closed on startup",
+                        description: "Leave Stored Variables hidden until you open it manually.",
+                      },
+                    ],
+                  },
+                  {
+                    kind: "choice",
+                    id: "layout.tool-windows.defaults.stored-variables.side",
+                    label: "Default side",
+                    path: "layout.toolWindowDefaults.storedVariables.defaultSide",
+                    options: [
+                      {
+                        value: "right",
+                        title: "Right side",
+                        description: "Dock Stored Variables on the right in fresh layouts.",
+                      },
+                      {
+                        value: "left",
+                        title: "Left side",
+                        description: "Dock Stored Variables on the left in fresh layouts.",
+                      },
+                    ],
+                  },
+                ],
+              },
             ],
           },
         ],

@@ -38,6 +38,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 vi.mock("../lib/ipc", () => ({
   invokeExecuteQuery: vi.fn(),
   invokeCancelQuery: vi.fn(),
+  invokeGetSecretVariable: vi.fn(),
 }));
 
 vi.mock("../lib/projectFiles", () => ({

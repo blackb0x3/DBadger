@@ -16,6 +16,14 @@ import {
   QueryHistoryToolWindow,
   type QueryHistoryToolWindowProps,
 } from "../components/QueryHistoryToolWindow";
+import {
+  DiagnosticsLogsToolWindow,
+  type DiagnosticsLogsToolWindowProps,
+} from "../components/DiagnosticsLogsToolWindow";
+import {
+  StoredVariablesToolWindow,
+  type StoredVariablesToolWindowProps,
+} from "../components/StoredVariablesToolWindow";
 import type {
   ToolWindowDockState,
   ToolWindowDefaults,
@@ -30,6 +38,8 @@ const TOOL_WINDOW_IDS = [
   "databaseSchemas",
   "searchResults",
   "queryHistory",
+  "diagnosticsLogs",
+  "storedVariables",
 ] as const;
 const TOOL_WINDOW_ID_SET = new Set<ToolWindowId>(TOOL_WINDOW_IDS);
 
@@ -42,6 +52,8 @@ export interface ToolWindowRenderContext {
   databaseSchemas: DatabaseSchemasToolWindowProps;
   searchResults: SearchResultsToolWindowProps;
   queryHistory: QueryHistoryToolWindowProps;
+  diagnosticsLogs: DiagnosticsLogsToolWindowProps;
+  storedVariables: StoredVariablesToolWindowProps;
   onOpenConnectionManager: () => void;
 }
 
@@ -100,11 +112,31 @@ const QUERY_HISTORY_TOOL_WINDOW: ToolWindowDefinition<QueryHistoryToolWindowProp
   getProps: (context) => context.queryHistory,
 };
 
+const DIAGNOSTICS_LOGS_TOOL_WINDOW: ToolWindowDefinition<DiagnosticsLogsToolWindowProps> = {
+  id: "diagnosticsLogs",
+  title: "Diagnostics Logs",
+  minWidth: TOOL_WINDOW_MIN_WIDTH,
+  defaultWidth: 420,
+  component: DiagnosticsLogsToolWindow,
+  getProps: (context) => context.diagnosticsLogs,
+};
+
+const STORED_VARIABLES_TOOL_WINDOW: ToolWindowDefinition<StoredVariablesToolWindowProps> = {
+  id: "storedVariables",
+  title: "Stored Variables",
+  minWidth: TOOL_WINDOW_MIN_WIDTH,
+  defaultWidth: 360,
+  component: StoredVariablesToolWindow,
+  getProps: (context) => context.storedVariables,
+};
+
 export const TOOL_WINDOW_REGISTRY = {
   projectFiles: PROJECT_FILES_TOOL_WINDOW,
   databaseSchemas: DATABASE_SCHEMAS_TOOL_WINDOW,
   searchResults: SEARCH_RESULTS_TOOL_WINDOW,
   queryHistory: QUERY_HISTORY_TOOL_WINDOW,
+  diagnosticsLogs: DIAGNOSTICS_LOGS_TOOL_WINDOW,
+  storedVariables: STORED_VARIABLES_TOOL_WINDOW,
 } as unknown as Record<ToolWindowId, ToolWindowDefinition<Record<string, unknown>>>;
 
 export const DEFAULT_TOOL_WINDOW_DEFAULTS: ToolWindowDefaults = {
@@ -121,6 +153,14 @@ export const DEFAULT_TOOL_WINDOW_DEFAULTS: ToolWindowDefaults = {
     defaultSide: "left",
   },
   queryHistory: {
+    openOnStartup: false,
+    defaultSide: "right",
+  },
+  diagnosticsLogs: {
+    openOnStartup: false,
+    defaultSide: "right",
+  },
+  storedVariables: {
     openOnStartup: false,
     defaultSide: "right",
   },
@@ -425,6 +465,14 @@ export function normalizeToolWindowDefaults(value: unknown): ToolWindowDefaults 
     queryHistory: normalizeToolWindowDefaultSettings(
       input.queryHistory,
       DEFAULT_TOOL_WINDOW_DEFAULTS.queryHistory,
+    ),
+    diagnosticsLogs: normalizeToolWindowDefaultSettings(
+      input.diagnosticsLogs,
+      DEFAULT_TOOL_WINDOW_DEFAULTS.diagnosticsLogs,
+    ),
+    storedVariables: normalizeToolWindowDefaultSettings(
+      input.storedVariables,
+      DEFAULT_TOOL_WINDOW_DEFAULTS.storedVariables,
     ),
   };
 }

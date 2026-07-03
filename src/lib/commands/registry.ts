@@ -49,6 +49,8 @@ const TOOL_WINDOW_IDS = [
   "databaseSchemas",
   "searchResults",
   "queryHistory",
+  "diagnosticsLogs",
+  "storedVariables",
 ] as const;
 const RECENT_FILE_COMMAND_PREFIX = "file.recentFiles.open::";
 const RECENT_PROJECT_COMMAND_PREFIX = "file.recentProjects.open::";
@@ -366,6 +368,54 @@ const APP_COMMAND_DEFINITIONS: AppCommandDefinition[] = [
     },
   },
   {
+    id: "view.toolWindow.diagnosticsLogs.toggle",
+    label: "Show Diagnostics Logs",
+    isChecked: (context) => context.toolWindows.diagnosticsLogs.open,
+    run: (context) => {
+      context.actions.toolWindows.toggle("diagnosticsLogs");
+    },
+  },
+  {
+    id: "view.toolWindow.diagnosticsLogs.moveLeft",
+    label: "Move Left",
+    isEnabled: (context) => context.toolWindows.diagnosticsLogs.side !== "left",
+    run: (context) => {
+      context.actions.toolWindows.move("diagnosticsLogs", "left");
+    },
+  },
+  {
+    id: "view.toolWindow.diagnosticsLogs.moveRight",
+    label: "Move Right",
+    isEnabled: (context) => context.toolWindows.diagnosticsLogs.side !== "right",
+    run: (context) => {
+      context.actions.toolWindows.move("diagnosticsLogs", "right");
+    },
+  },
+  {
+    id: "view.toolWindow.storedVariables.toggle",
+    label: "Show Stored Variables",
+    isChecked: (context) => context.toolWindows.storedVariables.open,
+    run: (context) => {
+      context.actions.toolWindows.toggle("storedVariables");
+    },
+  },
+  {
+    id: "view.toolWindow.storedVariables.moveLeft",
+    label: "Move Left",
+    isEnabled: (context) => context.toolWindows.storedVariables.side !== "left",
+    run: (context) => {
+      context.actions.toolWindows.move("storedVariables", "left");
+    },
+  },
+  {
+    id: "view.toolWindow.storedVariables.moveRight",
+    label: "Move Right",
+    isEnabled: (context) => context.toolWindows.storedVariables.side !== "right",
+    run: (context) => {
+      context.actions.toolWindows.move("storedVariables", "right");
+    },
+  },
+  {
     id: "view.appearance.increaseFontSize",
     label: "Increase Font Size",
     isEnabled: (context) => context.settings.editor.fontSize < MAX_EDITOR_FONT_SIZE,
@@ -589,14 +639,7 @@ const MENU_LAYOUT: MenuLayoutTab[] = [
                 {
                   kind: "submenu",
                   id: `view.toolWindows.${id}`,
-                  label:
-                    id === "projectFiles"
-                      ? "Project Files"
-                      : id === "databaseSchemas"
-                        ? "Database Schemas"
-                        : id === "searchResults"
-                          ? "Find + Replace"
-                          : "Query History",
+                  label: getToolWindowMenuLabel(id),
                   sections: [
                     {
                       items: [
@@ -880,6 +923,23 @@ function createDisabledMenuAction(id: string, label: string): MenuActionEntry {
     label,
     disabled: true,
   };
+}
+
+function getToolWindowMenuLabel(id: (typeof TOOL_WINDOW_IDS)[number]) {
+  switch (id) {
+    case "projectFiles":
+      return "Project Files";
+    case "databaseSchemas":
+      return "Database Schemas";
+    case "searchResults":
+      return "Find + Replace";
+    case "queryHistory":
+      return "Query History";
+    case "diagnosticsLogs":
+      return "Diagnostics Logs";
+    case "storedVariables":
+      return "Stored Variables";
+  }
 }
 
 function decodePrefixedCommand(commandId: string, prefix: string) {

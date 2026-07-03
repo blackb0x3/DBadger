@@ -281,6 +281,16 @@ export function useAppCommandContext({
         open: settings.layout.toolWindows.openIds.includes("queryHistory"),
         side: getToolWindowSide(settings.layout.toolWindows, "queryHistory") ?? "right",
       },
+      diagnosticsLogs: {
+        label: "Diagnostics Logs",
+        open: settings.layout.toolWindows.openIds.includes("diagnosticsLogs"),
+        side: getToolWindowSide(settings.layout.toolWindows, "diagnosticsLogs") ?? "right",
+      },
+      storedVariables: {
+        label: "Stored Variables",
+        open: settings.layout.toolWindows.openIds.includes("storedVariables"),
+        side: getToolWindowSide(settings.layout.toolWindows, "storedVariables") ?? "right",
+      },
     },
     actions: {
       file: {
