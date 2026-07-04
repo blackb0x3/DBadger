@@ -1,6 +1,7 @@
 import {
   type ComponentType,
   type PointerEvent as ReactPointerEvent,
+  useEffect,
   useState,
 } from "react";
 
@@ -51,12 +52,35 @@ export function ToolWindowFloatingLayer({
   onDock,
   onTabPointerDown,
 }: ToolWindowFloatingLayerProps) {
-  const [liveGeometry, setLiveGeometry] = useState<Record<string, ToolWindowFloatingModalGeometry>>({});
+  const [liveGeometry, setLiveGeometry] = useState<
+    Record<string, ToolWindowFloatingModalGeometry>
+  >({});
   const [dropSide, setDropSide] = useState<ToolWindowSide | null>(null);
 
   const visibleModals = layout.floatingModals.filter((modal) =>
     modal.order.some((id) => layout.openIds.includes(id)),
   );
+
+  useEffect(() => {
+    setLiveGeometry((current) => {
+      const modalsById = new Map(
+        layout.floatingModals.map((modal) => [modal.id, modal]),
+      );
+      let changed = false;
+      const next = { ...current };
+
+      for (const [modalId, geometry] of Object.entries(current)) {
+        const modal = modalsById.get(modalId);
+
+        if (!modal || geometryMatchesModal(geometry, modal)) {
+          delete next[modalId];
+          changed = true;
+        }
+      }
+
+      return changed ? next : current;
+    });
+  }, [layout.floatingModals]);
 
   if (visibleModals.length === 0) {
     return null;
@@ -110,11 +134,6 @@ export function ToolWindowFloatingLayer({
       window.removeEventListener("pointerup", handlePointerUp);
       const edgeSide = getEdgeDockSide(upEvent.clientX, rect);
       const committed = latestGeometry;
-      setLiveGeometry((current) => {
-        const next = { ...current };
-        delete next[modal.id];
-        return next;
-      });
       setDropSide(null);
 
       if (edgeSide) {
@@ -168,11 +187,7 @@ export function ToolWindowFloatingLayer({
       const dx = upEvent.clientX - startX;
       const dy = upEvent.clientY - startY;
       const committed = resizeGeometry(startGeometry, handle, dx, dy, rect);
-      setLiveGeometry((current) => {
-        const next = { ...current };
-        delete next[modal.id];
-        return next;
-      });
+      setLiveGeometry((current) => ({ ...current, [modal.id]: committed }));
       onResize(modal.id, committed);
     };
 
@@ -184,7 +199,7 @@ export function ToolWindowFloatingLayer({
   return (
     <div
       data-tool-window-floating-layer
-      className="pointer-events-none absolute inset-0 z-[60]"
+      className="pointer-events-none absolute inset-0 z-40"
     >
       {dropSide ? (
         <div
@@ -328,6 +343,18 @@ function getEdgeDockSide(clientX: number, rect: DOMRect): ToolWindowSide | null 
   }
 
   return null;
+}
+
+function geometryMatchesModal(
+  geometry: ToolWindowFloatingModalGeometry,
+  modal: ToolWindowFloatingModalState,
+) {
+  return (
+    geometry.x === modal.x &&
+    geometry.y === modal.y &&
+    geometry.width === modal.width &&
+    geometry.height === modal.height
+  );
 }
 
 function resizeGeometry(

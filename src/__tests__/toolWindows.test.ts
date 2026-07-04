@@ -12,6 +12,7 @@ import {
   moveToolWindowToFloatingModal,
   normalizeToolWindowLayoutState,
   openToolWindow,
+  reorderToolWindowTab,
   resizeFloatingToolWindowModal,
   toggleToolWindow,
 } from "../lib/toolWindows";
@@ -244,6 +245,103 @@ describe("tool window layout helpers", () => {
       "databaseSchemas",
     ]);
     expect(docked.rightDock.activeId).toBe("databaseSchemas");
+  });
+
+  it("reorders a docked tool window tab before another tab and activates it", () => {
+    const layout = reorderToolWindowTab(
+      createDefaultToolWindowLayout(),
+      { kind: "dock", side: "left" },
+      "databaseSchemas",
+      "projectFiles",
+      "before",
+    );
+
+    expect(layout.leftDock.order).toEqual([
+      "databaseSchemas",
+      "projectFiles",
+      "searchResults",
+    ]);
+    expect(layout.leftDock.activeId).toBe("databaseSchemas");
+  });
+
+  it("reorders a docked tool window tab after another tab while preserving hidden ids", () => {
+    const layout = reorderToolWindowTab(
+      {
+        ...createDefaultToolWindowLayout(),
+        leftDock: {
+          order: ["projectFiles", "searchResults", "databaseSchemas"],
+          activeId: "projectFiles",
+        },
+        openIds: ["projectFiles", "databaseSchemas"],
+      },
+      { kind: "dock", side: "left" },
+      "projectFiles",
+      "databaseSchemas",
+      "after",
+    );
+
+    expect(layout.leftDock.order).toEqual([
+      "searchResults",
+      "databaseSchemas",
+      "projectFiles",
+    ]);
+    expect(layout.leftDock.activeId).toBe("projectFiles");
+  });
+
+  it("reorders a floating modal tool window tab and activates it", () => {
+    const floated = moveToolWindowToFloatingModal(
+      createFloatingToolWindowModal(
+        createDefaultToolWindowLayout(),
+        "projectFiles",
+        "float-1",
+      ),
+      "databaseSchemas",
+      "float-1",
+    );
+    const layout = reorderToolWindowTab(
+      floated,
+      { kind: "floating", modalId: "float-1" },
+      "databaseSchemas",
+      "projectFiles",
+      "before",
+    );
+
+    expect(layout.floatingModals[0]).toMatchObject({
+      activeId: "databaseSchemas",
+      order: ["databaseSchemas", "projectFiles"],
+    });
+  });
+
+  it("ignores invalid and no-op reorder requests", () => {
+    const layout = createDefaultToolWindowLayout();
+
+    expect(
+      reorderToolWindowTab(
+        layout,
+        { kind: "dock", side: "right" },
+        "projectFiles",
+        "databaseSchemas",
+        "before",
+      ),
+    ).toBe(layout);
+    expect(
+      reorderToolWindowTab(
+        layout,
+        { kind: "dock", side: "left" },
+        "projectFiles",
+        "projectFiles",
+        "before",
+      ),
+    ).toBe(layout);
+    expect(
+      reorderToolWindowTab(
+        layout,
+        { kind: "floating", modalId: "missing" },
+        "projectFiles",
+        "databaseSchemas",
+        "after",
+      ),
+    ).toBe(layout);
   });
 
   it("normalizes malformed floating modal state", () => {

@@ -65,6 +65,7 @@ A desktop query workbench for SQL, document, and graph databases. DBadger lets y
 - File-based tabs open `.sql` / `.cypher` / `.json` files directly from disk
 - Project file browser with hidden-file toggle, query-file filter mode, and file/folder create, rename, duplicate, delete, copy path, and reveal actions
 - Find + Replace — regex search and previewed replacements across the project
+- Tool-window tabs can be reordered, moved between left/right panes, or popped into floating modals with drag and drop
 - Snippets tool window for reusable app/project query templates organized by database kind, folder, and tags
 - Diagnostics Logs tool window for inspecting redacted frontend/backend workflow logs
 - Optional launch restore for the previous project and scratchpad tabs

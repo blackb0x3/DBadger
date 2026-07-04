@@ -255,6 +255,7 @@ function App() {
     commitToolWindowWidth,
     createFloatingToolWindowModal,
     moveToolWindowToFloatingModal,
+    reorderToolWindowTab,
     setActiveFloatingToolWindow,
     moveFloatingToolWindowModal,
     resizeFloatingToolWindowModal,
@@ -917,8 +918,10 @@ function App() {
         onSelectToolWindow={setActiveToolWindow}
         onSelectFloatingToolWindow={setActiveFloatingToolWindow}
         onToolWindowWidthCommit={handleToolWindowWidthCommit}
+        onMoveToolWindow={moveToolWindow}
         onCreateFloatingToolWindow={createFloatingToolWindowModal}
         onMoveToolWindowToFloatingModal={moveToolWindowToFloatingModal}
+        onReorderToolWindowTab={reorderToolWindowTab}
         onMoveFloatingToolWindowModal={moveFloatingToolWindowModal}
         onResizeFloatingToolWindowModal={resizeFloatingToolWindowModal}
         onRaiseFloatingToolWindowModal={raiseFloatingToolWindowModal}

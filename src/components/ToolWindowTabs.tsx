@@ -22,7 +22,10 @@ export function ToolWindowTabs({
   }
 
   return (
-    <div className="flex items-center gap-1 border-b border-[color:var(--db-border-strong)] px-2 py-2">
+    <div
+      data-tool-window-tab-strip
+      className="flex items-center gap-1 border-b border-[color:var(--db-border-strong)] px-2 py-2"
+    >
       {ids.map((id) => {
         const active = id === activeId;
 
@@ -30,6 +33,7 @@ export function ToolWindowTabs({
           <button
             key={id}
             type="button"
+            data-tool-window-tab-id={id}
             className={`rounded-full px-3 py-1 text-xs font-medium transition ${
               active
                 ? "bg-[color:var(--db-surface-selected)] text-[var(--db-text-primary)]"

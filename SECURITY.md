@@ -10,13 +10,15 @@ verifies the worker assets and bootstrap code in
 `style-src` still includes `unsafe-inline`. This is currently required by:
 
 - Monaco Editor, which injects runtime styles and applies inline geometry.
-- DBadger's virtualized results table, split panes, tool-window sizing, and tree
-  indentation, which use React style attributes for measured values.
+- DBadger's virtualized results table, split panes, tool-window sizing and
+  floating positioning, and tree indentation, which use React style attributes
+  for measured values.
 
 Removing `unsafe-inline` requires replacing those runtime style attributes or
 adopting a CSP-compatible styling strategy. It must not be removed without
 testing editor layout, result virtualization, split-pane resizing, tool-window
-resizing, and project/schema tree indentation in packaged builds.
+resizing/floating positioning, and project/schema tree indentation in packaged
+builds.
 
 ## Logging and data redaction
 
@@ -30,7 +32,7 @@ MongoDB connection strings, full Neo4j URIs, raw query text, file contents,
 replacement text, or other credential/content payloads. Prefer safe connection
 metadata such as connection id/name/kind, endpoint, database, auth mode, row
 limit, query length, result-set count, row counts, elapsed time, selected format,
-command id, and tool-window id/side/width.
+command id, and tool-window id/side/modal id/width/position/size.
 
 ## Dependency advisories
 

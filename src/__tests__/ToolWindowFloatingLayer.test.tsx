@@ -69,8 +69,9 @@ describe("ToolWindowFloatingLayer", () => {
   it("renders multiple independent floating modals", () => {
     mockLayerRect();
 
-    renderLayer();
+    const view = renderLayer();
 
+    expect(view.container.firstElementChild?.classList.contains("z-40")).toBe(true);
     expect(screen.getByText("Project files body")).toBeTruthy();
     expect(screen.getByText("Query History body")).toBeTruthy();
   });
@@ -89,6 +90,8 @@ describe("ToolWindowFloatingLayer", () => {
     fireEvent.pointerUp(window, { clientX: 160, clientY: 170 });
 
     expect(onMove).toHaveBeenCalledWith("float-1", 140, 150);
+    expect(getModal("float-1").style.left).toBe("140px");
+    expect(getModal("float-1").style.top).toBe("150px");
   });
 
   it("shows an edge drop zone and docks on release within the threshold", () => {
@@ -108,6 +111,7 @@ describe("ToolWindowFloatingLayer", () => {
     fireEvent.pointerUp(window, { clientX: 20, clientY: 170 });
 
     expect(onDock).toHaveBeenCalledWith("float-1", "left");
+    expect(getModal("float-1").style.left).toBe("0px");
   });
 
   it("commits bottom-right resize on pointer up", () => {
@@ -129,6 +133,8 @@ describe("ToolWindowFloatingLayer", () => {
       width: 420,
       height: 380,
     });
+    expect(getModal("float-1").style.width).toBe("420px");
+    expect(getModal("float-1").style.height).toBe("380px");
   });
 });
 
@@ -159,6 +165,18 @@ function mockLayerRect() {
       return makeRect(0, 0, 100, 40);
     },
   );
+}
+
+function getModal(modalId: string) {
+  const element = document.querySelector<HTMLElement>(
+    `[data-tool-window-floating-modal-id="${modalId}"]`,
+  );
+
+  if (!element) {
+    throw new Error(`Expected floating modal ${modalId} to exist`);
+  }
+
+  return element;
 }
 
 function makeRect(x: number, y: number, width: number, height: number): DOMRect {

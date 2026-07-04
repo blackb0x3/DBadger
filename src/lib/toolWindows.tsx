@@ -35,6 +35,7 @@ import type {
   ToolWindowId,
   ToolWindowLayoutState,
   ToolWindowSide,
+  ToolWindowTabDragSource,
 } from "../types";
 
 const LEGACY_NAVIGATOR_TOOL_WINDOW_ID = "navigator";
@@ -65,6 +66,8 @@ export interface ToolWindowFloatingModalGeometry {
   width: number;
   height: number;
 }
+
+export type ToolWindowTabPlacement = "before" | "after";
 
 export interface ToolWindowRenderContext {
   projectFiles: ProjectFilesToolWindowProps;
@@ -530,6 +533,42 @@ export function moveToolWindowToFloatingModal(
   return normalizeToolWindowLayoutState(next);
 }
 
+export function reorderToolWindowTab(
+  layout: ToolWindowLayoutState,
+  source: ToolWindowTabDragSource,
+  id: ToolWindowId,
+  targetId: ToolWindowId,
+  placement: ToolWindowTabPlacement,
+): ToolWindowLayoutState {
+  if (id === targetId) {
+    return layout;
+  }
+
+  const next = cloneToolWindowLayout(layout);
+  const container = getToolWindowOrderContainer(next, source);
+
+  if (!container || !container.order.includes(id) || !container.order.includes(targetId)) {
+    return layout;
+  }
+
+  const reordered = reorderToolWindowIds(container.order, id, targetId, placement);
+  if (reordered === container.order) {
+    return layout;
+  }
+
+  container.order = reordered;
+  container.activeId = id;
+
+  if (source.kind === "floating") {
+    const modal = next.floatingModals.find((entry) => entry.id === source.modalId);
+    if (modal) {
+      modal.zIndex = nextFloatingZIndex(next);
+    }
+  }
+
+  return normalizeToolWindowLayoutState(next);
+}
+
 export function moveFloatingToolWindowModal(
   layout: ToolWindowLayoutState,
   modalId: string,
@@ -915,6 +954,43 @@ function getDockState(
   side: ToolWindowSide,
 ): ToolWindowDockState {
   return side === "left" ? layout.leftDock : layout.rightDock;
+}
+
+function getToolWindowOrderContainer(
+  layout: ToolWindowLayoutState,
+  source: ToolWindowTabDragSource,
+): ToolWindowDockState | ToolWindowFloatingModalState | undefined {
+  if (source.kind === "dock") {
+    return getDockState(layout, source.side);
+  }
+
+  return layout.floatingModals.find((entry) => entry.id === source.modalId);
+}
+
+function reorderToolWindowIds(
+  order: ToolWindowId[],
+  id: ToolWindowId,
+  targetId: ToolWindowId,
+  placement: ToolWindowTabPlacement,
+) {
+  const currentIndex = order.indexOf(id);
+  const targetIndex = order.indexOf(targetId);
+
+  if (currentIndex === -1 || targetIndex === -1) {
+    return order;
+  }
+
+  const next = order.filter((entry) => entry !== id);
+  const targetIndexAfterRemoval = next.indexOf(targetId);
+  const insertIndex =
+    placement === "before" ? targetIndexAfterRemoval : targetIndexAfterRemoval + 1;
+
+  next.splice(insertIndex, 0, id);
+  return arraysEqual(next, order) ? order : next;
+}
+
+function arraysEqual<T>(left: T[], right: T[]) {
+  return left.length === right.length && left.every((entry, index) => entry === right[index]);
 }
 
 function removeToolWindowFromDocks(layout: ToolWindowLayoutState, id: ToolWindowId) {

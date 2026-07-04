@@ -75,8 +75,8 @@ Live database smoke testing was limited by the available local environment:
 Automated adapter and regression coverage passed for the engines represented in
 the test suites, including Azure SQL row-limit reporting, SQL parsing, SQLite URL
 construction, Neo4j graph accumulation, IPC validation, settings migration,
-autocomplete fixtures, result rendering, exports, and large-result table
-pagination behavior.
+floating tool-window layout, autocomplete fixtures, result rendering, exports,
+and large-result table pagination behavior.
 
 ## Manual smoke status
 
@@ -94,7 +94,7 @@ publishing a public alpha:
 - result export
 - settings migration
 - autocomplete
-- tool-window persistence
+- tool-window docking, floating, persistence, and tab reordering
 - large-result responsiveness in an installed app
 
 ## Signing status

@@ -10,10 +10,12 @@ import {
   openToolWindow as openToolWindowState,
   closeToolWindow as closeToolWindowState,
   raiseFloatingToolWindowModal as raiseFloatingToolWindowModalState,
+  reorderToolWindowTab as reorderToolWindowTabState,
   resizeFloatingToolWindowModal as resizeFloatingToolWindowModalState,
   setActiveToolWindow as setActiveToolWindowState,
   setActiveFloatingToolWindow as setActiveFloatingToolWindowState,
   toggleToolWindow as toggleToolWindowState,
+  type ToolWindowTabPlacement,
   type ToolWindowFloatingModalGeometry,
 } from "../lib/toolWindows";
 import type {
@@ -21,6 +23,7 @@ import type {
   ToolWindowId,
   ToolWindowLayoutState,
   ToolWindowSide,
+  ToolWindowTabDragSource,
 } from "../types";
 import { logger } from "../lib/logger";
 
@@ -82,6 +85,29 @@ export function useToolWindowManager(
     onChange(moveToolWindowToFloatingModalState(toolWindows, id, modalId));
   }, [onChange, toolWindows]);
 
+  const reorderToolWindowTab = useCallback((
+    source: ToolWindowTabDragSource,
+    id: ToolWindowId,
+    targetId: ToolWindowId,
+    placement: ToolWindowTabPlacement,
+  ) => {
+    logger.info("toolWindow.tab.reorder", {
+      id,
+      targetId,
+      placement,
+      sourceKind: source.kind,
+      side: source.kind === "dock" ? source.side : undefined,
+      modalId: source.kind === "floating" ? source.modalId : undefined,
+    });
+    onChange(reorderToolWindowTabState(
+      toolWindows,
+      source,
+      id,
+      targetId,
+      placement,
+    ));
+  }, [onChange, toolWindows]);
+
   const setActiveFloatingToolWindow = useCallback((
     modalId: string,
     id: ToolWindowId,
@@ -133,6 +159,7 @@ export function useToolWindowManager(
     commitToolWindowWidth,
     createFloatingToolWindowModal,
     moveToolWindowToFloatingModal,
+    reorderToolWindowTab,
     setActiveFloatingToolWindow,
     moveFloatingToolWindowModal,
     resizeFloatingToolWindowModal,
