@@ -77,6 +77,15 @@ Five built-in colour schemes for both the app shell and the editor:
 
 ---
 
+## Query command formats
+
+SQL engines use their native SQL dialects, and Neo4j uses Cypher. MongoDB query
+tabs use DBadger JSON command documents for driver-style operations from plain
+JSON. See [QUERY_API.md](QUERY_API.md) for the full query API reference,
+including MongoDB command documents and Stored Variable placeholders.
+
+---
+
 ## Download
 
 Pre-built installers are attached to each [GitHub Release](https://github.com/blackb0x3/DBadger/releases).
