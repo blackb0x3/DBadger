@@ -13,6 +13,7 @@ import {
   renameProjectEntry,
   type ProjectTreeSnapshot,
 } from "../lib/projectFiles";
+import { invokeAllowProjectMetadataFiles } from "../lib/ipc";
 import { logger } from "../lib/logger";
 import type { ProjectFileFilterMode } from "../types";
 import { extractErrorMessage, type AppToast, type ProjectEntry, type WorkspaceProject } from "../types";
@@ -199,6 +200,7 @@ export function useProjectWorkspace(
         name: name ?? (await basename(rootPath)),
       };
 
+      await invokeAllowProjectMetadataFiles(project.rootPath);
       setActiveProject(project);
       setTreeState({
         [project.rootPath]: {
@@ -309,6 +311,7 @@ export function useProjectWorkspace(
 
       if (!node) {
         const project = { rootPath: renamed.path, name: renamed.name };
+        await invokeAllowProjectMetadataFiles(project.rootPath);
         setActiveProject(project);
         onProjectPathChange(project.rootPath);
         onProjectOpened?.(project);
@@ -370,6 +373,7 @@ export function useProjectWorkspace(
         throw new Error("The saved project folder could not be found.");
       }
 
+      await invokeAllowProjectMetadataFiles(rootPath);
       setActiveProject({
         rootPath,
         name: await basename(rootPath),

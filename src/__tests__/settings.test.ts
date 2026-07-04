@@ -385,6 +385,7 @@ describe("loadAppSettings", () => {
         ],
         width: 420,
       },
+      floatingModals: [],
       openIds: ["projectFiles", "databaseSchemas"],
     });
     expect(result.layout.toolWindowDefaults).toEqual({
@@ -484,6 +485,7 @@ describe("loadAppSettings", () => {
         order: ["queryHistory", "snippets", "diagnosticsLogs", "storedVariables"],
         width: undefined,
       },
+      floatingModals: [],
       openIds: ["projectFiles", "databaseSchemas"],
     });
     expect(result.layout.toolWindowDefaults).toEqual(
@@ -868,6 +870,7 @@ describe("loadAppSettings", () => {
         order: ["queryHistory", "snippets", "diagnosticsLogs", "storedVariables"],
         width: undefined,
       },
+      floatingModals: [],
       openIds: ["projectFiles", "databaseSchemas"],
     });
   });
@@ -911,6 +914,7 @@ describe("loadAppSettings", () => {
         order: ["queryHistory", "snippets", "diagnosticsLogs", "storedVariables"],
         width: undefined,
       },
+      floatingModals: [],
       openIds: ["projectFiles", "databaseSchemas"],
     });
   });
@@ -1071,13 +1075,13 @@ describe("settings persistence version", () => {
     resetLoggerForTests();
   });
 
-  it("writes version 11 during normal saves", async () => {
+  it("writes version 12 during normal saves", async () => {
     await saveAppSettings(DEFAULT_APP_SETTINGS);
 
     const payload = JSON.parse(
       mockWriteTextFile.mock.calls[0]?.[1] as string,
     ) as { version: number };
-    expect(payload.version).toBe(11);
+    expect(payload.version).toBe(12);
   });
 
   it("logs a save reason during reasoned saves", async () => {
@@ -1112,7 +1116,7 @@ describe("settings persistence version", () => {
     expect(payload.settings.diagnostics?.debugConsoleLogging).toBe(true);
   });
 
-  it("writes version 11 during settings export", async () => {
+  it("writes version 12 during settings export", async () => {
     mockSave.mockResolvedValue("/tmp/dbadger-settings.json");
 
     await exportAppSettings(DEFAULT_APP_SETTINGS);
@@ -1122,7 +1126,7 @@ describe("settings persistence version", () => {
     const payload = JSON.parse(
       lastCall?.[1] as string,
     ) as { version: number };
-    expect(payload.version).toBe(11);
+    expect(payload.version).toBe(12);
   });
 });
 

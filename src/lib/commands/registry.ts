@@ -283,7 +283,9 @@ const APP_COMMAND_DEFINITIONS: AppCommandDefinition[] = [
   {
     id: "view.toolWindow.projectFiles.moveLeft",
     label: "Move Left",
-    isEnabled: (context) => context.toolWindows.projectFiles.side !== "left",
+    isEnabled: (context) =>
+      context.toolWindows.projectFiles.floating ||
+      context.toolWindows.projectFiles.side !== "left",
     run: (context) => {
       context.actions.toolWindows.move("projectFiles", "left");
     },
@@ -291,7 +293,9 @@ const APP_COMMAND_DEFINITIONS: AppCommandDefinition[] = [
   {
     id: "view.toolWindow.projectFiles.moveRight",
     label: "Move Right",
-    isEnabled: (context) => context.toolWindows.projectFiles.side !== "right",
+    isEnabled: (context) =>
+      context.toolWindows.projectFiles.floating ||
+      context.toolWindows.projectFiles.side !== "right",
     run: (context) => {
       context.actions.toolWindows.move("projectFiles", "right");
     },
@@ -307,7 +311,9 @@ const APP_COMMAND_DEFINITIONS: AppCommandDefinition[] = [
   {
     id: "view.toolWindow.databaseSchemas.moveLeft",
     label: "Move Left",
-    isEnabled: (context) => context.toolWindows.databaseSchemas.side !== "left",
+    isEnabled: (context) =>
+      context.toolWindows.databaseSchemas.floating ||
+      context.toolWindows.databaseSchemas.side !== "left",
     run: (context) => {
       context.actions.toolWindows.move("databaseSchemas", "left");
     },
@@ -315,7 +321,9 @@ const APP_COMMAND_DEFINITIONS: AppCommandDefinition[] = [
   {
     id: "view.toolWindow.databaseSchemas.moveRight",
     label: "Move Right",
-    isEnabled: (context) => context.toolWindows.databaseSchemas.side !== "right",
+    isEnabled: (context) =>
+      context.toolWindows.databaseSchemas.floating ||
+      context.toolWindows.databaseSchemas.side !== "right",
     run: (context) => {
       context.actions.toolWindows.move("databaseSchemas", "right");
     },
@@ -331,7 +339,9 @@ const APP_COMMAND_DEFINITIONS: AppCommandDefinition[] = [
   {
     id: "view.toolWindow.searchResults.moveLeft",
     label: "Move Left",
-    isEnabled: (context) => context.toolWindows.searchResults.side !== "left",
+    isEnabled: (context) =>
+      context.toolWindows.searchResults.floating ||
+      context.toolWindows.searchResults.side !== "left",
     run: (context) => {
       context.actions.toolWindows.move("searchResults", "left");
     },
@@ -339,7 +349,9 @@ const APP_COMMAND_DEFINITIONS: AppCommandDefinition[] = [
   {
     id: "view.toolWindow.searchResults.moveRight",
     label: "Move Right",
-    isEnabled: (context) => context.toolWindows.searchResults.side !== "right",
+    isEnabled: (context) =>
+      context.toolWindows.searchResults.floating ||
+      context.toolWindows.searchResults.side !== "right",
     run: (context) => {
       context.actions.toolWindows.move("searchResults", "right");
     },
@@ -355,7 +367,9 @@ const APP_COMMAND_DEFINITIONS: AppCommandDefinition[] = [
   {
     id: "view.toolWindow.queryHistory.moveLeft",
     label: "Move Left",
-    isEnabled: (context) => context.toolWindows.queryHistory.side !== "left",
+    isEnabled: (context) =>
+      context.toolWindows.queryHistory.floating ||
+      context.toolWindows.queryHistory.side !== "left",
     run: (context) => {
       context.actions.toolWindows.move("queryHistory", "left");
     },
@@ -363,7 +377,9 @@ const APP_COMMAND_DEFINITIONS: AppCommandDefinition[] = [
   {
     id: "view.toolWindow.queryHistory.moveRight",
     label: "Move Right",
-    isEnabled: (context) => context.toolWindows.queryHistory.side !== "right",
+    isEnabled: (context) =>
+      context.toolWindows.queryHistory.floating ||
+      context.toolWindows.queryHistory.side !== "right",
     run: (context) => {
       context.actions.toolWindows.move("queryHistory", "right");
     },
@@ -379,7 +395,9 @@ const APP_COMMAND_DEFINITIONS: AppCommandDefinition[] = [
   {
     id: "view.toolWindow.snippets.moveLeft",
     label: "Move Left",
-    isEnabled: (context) => context.toolWindows.snippets.side !== "left",
+    isEnabled: (context) =>
+      context.toolWindows.snippets.floating ||
+      context.toolWindows.snippets.side !== "left",
     run: (context) => {
       context.actions.toolWindows.move("snippets", "left");
     },
@@ -387,7 +405,9 @@ const APP_COMMAND_DEFINITIONS: AppCommandDefinition[] = [
   {
     id: "view.toolWindow.snippets.moveRight",
     label: "Move Right",
-    isEnabled: (context) => context.toolWindows.snippets.side !== "right",
+    isEnabled: (context) =>
+      context.toolWindows.snippets.floating ||
+      context.toolWindows.snippets.side !== "right",
     run: (context) => {
       context.actions.toolWindows.move("snippets", "right");
     },
@@ -403,7 +423,9 @@ const APP_COMMAND_DEFINITIONS: AppCommandDefinition[] = [
   {
     id: "view.toolWindow.diagnosticsLogs.moveLeft",
     label: "Move Left",
-    isEnabled: (context) => context.toolWindows.diagnosticsLogs.side !== "left",
+    isEnabled: (context) =>
+      context.toolWindows.diagnosticsLogs.floating ||
+      context.toolWindows.diagnosticsLogs.side !== "left",
     run: (context) => {
       context.actions.toolWindows.move("diagnosticsLogs", "left");
     },
@@ -411,7 +433,9 @@ const APP_COMMAND_DEFINITIONS: AppCommandDefinition[] = [
   {
     id: "view.toolWindow.diagnosticsLogs.moveRight",
     label: "Move Right",
-    isEnabled: (context) => context.toolWindows.diagnosticsLogs.side !== "right",
+    isEnabled: (context) =>
+      context.toolWindows.diagnosticsLogs.floating ||
+      context.toolWindows.diagnosticsLogs.side !== "right",
     run: (context) => {
       context.actions.toolWindows.move("diagnosticsLogs", "right");
     },
@@ -427,7 +451,9 @@ const APP_COMMAND_DEFINITIONS: AppCommandDefinition[] = [
   {
     id: "view.toolWindow.storedVariables.moveLeft",
     label: "Move Left",
-    isEnabled: (context) => context.toolWindows.storedVariables.side !== "left",
+    isEnabled: (context) =>
+      context.toolWindows.storedVariables.floating ||
+      context.toolWindows.storedVariables.side !== "left",
     run: (context) => {
       context.actions.toolWindows.move("storedVariables", "left");
     },
@@ -435,7 +461,9 @@ const APP_COMMAND_DEFINITIONS: AppCommandDefinition[] = [
   {
     id: "view.toolWindow.storedVariables.moveRight",
     label: "Move Right",
-    isEnabled: (context) => context.toolWindows.storedVariables.side !== "right",
+    isEnabled: (context) =>
+      context.toolWindows.storedVariables.floating ||
+      context.toolWindows.storedVariables.side !== "right",
     run: (context) => {
       context.actions.toolWindows.move("storedVariables", "right");
     },

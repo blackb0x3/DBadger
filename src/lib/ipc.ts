@@ -294,6 +294,18 @@ export async function invokeDeleteSecretVariable(ref: string): Promise<void> {
   );
 }
 
+export async function invokeAllowProjectMetadataFiles(
+  projectRootPath: string,
+): Promise<void> {
+  await withInvokeLogging(
+    "allow_project_metadata_files",
+    { projectPath: projectRootPath },
+    async () => {
+      await invoke("allow_project_metadata_files", { projectRootPath });
+    },
+  );
+}
+
 async function withInvokeLogging<T>(
   commandName: string,
   startPayload: LogPayload,

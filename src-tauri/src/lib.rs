@@ -2,7 +2,9 @@ mod database;
 
 use keyring_core::Entry;
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
+use tauri_plugin_fs::FsExt;
 use tauri_plugin_log::{Target, TargetKind};
 use tokio::task::AbortHandle;
 
@@ -15,6 +17,8 @@ use database::{
 static RUNNING_QUERIES: LazyLock<Mutex<HashMap<String, AbortHandle>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 const SECRET_VARIABLE_SERVICE: &str = "DBadger Stored Variables";
+const PROJECT_VARIABLES_FILE_NAME: &str = ".dbadgervars";
+const PROJECT_SNIPPETS_FILE_NAME: &str = ".dbadgersnippets";
 
 #[tauri::command]
 async fn test_connection(
@@ -213,6 +217,50 @@ fn secret_variable_entry(r#ref: &str) -> Result<Entry, CommandError> {
         .map_err(|error| CommandError::new("keychain", anyhow::anyhow!("{error}")))
 }
 
+#[tauri::command]
+fn allow_project_metadata_files(
+    app: tauri::AppHandle,
+    project_root_path: String,
+) -> Result<(), CommandError> {
+    log::info!("allow_project_metadata_files start: project_path={project_root_path}");
+
+    if project_root_path.trim().is_empty() {
+        let error = CommandError {
+            code: "project_metadata_scope".to_string(),
+            message: "Project path is required.".to_string(),
+        };
+        log::warn!(
+            "allow_project_metadata_files failed: project_path={project_root_path}; code={}",
+            error.code
+        );
+        return Err(error);
+    }
+
+    let scope = app.fs_scope();
+    for path in project_metadata_file_paths(&project_root_path) {
+        scope.allow_file(&path).map_err(|error| {
+            CommandError::new(
+                "project_metadata_scope",
+                anyhow::anyhow!(
+                    "Could not allow project metadata file {}: {error}",
+                    path.display()
+                ),
+            )
+        })?;
+    }
+
+    log::info!("allow_project_metadata_files success: project_path={project_root_path}");
+    Ok(())
+}
+
+fn project_metadata_file_paths(project_root_path: impl AsRef<Path>) -> [PathBuf; 2] {
+    let project_root_path = project_root_path.as_ref();
+    [
+        project_root_path.join(PROJECT_VARIABLES_FILE_NAME),
+        project_root_path.join(PROJECT_SNIPPETS_FILE_NAME),
+    ]
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 // Startup cannot return a `Result` through Tauri's generated entry point; a
 // startup failure should terminate loudly instead of leaving a partial app.
@@ -247,8 +295,31 @@ pub fn run() {
             clear_connection_pool,
             set_secret_variable,
             get_secret_variable,
-            delete_secret_variable
+            delete_secret_variable,
+            allow_project_metadata_files
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use super::{
+        project_metadata_file_paths, PROJECT_SNIPPETS_FILE_NAME, PROJECT_VARIABLES_FILE_NAME,
+    };
+
+    #[test]
+    fn project_metadata_file_paths_targets_only_project_dotfiles() {
+        let root = Path::new("/tmp/dbadger-project");
+
+        assert_eq!(
+            project_metadata_file_paths(root),
+            [
+                PathBuf::from("/tmp/dbadger-project").join(PROJECT_VARIABLES_FILE_NAME),
+                PathBuf::from("/tmp/dbadger-project").join(PROJECT_SNIPPETS_FILE_NAME),
+            ]
+        );
+    }
 }

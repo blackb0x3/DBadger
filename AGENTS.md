@@ -47,7 +47,7 @@ Frontend layout:
   `src/lib/queryHistory.ts` own local execution history, result snapshots, and
   redacted query/error previews.
 - `src/components/*ToolWindow*.tsx` and `src/lib/toolWindows.tsx` own docked
-  tool-window presentation and state helpers.
+  and floating tool-window presentation, tab movement, and state helpers.
 - `src/components/SnippetsToolWindow.tsx`, `src/hooks/useSnippets.ts`, and
   `src/lib/snippets.ts` own user-created query snippets. App snippets persist in
   settings; project snippets persist in `.dbadgersnippets`.
@@ -151,16 +151,18 @@ patterns. For any new IPC payload:
 
 ### Preserve settings compatibility
 
-Settings currently migrate through version 11. Version 4 includes dock-scoped
+Settings currently migrate through version 12. Version 4 includes dock-scoped
 tool-window widths rather than per-tool-window widths. Version 5 adds the
 project Find + Replace auto-refresh preference. Version 6 adds diagnostics
 debug console logging settings. Later versions add Query History snapshots,
 docked Diagnostics Logs and Stored Variables defaults/state, app-scoped stored
-variables, and version 11 app-scoped snippets.
+variables, version 11 app-scoped snippets, and version 12 floating tool-window
+modal layout state.
 
 When changing persisted settings:
 
-1. Add a new versioned schema/migration in `src/lib/settingsSchema.ts`.
+1. Add or update versioned normalization/migration in `src/lib/settings.ts`;
+   update `src/lib/settingsSchema.ts` only when the settings UI changes.
 2. Ensure normal saves and exported settings write the new current version.
 3. Update all fixtures/tests that encode persisted state, including query-tab
    and tool-window tests.
@@ -169,18 +171,27 @@ When changing persisted settings:
 
 Project-scoped libraries are separate from app settings. Stored Variables use
 `.dbadgervars`; Snippets use `.dbadgersnippets`. Preserve those file shapes and
-add parser/normalization tests for malformed payloads when changing them.
+add parser/normalization tests for malformed payloads when changing them. These
+project metadata files are hidden dotfiles, so Unix Tauri filesystem scope needs
+literal file allowances for them. Project open, restore, and root rename flows
+must grant scope for only these metadata files before publishing `activeProject`;
+do not replace this with broad hidden-file access without a security review.
 
 Connection storage is separate from settings in the app config
 `dbadger/connections.json` store (`src/lib/connections.ts`, version 1). Preserve
 legacy Azure SQL connection normalization when changing connection shapes.
 
-### Preserve tool-window width semantics
+### Preserve tool-window layout semantics
 
 Tool-window dock state stores one optional width per dock. Switching tools
 within a dock should preserve that dock width. Moving tools between docks should
-keep a sensible width. Changes in this area need regression tests in
-`src/__tests__/toolWindows.test.ts` and, when query tabs are affected,
+keep a sensible width. Floating modal state stores modal geometry, z-order, and
+the tab order for tools grouped into that modal. Dragging tab buttons can move
+tools between left/right docks, move docked tools into floating modals, move
+floating tools back into docks, group tools into existing floating modals, and
+reorder tabs within a dock or modal. Changes in this area need regression tests
+in `src/__tests__/toolWindows.test.ts`,
+`src/__tests__/appMainLayout.test.tsx`, and, when query tabs are affected,
 `src/__tests__/useQueryTabs.test.ts`.
 
 Current tool-window ids are `projectFiles`, `databaseSchemas`, `searchResults`,
@@ -237,8 +248,8 @@ tool-window changes, snippet import/export/save/delete/tab creation, variable
 save/delete/create-missing, Monaco setup, and autocomplete prewarm. Keep payloads
 structured and concise: connection id/name/kind, row limit, query length,
 result-set count, row counts, elapsed time, selected format, command id,
-tool-window id/side/width, snippet id/scope/database kinds/tag count/folder
-presence, and variable scope/count/secret count.
+tool-window id/side/modal id/width/position/size, snippet id/scope/database
+kinds/tag count/folder presence, and variable scope/count/secret count.
 
 Never log passwords, client secrets, tokens, private keys, full Mongo URLs, full
 Neo4j URIs, raw query text, snippet query text, stored variable values, file
@@ -348,7 +359,8 @@ implementation work. Those actions require explicit instruction.
   JSON/graph behavior; preserve multi-result-set behavior.
 - Large results: use deterministic fixtures in `src/__tests__/fixtures/`;
   verify pagination/filtering scope, export completeness, and render stability.
-- Settings/tool windows: migration and dock-width regression tests.
+- Settings/tool windows: migration, dock-width, floating-modal layout, and
+  tab-reordering regression tests.
 - IPC: positive and malformed-payload tests for every IPC result variant.
 - Commands/editor bridge: command registry and bridge tests when changing command
   behavior.
@@ -385,7 +397,7 @@ When a GUI session and database credentials are available, smoke-test:
 - result export
 - settings migration
 - autocomplete
-- tool-window persistence
+- tool-window docking, floating, persistence, and tab reordering
 - query history snapshots
 - snippets import/export and new-tab creation
 - stored variable resolution, missing-parameter prompts, and secret variable

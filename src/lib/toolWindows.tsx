@@ -31,9 +31,11 @@ import {
 import type {
   ToolWindowDockState,
   ToolWindowDefaults,
+  ToolWindowFloatingModalState,
   ToolWindowId,
   ToolWindowLayoutState,
   ToolWindowSide,
+  ToolWindowTabDragSource,
 } from "../types";
 
 const LEGACY_NAVIGATOR_TOOL_WINDOW_ID = "navigator";
@@ -50,7 +52,22 @@ const TOOL_WINDOW_ID_SET = new Set<ToolWindowId>(TOOL_WINDOW_IDS);
 
 const TOOL_WINDOW_MIN_WIDTH = 220;
 const TOOL_WINDOW_MAX_WIDTH = 640;
+const TOOL_WINDOW_MODAL_MIN_WIDTH = 260;
+const TOOL_WINDOW_MODAL_MIN_HEIGHT = 180;
+const TOOL_WINDOW_MODAL_DEFAULT_WIDTH = 360;
+const TOOL_WINDOW_MODAL_DEFAULT_HEIGHT = 420;
+const TOOL_WINDOW_MODAL_MAX_WIDTH = 960;
+const TOOL_WINDOW_MODAL_MAX_HEIGHT = 900;
 const LEGACY_NAVIGATOR_REFERENCE_WIDTH = 1600;
+
+export interface ToolWindowFloatingModalGeometry {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export type ToolWindowTabPlacement = "before" | "after";
 
 export interface ToolWindowRenderContext {
   projectFiles: ProjectFilesToolWindowProps;
@@ -210,6 +227,7 @@ export function createDefaultToolWindowLayout(
       order: [...rightOrder],
       width: undefined,
     },
+    floatingModals: [],
     openIds: [...openIds],
   };
 }
@@ -243,6 +261,9 @@ export function normalizeToolWindowLayoutState(
   const input = migrateLegacyNavigatorToolWindow(value);
   const defaultLayout = createBareToolWindowLayout();
   const defaultOpenIds = createDefaultToolWindowLayout(defaults).openIds;
+  const openIds = Array.isArray(input.openIds)
+    ? normalizeToolWindowIdList(input.openIds)
+    : [...defaultOpenIds];
 
   const leftDock = normalizeToolWindowDockState(
     input.leftDock,
@@ -259,6 +280,12 @@ export function normalizeToolWindowLayoutState(
     assignedIds.add(id);
   }
 
+  const floatingModals = normalizeFloatingModals(
+    input.floatingModals,
+    assignedIds,
+    openIds,
+  );
+
   for (const id of TOOL_WINDOW_IDS) {
     if (assignedIds.has(id)) {
       continue;
@@ -269,10 +296,6 @@ export function normalizeToolWindowLayoutState(
     targetDock.push(id);
     assignedIds.add(id);
   }
-
-  const openIds = Array.isArray(input.openIds)
-    ? normalizeToolWindowIdList(input.openIds)
-    : [...defaultOpenIds];
 
   const normalizedLeftDock = finalizeToolWindowDockState(leftDock, openIds);
   const normalizedRightDock = finalizeToolWindowDockState(
@@ -286,6 +309,7 @@ export function normalizeToolWindowLayoutState(
   return {
     leftDock: normalizedLeftDock,
     rightDock: normalizedRightDock,
+    floatingModals: finalizeFloatingModals(floatingModals, openIds),
     openIds,
   };
 }
@@ -305,13 +329,22 @@ export function openToolWindow(
   id: ToolWindowId,
   defaults: ToolWindowDefaults = DEFAULT_TOOL_WINDOW_DEFAULTS,
 ): ToolWindowLayoutState {
-  const dockSide = getToolWindowSide(layout, id) ?? defaults[id].defaultSide;
   const next = cloneToolWindowLayout(layout);
 
   if (!next.openIds.includes(id)) {
     next.openIds.push(id);
   }
 
+  const floatingModal = next.floatingModals.find((modal) =>
+    modal.order.includes(id),
+  );
+  if (floatingModal) {
+    floatingModal.activeId = id;
+    floatingModal.zIndex = nextFloatingZIndex(next);
+    return normalizeToolWindowLayoutState(next, defaults);
+  }
+
+  const dockSide = getToolWindowSide(layout, id) ?? defaults[id].defaultSide;
   ensureToolWindowDocked(next, id, dockSide);
   getDockState(next, dockSide).activeId = id;
 
@@ -330,6 +363,13 @@ export function closeToolWindow(
     const dock = getDockState(next, side);
     if (dock.activeId === id) {
       dock.activeId = dock.order.find((entry) => next.openIds.includes(entry));
+    }
+  }
+
+  for (const modal of next.floatingModals) {
+    modal.order = modal.order.filter((entry) => entry !== id);
+    if (modal.activeId === id) {
+      modal.activeId = modal.order.find((entry) => next.openIds.includes(entry));
     }
   }
 
@@ -354,6 +394,8 @@ export function moveToolWindow(
       );
     }
   }
+
+  removeToolWindowFromFloatingModals(next, id);
 
   ensureToolWindowDocked(next, id, side);
 
@@ -396,6 +438,24 @@ export function setActiveToolWindow(
   };
 }
 
+export function setActiveFloatingToolWindow(
+  layout: ToolWindowLayoutState,
+  modalId: string,
+  id: ToolWindowId,
+): ToolWindowLayoutState {
+  const next = cloneToolWindowLayout(layout);
+  const modal = next.floatingModals.find((entry) => entry.id === modalId);
+
+  if (!modal || !modal.order.includes(id) || !next.openIds.includes(id)) {
+    return layout;
+  }
+
+  modal.activeId = id;
+  modal.zIndex = nextFloatingZIndex(next);
+
+  return normalizeToolWindowLayoutState(next);
+}
+
 export function commitToolWindowWidth(
   layout: ToolWindowLayoutState,
   id: ToolWindowId,
@@ -419,6 +479,186 @@ export function commitToolWindowWidth(
   };
 }
 
+export function createFloatingToolWindowModal(
+  layout: ToolWindowLayoutState,
+  id: ToolWindowId,
+  modalId: string,
+  geometry: Partial<ToolWindowFloatingModalGeometry> = {},
+): ToolWindowLayoutState {
+  const next = cloneToolWindowLayout(layout);
+  removeToolWindowFromDocks(next, id);
+  removeToolWindowFromFloatingModals(next, id);
+
+  if (!next.openIds.includes(id)) {
+    next.openIds.push(id);
+  }
+
+  next.floatingModals.push({
+    id: normalizeModalId(modalId),
+    activeId: id,
+    order: [id],
+    x: normalizeModalCoordinate(geometry.x, 80),
+    y: normalizeModalCoordinate(geometry.y, 72),
+    width: normalizeModalWidth(geometry.width),
+    height: normalizeModalHeight(geometry.height),
+    zIndex: nextFloatingZIndex(next),
+  });
+
+  return normalizeToolWindowLayoutState(next);
+}
+
+export function moveToolWindowToFloatingModal(
+  layout: ToolWindowLayoutState,
+  id: ToolWindowId,
+  modalId: string,
+): ToolWindowLayoutState {
+  const next = cloneToolWindowLayout(layout);
+  const modal = next.floatingModals.find((entry) => entry.id === modalId);
+
+  if (!modal) {
+    return layout;
+  }
+
+  removeToolWindowFromDocks(next, id);
+  removeToolWindowFromFloatingModals(next, id);
+
+  if (!next.openIds.includes(id)) {
+    next.openIds.push(id);
+  }
+
+  modal.order.push(id);
+  modal.activeId = id;
+  modal.zIndex = nextFloatingZIndex(next);
+
+  return normalizeToolWindowLayoutState(next);
+}
+
+export function reorderToolWindowTab(
+  layout: ToolWindowLayoutState,
+  source: ToolWindowTabDragSource,
+  id: ToolWindowId,
+  targetId: ToolWindowId,
+  placement: ToolWindowTabPlacement,
+): ToolWindowLayoutState {
+  if (id === targetId) {
+    return layout;
+  }
+
+  const next = cloneToolWindowLayout(layout);
+  const container = getToolWindowOrderContainer(next, source);
+
+  if (!container || !container.order.includes(id) || !container.order.includes(targetId)) {
+    return layout;
+  }
+
+  const reordered = reorderToolWindowIds(container.order, id, targetId, placement);
+  if (reordered === container.order) {
+    return layout;
+  }
+
+  container.order = reordered;
+  container.activeId = id;
+
+  if (source.kind === "floating") {
+    const modal = next.floatingModals.find((entry) => entry.id === source.modalId);
+    if (modal) {
+      modal.zIndex = nextFloatingZIndex(next);
+    }
+  }
+
+  return normalizeToolWindowLayoutState(next);
+}
+
+export function moveFloatingToolWindowModal(
+  layout: ToolWindowLayoutState,
+  modalId: string,
+  x: number,
+  y: number,
+): ToolWindowLayoutState {
+  const next = cloneToolWindowLayout(layout);
+  const modal = next.floatingModals.find((entry) => entry.id === modalId);
+
+  if (!modal) {
+    return layout;
+  }
+
+  modal.x = normalizeModalCoordinate(x, modal.x);
+  modal.y = normalizeModalCoordinate(y, modal.y);
+  modal.zIndex = nextFloatingZIndex(next);
+
+  return normalizeToolWindowLayoutState(next);
+}
+
+export function resizeFloatingToolWindowModal(
+  layout: ToolWindowLayoutState,
+  modalId: string,
+  geometry: ToolWindowFloatingModalGeometry,
+): ToolWindowLayoutState {
+  const next = cloneToolWindowLayout(layout);
+  const modal = next.floatingModals.find((entry) => entry.id === modalId);
+
+  if (!modal) {
+    return layout;
+  }
+
+  modal.x = normalizeModalCoordinate(geometry.x, modal.x);
+  modal.y = normalizeModalCoordinate(geometry.y, modal.y);
+  modal.width = normalizeModalWidth(geometry.width);
+  modal.height = normalizeModalHeight(geometry.height);
+  modal.zIndex = nextFloatingZIndex(next);
+
+  return normalizeToolWindowLayoutState(next);
+}
+
+export function raiseFloatingToolWindowModal(
+  layout: ToolWindowLayoutState,
+  modalId: string,
+): ToolWindowLayoutState {
+  const next = cloneToolWindowLayout(layout);
+  const modal = next.floatingModals.find((entry) => entry.id === modalId);
+
+  if (!modal) {
+    return layout;
+  }
+
+  modal.zIndex = nextFloatingZIndex(next);
+  return normalizeToolWindowLayoutState(next);
+}
+
+export function dockFloatingToolWindowModal(
+  layout: ToolWindowLayoutState,
+  modalId: string,
+  side: ToolWindowSide,
+): ToolWindowLayoutState {
+  const next = cloneToolWindowLayout(layout);
+  const modal = next.floatingModals.find((entry) => entry.id === modalId);
+
+  if (!modal) {
+    return layout;
+  }
+
+  const visibleModalIds = modal.order.filter((id) => next.openIds.includes(id));
+  next.floatingModals = next.floatingModals.filter((entry) => entry.id !== modalId);
+
+  const dock = getDockState(next, side);
+  for (const id of visibleModalIds) {
+    removeToolWindowFromDocks(next, id);
+    if (!dock.order.includes(id)) {
+      dock.order.push(id);
+    }
+  }
+
+  const activeId =
+    modal.activeId && visibleModalIds.includes(modal.activeId)
+      ? modal.activeId
+      : visibleModalIds[0];
+  if (activeId) {
+    dock.activeId = activeId;
+  }
+
+  return normalizeToolWindowLayoutState(next);
+}
+
 export function getToolWindowSide(
   layout: ToolWindowLayoutState,
   id: ToolWindowId,
@@ -432,6 +672,13 @@ export function getToolWindowSide(
   }
 
   return undefined;
+}
+
+export function isToolWindowFloating(
+  layout: ToolWindowLayoutState,
+  id: ToolWindowId,
+) {
+  return layout.floatingModals.some((modal) => modal.order.includes(id));
 }
 
 export function getOpenToolWindowIdsForSide(
@@ -513,6 +760,7 @@ function createBareToolWindowLayout(): ToolWindowLayoutState {
       order: [],
       width: undefined,
     },
+    floatingModals: [],
     openIds: [],
   };
 }
@@ -569,6 +817,88 @@ function finalizeToolWindowDockState(
   };
 }
 
+function normalizeFloatingModals(
+  value: unknown,
+  assignedIds: Set<ToolWindowId>,
+  openIds: ToolWindowId[],
+): ToolWindowFloatingModalState[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const modalIds = new Set<string>();
+  const modals: ToolWindowFloatingModalState[] = [];
+
+  for (const entry of value) {
+    if (!isRecord(entry)) {
+      continue;
+    }
+
+    const id = normalizeOptionalNonEmptyString(entry.id);
+    if (!id || modalIds.has(id)) {
+      continue;
+    }
+
+    const order = Array.isArray(entry.order)
+      ? normalizeToolWindowIdList(entry.order).filter((toolWindowId) => {
+          if (!openIds.includes(toolWindowId)) {
+            return false;
+          }
+
+          if (assignedIds.has(toolWindowId)) {
+            return false;
+          }
+
+          assignedIds.add(toolWindowId);
+          return true;
+        })
+      : [];
+
+    if (order.length === 0) {
+      continue;
+    }
+
+    modalIds.add(id);
+    modals.push({
+      id,
+      activeId:
+        isToolWindowId(entry.activeId) && order.includes(entry.activeId)
+          ? entry.activeId
+          : order[0],
+      order,
+      x: normalizeModalCoordinate(entry.x, 80),
+      y: normalizeModalCoordinate(entry.y, 72),
+      width: normalizeModalWidth(entry.width),
+      height: normalizeModalHeight(entry.height),
+      zIndex: normalizeModalZIndex(entry.zIndex),
+    });
+  }
+
+  return modals;
+}
+
+function finalizeFloatingModals(
+  modals: ToolWindowFloatingModalState[],
+  openIds: ToolWindowId[],
+): ToolWindowFloatingModalState[] {
+  return modals.flatMap((modal) => {
+    const order = modal.order.filter((id) => openIds.includes(id));
+
+    if (order.length === 0) {
+      return [];
+    }
+
+    return [{
+      ...modal,
+      activeId:
+        modal.activeId && order.includes(modal.activeId)
+          ? modal.activeId
+          : order[0],
+      order,
+    }];
+  });
+}
+
 function normalizeToolWindowIdList(value: unknown[]): ToolWindowId[] {
   const seen = new Set<ToolWindowId>();
   const ids: ToolWindowId[] = [];
@@ -611,6 +941,10 @@ function cloneToolWindowLayout(
       order: [...layout.rightDock.order],
       width: layout.rightDock.width,
     },
+    floatingModals: (layout.floatingModals ?? []).map((modal) => ({
+      ...modal,
+      order: [...modal.order],
+    })),
     openIds: [...layout.openIds],
   };
 }
@@ -620,6 +954,120 @@ function getDockState(
   side: ToolWindowSide,
 ): ToolWindowDockState {
   return side === "left" ? layout.leftDock : layout.rightDock;
+}
+
+function getToolWindowOrderContainer(
+  layout: ToolWindowLayoutState,
+  source: ToolWindowTabDragSource,
+): ToolWindowDockState | ToolWindowFloatingModalState | undefined {
+  if (source.kind === "dock") {
+    return getDockState(layout, source.side);
+  }
+
+  return layout.floatingModals.find((entry) => entry.id === source.modalId);
+}
+
+function reorderToolWindowIds(
+  order: ToolWindowId[],
+  id: ToolWindowId,
+  targetId: ToolWindowId,
+  placement: ToolWindowTabPlacement,
+) {
+  const currentIndex = order.indexOf(id);
+  const targetIndex = order.indexOf(targetId);
+
+  if (currentIndex === -1 || targetIndex === -1) {
+    return order;
+  }
+
+  const next = order.filter((entry) => entry !== id);
+  const targetIndexAfterRemoval = next.indexOf(targetId);
+  const insertIndex =
+    placement === "before" ? targetIndexAfterRemoval : targetIndexAfterRemoval + 1;
+
+  next.splice(insertIndex, 0, id);
+  return arraysEqual(next, order) ? order : next;
+}
+
+function arraysEqual<T>(left: T[], right: T[]) {
+  return left.length === right.length && left.every((entry, index) => entry === right[index]);
+}
+
+function removeToolWindowFromDocks(layout: ToolWindowLayoutState, id: ToolWindowId) {
+  for (const side of ["left", "right"] as const) {
+    const dock = getDockState(layout, side);
+    dock.order = dock.order.filter((entry) => entry !== id);
+    if (dock.activeId === id) {
+      dock.activeId = dock.order.find((entry) => layout.openIds.includes(entry));
+    }
+  }
+}
+
+function removeToolWindowFromFloatingModals(
+  layout: ToolWindowLayoutState,
+  id: ToolWindowId,
+) {
+  for (const modal of layout.floatingModals) {
+    modal.order = modal.order.filter((entry) => entry !== id);
+    if (modal.activeId === id) {
+      modal.activeId = modal.order.find((entry) => layout.openIds.includes(entry));
+    }
+  }
+}
+
+function nextFloatingZIndex(layout: ToolWindowLayoutState) {
+  return Math.max(0, ...layout.floatingModals.map((modal) => modal.zIndex)) + 1;
+}
+
+function normalizeModalId(value: string) {
+  return value.trim().length > 0 ? value.trim() : `floating-${Date.now()}`;
+}
+
+function normalizeOptionalNonEmptyString(value: unknown) {
+  return typeof value === "string" && value.trim().length > 0
+    ? value.trim()
+    : undefined;
+}
+
+function normalizeModalCoordinate(value: unknown, fallback: number) {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.max(0, Math.round(value))
+    : fallback;
+}
+
+function normalizeModalWidth(value: unknown) {
+  return normalizeIntegerInRange(
+    value,
+    TOOL_WINDOW_MODAL_MIN_WIDTH,
+    TOOL_WINDOW_MODAL_MAX_WIDTH,
+    TOOL_WINDOW_MODAL_DEFAULT_WIDTH,
+  );
+}
+
+function normalizeModalHeight(value: unknown) {
+  return normalizeIntegerInRange(
+    value,
+    TOOL_WINDOW_MODAL_MIN_HEIGHT,
+    TOOL_WINDOW_MODAL_MAX_HEIGHT,
+    TOOL_WINDOW_MODAL_DEFAULT_HEIGHT,
+  );
+}
+
+function normalizeModalZIndex(value: unknown) {
+  return normalizeIntegerInRange(value, 1, 10000, 1);
+}
+
+function normalizeIntegerInRange(
+  value: unknown,
+  min: number,
+  max: number,
+  fallback: number,
+) {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return fallback;
+  }
+
+  return Math.min(Math.max(Math.round(value), min), max);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
