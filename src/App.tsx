@@ -34,6 +34,7 @@ import {
 import {
   getConnectionForQueryTab,
   getDatabaseKindForQueryTab,
+  getMongoSchemaDefaultQuery,
   isFileQueryTab,
   isQueryTabDirty,
 } from "./lib/query";
@@ -48,6 +49,7 @@ import type {
   ToolWindowLayoutState,
   ToolWindowSide,
 } from "./types";
+import { extractErrorMessage } from "./types";
 import type { QueryHistoryEntry, QuerySnippet } from "./types";
 import type { SnippetScope } from "./components/SnippetsToolWindow";
 import type { ToolWindowRenderContext } from "./lib/toolWindows";
@@ -209,9 +211,51 @@ function App() {
   );
 
   const handleCreateNewQueryTab = useCallback((databaseKind: DatabaseKind) => {
-    addTab({ databaseKind });
+    if (databaseKind !== "mongodb") {
+      addTab({ databaseKind });
+      setIsNewQueryTabOpen(false);
+      return;
+    }
+
+    const activeConnection = connections.find(
+      (connection) => connection.id === activeConnectionId && connection.kind === "mongodb",
+    );
+    const connection = activeConnection ??
+      connections.find((entry) => entry.kind === "mongodb");
+
+    if (!connection) {
+      addTab({ databaseKind });
+      setIsNewQueryTabOpen(false);
+      return;
+    }
+
+    setActiveConnectionId(connection.id);
+    void getMongoSchemaDefaultQuery(connection, handleLoadSchema)
+      .then((query) => {
+        addTab({ databaseKind, connectionId: connection.id, query });
+      })
+      .catch((error) => {
+        logger.warn("queryTab.mongoSchemaDefault.failed", {
+          connectionId: connection.id,
+          error,
+        });
+        pushToast({
+          tone: "info",
+          title: "Using the default MongoDB query",
+          message: extractErrorMessage(error),
+        });
+        addTab({ databaseKind, connectionId: connection.id });
+      });
     setIsNewQueryTabOpen(false);
-  }, [addTab, setIsNewQueryTabOpen]);
+  }, [
+    activeConnectionId,
+    addTab,
+    connections,
+    handleLoadSchema,
+    pushToast,
+    setActiveConnectionId,
+    setIsNewQueryTabOpen,
+  ]);
 
   const persistScratchpadsBeforeClose = useCallback(() => {
     return saveSettingsPatch({

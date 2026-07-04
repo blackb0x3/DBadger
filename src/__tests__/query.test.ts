@@ -8,6 +8,7 @@ import {
   getDefaultQueryForQueryTab,
   getLanguageForConnection,
   getLanguageForQueryTab,
+  getMongoSchemaDefaultQuery,
   isFileQueryTab,
   isQueryTabDirty,
   makeScratchpadSession,
@@ -15,7 +16,7 @@ import {
   makeQueryTab,
   restoreScratchpadTab,
 } from "../lib/query";
-import type { ConnectionConfig } from "../types";
+import type { ConnectionConfig, SchemaNode } from "../types";
 
 function pgConn(name = "Dev"): ConnectionConfig {
   return {
@@ -28,6 +29,31 @@ function pgConn(name = "Dev"): ConnectionConfig {
     username: "user",
     password: "pass",
     ssl: false,
+  };
+}
+
+function mongoConn(database?: string): ConnectionConfig {
+  return {
+    id: "mongo-1",
+    name: "Mongo",
+    kind: "mongodb",
+    connectionString: "mongodb://localhost:27017",
+    ...(database ? { database } : {}),
+  };
+}
+
+function schemaNode(
+  label: string,
+  kind: SchemaNode["kind"],
+  path: string[],
+  leaf = false,
+): SchemaNode {
+  return {
+    id: path.join(":"),
+    label,
+    kind,
+    leaf,
+    path,
   };
 }
 
@@ -244,6 +270,139 @@ describe("getDefaultQuery", () => {
 
   it("returns a SQL query for undefined connection", () => {
     expect(getDefaultQuery(undefined)).toContain("SELECT");
+  });
+});
+
+describe("getMongoSchemaDefaultQuery", () => {
+  it("uses the configured database, first collection, and first sampled field", async () => {
+    const analytics = schemaNode("analytics", "database", ["analytics"]);
+    const products = schemaNode("products", "collection", ["analytics", "products"]);
+    const sku = schemaNode("Sku", "field", ["analytics", "products", "Sku"], true);
+
+    const query = await getMongoSchemaDefaultQuery(
+      mongoConn("analytics"),
+      async (_connection, node) => {
+        if (!node) {
+          return [
+            schemaNode("archive", "database", ["archive"]),
+            analytics,
+          ];
+        }
+        if (node === analytics) {
+          return [products];
+        }
+        if (node === products) {
+          return [sku];
+        }
+        return [];
+      },
+    );
+
+    expect(JSON.parse(query)).toEqual({
+      database: "analytics",
+      collection: "products",
+      operation: "find",
+      filter: {
+        Sku: { $param: "sku" },
+      },
+      limit: 25,
+    });
+  });
+
+  it("falls back to the first database when no configured database exists", async () => {
+    const archive = schemaNode("archive", "database", ["archive"]);
+    const events = schemaNode("events", "collection", ["archive", "events"]);
+    const eventId = schemaNode("eventId", "field", ["archive", "events", "eventId"], true);
+
+    const query = await getMongoSchemaDefaultQuery(
+      mongoConn(),
+      async (_connection, node) => {
+        if (!node) {
+          return [archive];
+        }
+        if (node === archive) {
+          return [events];
+        }
+        if (node === events) {
+          return [eventId];
+        }
+        return [];
+      },
+    );
+
+    expect(JSON.parse(query)).toMatchObject({
+      database: "archive",
+      collection: "events",
+      filter: {
+        eventId: { $param: "event_id" },
+      },
+    });
+  });
+
+  it("sanitizes nested field paths into stored-variable placeholder names", async () => {
+    const app = schemaNode("app", "database", ["app"]);
+    const users = schemaNode("users", "collection", ["app", "users"]);
+    const email = schemaNode(
+      "profile.email",
+      "field",
+      ["app", "users", "profile.email"],
+      true,
+    );
+
+    const query = await getMongoSchemaDefaultQuery(
+      mongoConn("app"),
+      async (_connection, node) => {
+        if (!node) {
+          return [app];
+        }
+        if (node === app) {
+          return [users];
+        }
+        if (node === users) {
+          return [email];
+        }
+        return [];
+      },
+    );
+
+    expect(JSON.parse(query)).toMatchObject({
+      filter: {
+        "profile.email": { $param: "profile_email" },
+      },
+    });
+  });
+
+  it("keeps an empty filter when no sampled fields are available", async () => {
+    const app = schemaNode("app", "database", ["app"]);
+    const logs = schemaNode("logs", "collection", ["app", "logs"]);
+
+    const query = await getMongoSchemaDefaultQuery(
+      mongoConn("app"),
+      async (_connection, node) => {
+        if (!node) {
+          return [app];
+        }
+        if (node === app) {
+          return [logs];
+        }
+        return [];
+      },
+    );
+
+    expect(JSON.parse(query)).toMatchObject({
+      database: "app",
+      collection: "logs",
+      filter: {},
+    });
+  });
+
+  it("rejects when schema data cannot identify a collection", async () => {
+    await expect(
+      getMongoSchemaDefaultQuery(
+        mongoConn("app"),
+        async () => [schemaNode("app", "database", ["app"])],
+      ),
+    ).rejects.toThrow("collection");
   });
 });
 

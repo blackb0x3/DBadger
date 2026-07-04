@@ -5,6 +5,7 @@ import type {
   QueryTabSource,
   ScratchpadSession,
   ScratchpadTabSnapshot,
+  SchemaNode,
 } from "../types";
 
 const DEFAULT_SQL_QUERY = `SELECT table_name
@@ -89,6 +90,44 @@ export function getDefaultQueryForDatabaseKind(
     default:
       return DEFAULT_SQL_QUERY;
   }
+}
+
+export async function getMongoSchemaDefaultQuery(
+  connection: ConnectionConfig,
+  loadSchema: (connection: ConnectionConfig, node?: SchemaNode) => Promise<SchemaNode[]>,
+): Promise<string> {
+  if (connection.kind !== "mongodb") {
+    return getDefaultQueryForDatabaseKind(connection.kind);
+  }
+
+  const databases = (await loadSchema(connection))
+    .filter((node) => node.kind === "database");
+  const database = chooseMongoDatabaseNode(connection.database, databases);
+  if (!database) {
+    throw new Error("MongoDB schema did not include a database.");
+  }
+
+  const collections = (await loadSchema(connection, database))
+    .filter((node) => node.kind === "collection");
+  const collection = collections[0];
+  if (!collection) {
+    throw new Error("MongoDB schema did not include a collection.");
+  }
+
+  const fields = (await loadSchema(connection, collection))
+    .filter((node) => node.kind === "field");
+  const fieldName = getMongoFieldName(fields[0]);
+  const filter = fieldName
+    ? { [fieldName]: { $param: makeMongoParameterName(fieldName) } }
+    : {};
+
+  return JSON.stringify({
+    database: database.path[0] ?? database.label,
+    collection: collection.path[1] ?? collection.label,
+    operation: "find",
+    filter,
+    limit: 25,
+  }, null, 2);
 }
 
 export function getConnectionForQueryTab(
@@ -233,4 +272,42 @@ export function databaseLabel(kind: DatabaseKind): string {
 
 export function isDatabaseKind(value: unknown): value is DatabaseKind {
   return SUPPORTED_DATABASE_KINDS.includes(value as DatabaseKind);
+}
+
+function chooseMongoDatabaseNode(
+  configuredDatabase: string | undefined,
+  databases: SchemaNode[],
+) {
+  if (configuredDatabase) {
+    const match = databases.find((node) =>
+      node.label === configuredDatabase || node.path[0] === configuredDatabase
+    );
+    if (match) {
+      return match;
+    }
+  }
+
+  return databases[0];
+}
+
+function getMongoFieldName(field?: SchemaNode) {
+  if (!field) {
+    return undefined;
+  }
+
+  const pathField = field.path[2];
+  const name = (pathField ?? field.label).trim();
+  return name.length > 0 ? name : undefined;
+}
+
+function makeMongoParameterName(fieldName: string) {
+  const normalized = fieldName
+    .trim()
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .replace(/[^A-Za-z0-9_]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .toLowerCase();
+  const name = normalized.length > 0 ? normalized : "value";
+
+  return /^[A-Za-z_]/.test(name) ? name : `_${name}`;
 }
