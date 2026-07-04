@@ -17,7 +17,8 @@ import { configureMonaco } from "../lib/monaco";
 import { logger, redactConnectionMetadata } from "../lib/logger";
 import {
   databaseLabel,
-  getLanguageForConnection,
+  getDatabaseKindForQueryTab,
+  getLanguageForQueryTab,
   isFileQueryTab,
   isQueryTabDirty,
 } from "../lib/query";
@@ -181,6 +182,7 @@ export const QueryTabs = memo(function QueryTabs({
   const completionContextKey = activeTab
     ? `${activeTab.id}:${activeConnection?.id ?? "none"}`
     : "no-active-tab";
+  const activeLanguage = getLanguageForQueryTab(activeTab, connections);
 
   useEffect(() => {
     activeTabRef.current = activeTab;
@@ -276,7 +278,7 @@ export const QueryTabs = memo(function QueryTabs({
     editorInstanceRef.current = editor;
     logger.info("monaco.editor.mounted", {
       tabId: activeTabRef.current?.id,
-      language: getLanguageForConnection(activeConnection),
+      language: activeLanguage,
     });
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
       runActiveQuery();
@@ -342,9 +344,7 @@ export const QueryTabs = memo(function QueryTabs({
           </select>
           <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
             {tabs.map((tab) => {
-              const tabConnection = connections.find(
-                (connection) => connection.id === tab.connectionId,
-              );
+              const tabDatabaseKind = getDatabaseKindForQueryTab(tab, connections);
               const tabIsFile = isFileQueryTab(tab);
               const tabIsEditing = tab.id === editingTabId;
 
@@ -391,8 +391,8 @@ export const QueryTabs = memo(function QueryTabs({
                       {isQueryTabDirty(tab) ? " *" : ""}
                     </span>
                   )}
-                  {tabConnection ? (
-                    <DatabaseIconBadge kind={tabConnection.kind} />
+                  {tabDatabaseKind ? (
+                    <DatabaseIconBadge kind={tabDatabaseKind} />
                   ) : null}
                   <SourceIconBadge kind={tab.source.kind} />
                   {!tabIsEditing ? (
@@ -420,13 +420,14 @@ export const QueryTabs = memo(function QueryTabs({
             type="button"
             className="db-choice-card db-text-secondary shrink-0 rounded-full px-2.5 py-1.5 text-sm transition hover:text-[var(--db-text-primary)]"
             onClick={onAddTab}
+            aria-label="New tab"
             title="New tab"
           >
             +
           </button>
           <span className="db-text-muted hidden shrink-0 text-[10px] uppercase tracking-[0.16em] xl:inline">
             {activeTab
-              ? `${getLanguageForConnection(activeConnection)} · ${activeTabIsFile ? "File" : "Scratchpad"}`
+              ? `${activeLanguage} · ${activeTabIsFile ? "File" : "Scratchpad"}`
               : "No tab open"}
           </span>
           <CompletionPrewarmStatus
@@ -460,7 +461,7 @@ export const QueryTabs = memo(function QueryTabs({
           <Editor
             beforeMount={handleBeforeMount}
             theme={editorTheme}
-            language={getLanguageForConnection(activeConnection)}
+            language={activeLanguage}
             value={activeTab.query}
             onChange={(value) =>
               onUpdateTab(activeTab.id, {

@@ -33,6 +33,7 @@ import {
 } from "./lib/queryHistory";
 import {
   getConnectionForQueryTab,
+  getDatabaseKindForQueryTab,
   isFileQueryTab,
   isQueryTabDirty,
 } from "./lib/query";
@@ -42,6 +43,7 @@ import {
 } from "./lib/settings";
 import { summarizeSnippetForLog } from "./lib/snippets";
 import type {
+  DatabaseKind,
   ToolWindowId,
   ToolWindowLayoutState,
   ToolWindowSide,
@@ -71,6 +73,8 @@ function App() {
     setIsConnectionManagerOpen,
     isKeyboardShortcutsOpen,
     setIsKeyboardShortcutsOpen,
+    isNewQueryTabOpen,
+    setIsNewQueryTabOpen,
     isSettingsOpen,
     setIsSettingsOpen,
     isModalOpen: isAppDialogOpen,
@@ -152,6 +156,10 @@ function App() {
     pushToast,
   });
 
+  const handleRequestNewQueryTab = useCallback(() => {
+    setIsNewQueryTabOpen(true);
+  }, [setIsNewQueryTabOpen]);
+
   const {
     tabs,
     activeTab,
@@ -189,6 +197,7 @@ function App() {
       onFileSaved: (file) =>
         handleTransformSettings((current) => recordRecentFile(current, file)),
       onQueryHistoryEntry: handleQueryHistoryEntry,
+      onRequestNewTab: handleRequestNewQueryTab,
     },
     {
       appVariables: settings.variables.app,
@@ -198,6 +207,11 @@ function App() {
         setStoredVariablesFocusNonce((current) => current + 1),
     },
   );
+
+  const handleCreateNewQueryTab = useCallback((databaseKind: DatabaseKind) => {
+    addTab({ databaseKind });
+    setIsNewQueryTabOpen(false);
+  }, [addTab, setIsNewQueryTabOpen]);
 
   const persistScratchpadsBeforeClose = useCallback(() => {
     return saveSettingsPatch({
@@ -418,9 +432,10 @@ function App() {
     });
     addTab({
       query: entry.query,
+      databaseKind: entry.connectionKind,
       connectionId: connections.some((connection) => connection.id === entry.connectionId)
         ? entry.connectionId
-        : null,
+        : undefined,
     });
   }, [addTab, connections]);
 
@@ -443,7 +458,8 @@ function App() {
     addTab({
       title: snippet.name,
       query: snippet.query,
-      connectionId: matchingConnectionId,
+      databaseKind: snippet.databaseKinds[0],
+      connectionId: matchingConnectionId ?? undefined,
     });
   }, [activeConnectionId, addTab, connections]);
 
@@ -515,7 +531,7 @@ function App() {
     diagnosticsLogs: {},
     storedVariables: {
       activeTab,
-      databaseKind: connections.find((connection) => connection.id === activeTab?.connectionId)?.kind,
+      databaseKind: getDatabaseKindForQueryTab(activeTab, connections),
       appVariables: settings.variables.app,
       projectVariables: storedVariables.projectVariables,
       sessionVariables: storedVariables.sessionVariables,
@@ -820,7 +836,7 @@ function App() {
     isQueryRunning: isActiveTabRunning,
     editorCommands,
     resultsCommands,
-    addTab,
+    addTab: handleRequestNewQueryTab,
     openFilePicker,
     openProject,
     closeProject,
@@ -875,7 +891,7 @@ function App() {
           activeTabId,
           connections,
           onSelectTab: setActiveTabId,
-          onAddTab: addTab,
+          onAddTab: handleRequestNewQueryTab,
           onCloseTab: closeTab,
           onUpdateTab: updateTab,
           onRun: (tabId, query) => {
@@ -937,6 +953,7 @@ function App() {
         isAboutOpen={isAboutOpen}
         isConnectionManagerOpen={isConnectionManagerOpen}
         isKeyboardShortcutsOpen={isKeyboardShortcutsOpen}
+        isNewQueryTabOpen={isNewQueryTabOpen}
         isSettingsOpen={isSettingsOpen}
         queryHistorySnapshotEntry={selectedQueryHistorySnapshotEntry}
         windowCloseConfirmMode={windowCloseConfirmMode}
@@ -945,8 +962,10 @@ function App() {
         onCloseAbout={() => setIsAboutOpen(false)}
         onCloseConnectionManager={() => setIsConnectionManagerOpen(false)}
         onCloseKeyboardShortcuts={() => setIsKeyboardShortcutsOpen(false)}
+        onCloseNewQueryTab={() => setIsNewQueryTabOpen(false)}
         onCloseQueryHistorySnapshot={() => setQueryHistorySnapshotEntryId(null)}
         onCloseSettings={() => setIsSettingsOpen(false)}
+        onCreateNewQueryTab={handleCreateNewQueryTab}
         onSaveSettings={saveSettings}
         onSaveConnection={handleSaveConnection}
         onDeleteConnection={handleDeleteConnection}

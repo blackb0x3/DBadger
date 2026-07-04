@@ -21,6 +21,7 @@ export function useQueryTabs(
     onFileOpened?: (file: { path: string; name: string }) => void;
     onFileSaved?: (file: { path: string; name: string }) => void;
     onQueryHistoryEntry?: (entry: QueryHistoryEntry) => void;
+    onRequestNewTab?: () => void;
   },
   variables?: {
     appVariables: StoredVariable[];
@@ -34,6 +35,7 @@ export function useQueryTabs(
     activeConnectionId,
     settings,
     isModalOpen,
+    callbacks?.onRequestNewTab,
   );
 
   const fileOps = useFileOperations(

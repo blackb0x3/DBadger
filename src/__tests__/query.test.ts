@@ -3,8 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   databaseLabel,
   getConnectionForQueryTab,
+  getDatabaseKindForQueryTab,
   getDefaultQuery,
+  getDefaultQueryForQueryTab,
   getLanguageForConnection,
+  getLanguageForQueryTab,
   isFileQueryTab,
   isQueryTabDirty,
   makeScratchpadSession,
@@ -36,15 +39,16 @@ describe("makeQueryTab", () => {
     expect(tab.savedQuery).toBeUndefined();
   });
 
-  it("includes connection name in title when a connection is given", () => {
+  it("uses global Untitled names when a connection is given", () => {
     const tab = makeQueryTab(2, pgConn("Prod"));
-    expect(tab.title).toBe("Prod 3");
+    expect(tab.title).toBe("Untitled 3");
     expect(tab.connectionId).toBe("pg-1");
+    expect(tab.databaseKind).toBe("postgresql");
   });
 
-  it("falls back to Scratch title without a connection", () => {
+  it("uses global Untitled names without a connection", () => {
     const tab = makeQueryTab(0);
-    expect(tab.title).toBe("Scratch 1");
+    expect(tab.title).toBe("Untitled 1");
     expect(tab.connectionId).toBeUndefined();
   });
 });
@@ -258,6 +262,38 @@ describe("getConnectionForQueryTab", () => {
     const tab = makeQueryTab(0);
 
     expect(getConnectionForQueryTab(tab, [pgConn()])).toBeUndefined();
+  });
+});
+
+describe("query tab database kind helpers", () => {
+  it("uses a selected connection before a persisted tab database kind", () => {
+    const connection = pgConn("App");
+    const tab = {
+      ...makeQueryTab(0, undefined, "mongodb"),
+      connectionId: connection.id,
+    };
+
+    expect(getDatabaseKindForQueryTab(tab, [connection])).toBe("postgresql");
+    expect(getLanguageForQueryTab(tab, [connection])).toBe("sql");
+    expect(getDefaultQueryForQueryTab(tab, [connection])).toContain(
+      "information_schema",
+    );
+  });
+
+  it("uses tab database kind when no connection is selected", () => {
+    const tab = makeQueryTab(0, undefined, "mongodb");
+
+    expect(getDatabaseKindForQueryTab(tab, [])).toBe("mongodb");
+    expect(getLanguageForQueryTab(tab, [])).toBe("json");
+    expect(() => JSON.parse(getDefaultQueryForQueryTab(tab, []))).not.toThrow();
+  });
+
+  it("falls back safely when no tab type is available", () => {
+    const tab = makeQueryTab(0);
+
+    expect(getDatabaseKindForQueryTab(tab, [])).toBeUndefined();
+    expect(getLanguageForQueryTab(tab, [])).toBe("sql");
+    expect(getDefaultQueryForQueryTab(tab, [])).toContain("SELECT");
   });
 });
 

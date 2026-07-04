@@ -254,16 +254,16 @@ export const SETTINGS_TREE: SettingsTreeNode[] = [
         id: "workspace.connections",
         title: "Connections",
         description:
-          "Control how DBadger remembers active connections and assigns them to new tabs.",
-        keywords: ["connection", "remember", "new tab", "active"],
+          "Control how DBadger remembers active connections.",
+        keywords: ["connection", "remember", "active"],
         children: [
           {
             kind: "page",
             id: "workspace.connections.defaults",
             title: "Connection defaults",
             description:
-              "Choose whether the active connection should be remembered and how new query tabs pick a connection.",
-            keywords: ["remember active connection", "new tab connection"],
+              "Choose whether the active connection should be remembered.",
+            keywords: ["remember active connection"],
             sections: [
               {
                 id: "workspace.connections.defaults.restore",
@@ -285,31 +285,6 @@ export const SETTINGS_TREE: SettingsTreeNode[] = [
                         value: false,
                         title: "Pick the first saved connection",
                         description: "Use the first saved connection on startup instead of restoring the previous one.",
-                      },
-                    ],
-                  },
-                ],
-              },
-              {
-                id: "workspace.connections.defaults.new-tab",
-                title: "New tab connection",
-                description: "Choose how a new scratch query tab gets its initial connection.",
-                fields: [
-                  {
-                    kind: "choice",
-                    id: "workspace.connections.defaults.new-tab.value",
-                    label: "New tab connection mode",
-                    path: "workspace.defaultNewTabConnectionMode",
-                    options: [
-                      {
-                        value: "active",
-                        title: "Use active connection",
-                        description: "Assign the current active connection to each new scratch tab.",
-                      },
-                      {
-                        value: "none",
-                        title: "Start without a connection",
-                        description: "Open new scratch tabs unassigned so you choose a connection manually.",
                       },
                     ],
                   },

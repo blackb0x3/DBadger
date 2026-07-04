@@ -37,14 +37,28 @@ const DEFAULT_NEO4J_QUERY = `MATCH (n)
 RETURN n
 LIMIT 25`;
 
+export const SUPPORTED_DATABASE_KINDS: DatabaseKind[] = [
+  "postgresql",
+  "sqlite",
+  "mongodb",
+  "neo4j",
+  "azuresql",
+];
+
 export function getLanguageForConnection(
   connection?: ConnectionConfig,
 ): string {
-  if (!connection) {
+  return getLanguageForDatabaseKind(connection?.kind);
+}
+
+export function getLanguageForDatabaseKind(
+  databaseKind?: DatabaseKind,
+): string {
+  if (!databaseKind) {
     return "sql";
   }
 
-  switch (connection.kind) {
+  switch (databaseKind) {
     case "mongodb":
       return "json";
     case "neo4j":
@@ -55,7 +69,13 @@ export function getLanguageForConnection(
 }
 
 export function getDefaultQuery(connection?: ConnectionConfig): string {
-  switch (connection?.kind) {
+  return getDefaultQueryForDatabaseKind(connection?.kind);
+}
+
+export function getDefaultQueryForDatabaseKind(
+  databaseKind?: DatabaseKind,
+): string {
+  switch (databaseKind) {
     case "sqlite":
       return DEFAULT_SQLITE_QUERY;
     case "mongodb":
@@ -82,15 +102,41 @@ export function getConnectionForQueryTab(
   return connections.find((connection) => connection.id === tab.connectionId);
 }
 
+export function getDatabaseKindForQueryTab(
+  tab: QueryTab | undefined,
+  connections: ConnectionConfig[],
+): DatabaseKind | undefined {
+  const connection = getConnectionForQueryTab(tab, connections);
+  return connection?.kind ?? tab?.databaseKind;
+}
+
+export function getLanguageForQueryTab(
+  tab: QueryTab | undefined,
+  connections: ConnectionConfig[],
+): string {
+  return getLanguageForDatabaseKind(getDatabaseKindForQueryTab(tab, connections));
+}
+
+export function getDefaultQueryForQueryTab(
+  tab: QueryTab | undefined,
+  connections: ConnectionConfig[],
+): string {
+  return getDefaultQueryForDatabaseKind(getDatabaseKindForQueryTab(tab, connections));
+}
+
 export function makeQueryTab(
   tabCount: number,
   connection?: ConnectionConfig,
+  databaseKind?: DatabaseKind,
 ): QueryTab {
+  const effectiveDatabaseKind = connection?.kind ?? databaseKind;
+
   return {
     id: crypto.randomUUID(),
-    title: connection ? `${connection.name} ${tabCount + 1}` : `Scratch ${tabCount + 1}`,
+    title: `Untitled ${tabCount + 1}`,
     connectionId: connection?.id,
-    query: getDefaultQuery(connection),
+    ...(effectiveDatabaseKind ? { databaseKind: effectiveDatabaseKind } : {}),
+    query: getDefaultQueryForDatabaseKind(effectiveDatabaseKind),
     source: { kind: "scratchpad" },
   };
 }
@@ -120,13 +166,21 @@ export function makeScratchpadSession(
 ): ScratchpadSession {
   const scratchpadTabs = tabs
     .filter((tab) => !isFileQueryTab(tab))
-    .map((tab) => ({
-      id: tab.id,
-      title: tab.title,
-      connectionId: tab.connectionId,
-      query: tab.query,
-      variables: tab.variables,
-    }));
+    .map((tab) => {
+      const snapshot: ScratchpadTabSnapshot = {
+        id: tab.id,
+        title: tab.title,
+        connectionId: tab.connectionId,
+        query: tab.query,
+        variables: tab.variables,
+      };
+
+      if (tab.databaseKind) {
+        snapshot.databaseKind = tab.databaseKind;
+      }
+
+      return snapshot;
+    });
   const resolvedActiveTabId =
     activeTabId && scratchpadTabs.some((tab) => tab.id === activeTabId)
       ? activeTabId
@@ -145,6 +199,7 @@ export function restoreScratchpadTab(
     id: snapshot.id,
     title: snapshot.title,
     connectionId: snapshot.connectionId,
+    ...(snapshot.databaseKind ? { databaseKind: snapshot.databaseKind } : {}),
     query: snapshot.query,
     source: { kind: "scratchpad" },
     variables: snapshot.variables,
@@ -174,4 +229,8 @@ export function databaseLabel(kind: DatabaseKind): string {
     case "azuresql":
       return "Azure SQL";
   }
+}
+
+export function isDatabaseKind(value: unknown): value is DatabaseKind {
+  return SUPPORTED_DATABASE_KINDS.includes(value as DatabaseKind);
 }

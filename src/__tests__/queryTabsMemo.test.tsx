@@ -128,6 +128,14 @@ describe("QueryTabs memoization", () => {
     expect(onRun).toHaveBeenCalledWith("tab-1", "select 1;");
   });
 
+  it("requests the new query tab chooser from the plus button", () => {
+    const view = render(<Harness />);
+
+    fireEvent.click(view.getByRole("button", { name: "New tab" }));
+
+    expect(onAddTab).toHaveBeenCalledOnce();
+  });
+
   it("does not rerender when an unrelated result is delivered", () => {
     const view = render(<Harness />);
 

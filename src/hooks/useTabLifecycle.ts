@@ -28,6 +28,7 @@ import type {
   QueryTab,
   ScratchpadSession,
   QueryWorkspaceTab,
+  DatabaseKind,
 } from "../types";
 
 interface TabSwitchSession {
@@ -44,6 +45,7 @@ export interface AddQueryTabOptions {
   title?: string;
   query?: string;
   connectionId?: string | null;
+  databaseKind?: DatabaseKind;
 }
 
 export function useTabLifecycle(
@@ -51,6 +53,7 @@ export function useTabLifecycle(
   activeConnectionId: string | undefined,
   settings: AppSettings,
   isModalOpen: boolean,
+  onRequestNewTab?: () => void,
 ) {
   const [workspaceTabs, setWorkspaceTabs] = useState<QueryWorkspaceTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string>();
@@ -260,7 +263,7 @@ export function useTabLifecycle(
 
     if (!event.shiftKey && event.key.toLowerCase() === "t") {
       event.preventDefault();
-      addTab();
+      onRequestNewTab?.();
       return;
     }
 
@@ -311,9 +314,11 @@ export function useTabLifecycle(
       activeConnectionId,
       settings,
       connectionId: options.connectionId,
+      databaseKind: options.databaseKind,
     });
+    const effectiveDatabaseKind = connection?.kind ?? options.databaseKind;
     const nextTab = {
-      ...makeQueryTab(tabs.length, connection),
+      ...makeQueryTab(tabs.length, connection, effectiveDatabaseKind),
       ...(typeof options.title === "string" && options.title.trim().length > 0
         ? { title: options.title.trim() }
         : {}),
@@ -452,16 +457,22 @@ function resolveNewTabConnection({
   activeConnectionId,
   settings,
   connectionId,
+  databaseKind,
 }: {
   connections: ConnectionConfig[];
   activeConnectionId: string | undefined;
   settings: AppSettings;
   connectionId?: string | null;
+  databaseKind?: DatabaseKind;
 }) {
   if (connectionId !== undefined) {
     return connectionId === null
       ? undefined
       : connections.find((entry) => entry.id === connectionId);
+  }
+
+  if (databaseKind) {
+    return connections.find((entry) => entry.kind === databaseKind);
   }
 
   if (settings.workspace.defaultNewTabConnectionMode !== "active") {

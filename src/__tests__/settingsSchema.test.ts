@@ -100,6 +100,12 @@ describe("settings schema", () => {
     ]);
   });
 
+  it("does not expose the legacy new-tab connection mode field", () => {
+    expect(JSON.stringify(SETTINGS_TREE)).not.toContain(
+      "workspace.defaultNewTabConnectionMode",
+    );
+  });
+
   it("defines appearance selectors as dropdown-backed choice fields", () => {
     const appearance = findSettingsNode(
       SETTINGS_TREE,

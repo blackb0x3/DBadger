@@ -1,6 +1,7 @@
 import { AboutDialog } from "./AboutDialog";
 import { ConnectionManager } from "./ConnectionManager";
 import { KeyboardShortcutsDialog } from "./KeyboardShortcutsDialog";
+import { NewQueryTabDialog } from "./NewQueryTabDialog";
 import { QueryHistorySnapshotDialog } from "./QueryHistorySnapshotDialog";
 import { SettingsPanel } from "./SettingsPanel";
 import { ToastViewport } from "./ToastViewport";
@@ -14,6 +15,7 @@ import type {
   AppToast,
   ConnectionConfig,
   ConnectionTestResult,
+  DatabaseKind,
   QueryHistoryEntry,
 } from "../types";
 
@@ -26,6 +28,7 @@ interface AppDialogsProps {
   isAboutOpen: boolean;
   isConnectionManagerOpen: boolean;
   isKeyboardShortcutsOpen: boolean;
+  isNewQueryTabOpen: boolean;
   isSettingsOpen: boolean;
   queryHistorySnapshotEntry: QueryHistoryEntry | null;
   windowCloseConfirmMode: WindowCloseConfirmMode | null;
@@ -34,8 +37,10 @@ interface AppDialogsProps {
   onCloseAbout: () => void;
   onCloseConnectionManager: () => void;
   onCloseKeyboardShortcuts: () => void;
+  onCloseNewQueryTab: () => void;
   onCloseQueryHistorySnapshot: () => void;
   onCloseSettings: () => void;
+  onCreateNewQueryTab: (kind: DatabaseKind) => void;
   onSaveSettings: (settings: AppSettings) => Promise<boolean>;
   onSaveConnection: (connection: ConnectionConfig) => Promise<void>;
   onDeleteConnection: (connectionId: string) => Promise<void>;
@@ -56,6 +61,7 @@ export function AppDialogs({
   isAboutOpen,
   isConnectionManagerOpen,
   isKeyboardShortcutsOpen,
+  isNewQueryTabOpen,
   isSettingsOpen,
   queryHistorySnapshotEntry,
   windowCloseConfirmMode,
@@ -64,8 +70,10 @@ export function AppDialogs({
   onCloseAbout,
   onCloseConnectionManager,
   onCloseKeyboardShortcuts,
+  onCloseNewQueryTab,
   onCloseQueryHistorySnapshot,
   onCloseSettings,
+  onCreateNewQueryTab,
   onSaveSettings,
   onSaveConnection,
   onDeleteConnection,
@@ -98,6 +106,12 @@ export function AppDialogs({
         open={isKeyboardShortcutsOpen}
         sections={keyboardShortcutSections}
         onClose={onCloseKeyboardShortcuts}
+      />
+      <NewQueryTabDialog
+        open={isNewQueryTabOpen}
+        connections={connections}
+        onSelectDatabaseKind={onCreateNewQueryTab}
+        onClose={onCloseNewQueryTab}
       />
       <AboutDialog
         open={isAboutOpen}

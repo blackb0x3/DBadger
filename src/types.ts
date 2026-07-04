@@ -372,6 +372,7 @@ export interface ScratchpadTabSnapshot {
   id: string;
   title: string;
   connectionId?: string;
+  databaseKind?: DatabaseKind;
   query: string;
   variables?: StoredVariable[];
 }
@@ -425,6 +426,7 @@ export interface QueryTab {
   id: string;
   title: string;
   connectionId?: string;
+  databaseKind?: DatabaseKind;
   query: string;
   source: QueryTabSource;
   savedQuery?: string;

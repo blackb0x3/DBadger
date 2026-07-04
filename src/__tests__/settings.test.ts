@@ -930,11 +930,13 @@ describe("loadAppSettings", () => {
               tabs: [
                 {
                   title: "",
+                  databaseKind: "bogus",
                   query: 123,
                 },
                 {
                   id: "scratch-2",
                   title: "Saved",
+                  databaseKind: "mongodb",
                   query: "select 2;",
                 },
                 {
@@ -965,6 +967,7 @@ describe("loadAppSettings", () => {
           id: "scratch-2",
           title: "Saved",
           connectionId: undefined,
+          databaseKind: "mongodb",
           query: "select 2;",
           variables: [],
         },

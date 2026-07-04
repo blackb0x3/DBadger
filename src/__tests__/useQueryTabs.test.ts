@@ -180,6 +180,23 @@ const sqliteConnections: ConnectionConfig[] = [
   },
 ];
 
+const mixedConnections: ConnectionConfig[] = [
+  postgresConnections[0]!,
+  {
+    id: "mongo-1",
+    name: "Analytics Mongo",
+    kind: "mongodb",
+    connectionString: "mongodb://localhost:27017",
+    database: "analytics",
+  },
+  {
+    id: "mongo-2",
+    name: "Archive Mongo",
+    kind: "mongodb",
+    connectionString: "mongodb://localhost:27018",
+  },
+];
+
 const azureSqlConnections: ConnectionConfig[] = [
   {
     id: "azure-1",
@@ -331,6 +348,141 @@ describe("useQueryTabs", () => {
     expect(tabs).toHaveLength(1);
     expect(activeTabId).toBe(tabs[0]?.id);
     expect(tabs[0]?.source.kind).toBe("scratchpad");
+    expect(tabs[0]?.title).toBe("Untitled 1");
+
+    act(() => root.unmount());
+  });
+
+  it("addTab creates ordinary scratchpad names globally", () => {
+    let tabs: ReturnType<typeof useQueryTabs>["tabs"] = [];
+    let addTab!: () => void;
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        NO_CONNECTIONS,
+        undefined,
+        undefined,
+        settings,
+        noopToast,
+        false,
+      );
+      tabs = r.tabs;
+      addTab = r.addTab;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+
+    act(() => addTab());
+    act(() => addTab());
+
+    expect(tabs.map((tab) => tab.title)).toEqual(["Untitled 1", "Untitled 2"]);
+
+    act(() => root.unmount());
+  });
+
+  it("Ctrl+T requests the new-tab chooser instead of creating a tab directly", () => {
+    const onRequestNewTab = vi.fn();
+    let tabs: ReturnType<typeof useQueryTabs>["tabs"] = [];
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        NO_CONNECTIONS,
+        undefined,
+        undefined,
+        settings,
+        noopToast,
+        false,
+        { onRequestNewTab },
+      );
+      tabs = r.tabs;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "t",
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+
+    expect(onRequestNewTab).toHaveBeenCalledOnce();
+    expect(tabs).toHaveLength(0);
+
+    act(() => root.unmount());
+  });
+
+  it("addTab with databaseKind chooses the first matching connection and typed default query", () => {
+    let tabs: ReturnType<typeof useQueryTabs>["tabs"] = [];
+    let addTab!: ReturnType<typeof useQueryTabs>["addTab"];
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        mixedConnections,
+        undefined,
+        undefined,
+        settings,
+        noopToast,
+        false,
+      );
+      tabs = r.tabs;
+      addTab = r.addTab;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+
+    act(() => addTab({ databaseKind: "mongodb" }));
+
+    expect(tabs[0]).toMatchObject({
+      title: "Untitled 1",
+      connectionId: "mongo-1",
+      databaseKind: "mongodb",
+      source: { kind: "scratchpad" },
+    });
+    expect(() => JSON.parse(tabs[0]?.query ?? "")).not.toThrow();
+
+    act(() => root.unmount());
+  });
+
+  it("addTab with an unmatched databaseKind creates an unconnected typed tab", () => {
+    let tabs: ReturnType<typeof useQueryTabs>["tabs"] = [];
+    let addTab!: ReturnType<typeof useQueryTabs>["addTab"];
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        postgresConnections,
+        undefined,
+        undefined,
+        settings,
+        noopToast,
+        false,
+      );
+      tabs = r.tabs;
+      addTab = r.addTab;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+
+    act(() => addTab({ databaseKind: "neo4j" }));
+
+    expect(tabs[0]).toMatchObject({
+      connectionId: undefined,
+      databaseKind: "neo4j",
+      query: expect.stringContaining("MATCH"),
+      source: { kind: "scratchpad" },
+    });
 
     act(() => root.unmount());
   });
@@ -366,6 +518,45 @@ describe("useQueryTabs", () => {
       connectionId: "conn-1",
       query: "SELECT * FROM history",
       source: { kind: "scratchpad" },
+    });
+
+    act(() => root.unmount());
+  });
+
+  it("addTab keeps explicit title and query overrides", () => {
+    let tabs: ReturnType<typeof useQueryTabs>["tabs"] = [];
+    let addTab!: ReturnType<typeof useQueryTabs>["addTab"];
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        mixedConnections,
+        undefined,
+        undefined,
+        settings,
+        noopToast,
+        false,
+      );
+      tabs = r.tabs;
+      addTab = r.addTab;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+
+    act(() =>
+      addTab({
+        title: "Monthly Revenue",
+        query: "SELECT 1;",
+        databaseKind: "mongodb",
+      }),
+    );
+
+    expect(tabs[0]).toMatchObject({
+      title: "Monthly Revenue",
+      query: "SELECT 1;",
+      connectionId: "mongo-1",
+      databaseKind: "mongodb",
     });
 
     act(() => root.unmount());
@@ -481,6 +672,47 @@ describe("useQueryTabs", () => {
     expect(activeTabId).toBe("t1");
 
     act(() => root.unmount());
+  });
+
+  it("scratchpad session save and restore preserves databaseKind", () => {
+    let tabs: ReturnType<typeof useQueryTabs>["tabs"] = [];
+    let addTab!: ReturnType<typeof useQueryTabs>["addTab"];
+    let getSession!: ReturnType<typeof useQueryTabs>["getScratchpadSession"];
+    let restore!: ReturnType<typeof useQueryTabs>["restoreScratchpadSession"];
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        NO_CONNECTIONS,
+        undefined,
+        undefined,
+        settings,
+        noopToast,
+        false,
+      );
+      tabs = r.tabs;
+      addTab = r.addTab;
+      getSession = r.getScratchpadSession;
+      restore = r.restoreScratchpadSession;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+
+    act(() => addTab({ databaseKind: "mongodb" }));
+    const session = getSession();
+
+    expect(session.tabs[0]).toMatchObject({ databaseKind: "mongodb" });
+
+    act(() => root.unmount());
+
+    const nextRoot = createRoot(container);
+    act(() => nextRoot.render(createElement(Wrapper)));
+    act(() => restore(session));
+
+    expect(tabs[0]).toMatchObject({ databaseKind: "mongodb" });
+
+    act(() => nextRoot.unmount());
   });
 
   it("restoreScratchpadSession is a no-op when tabs already exist", () => {

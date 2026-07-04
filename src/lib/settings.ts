@@ -16,6 +16,7 @@ import {
   DEFAULT_QUERY_HISTORY_SETTINGS,
   normalizeQueryHistorySettings,
 } from "./queryHistory";
+import { isDatabaseKind } from "./query";
 import { normalizeSnippets } from "./snippets";
 import { normalizeVariables } from "./variables";
 import {
@@ -1811,6 +1812,7 @@ function normalizeScratchpadTab(
     id,
     title,
     connectionId: normalizeNonEmptyString(obj.connectionId),
+    ...(isDatabaseKind(obj.databaseKind) ? { databaseKind: obj.databaseKind } : {}),
     query: typeof obj.query === "string" ? obj.query : "",
     variables: normalizeVariables(obj.variables, "tab"),
   };
