@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   frontend:
     name: Frontend (lint / build / test)
@@ -19,14 +22,9 @@ jobs:
           node-version: '24'
           package-manager-cache: false
 
-      - name: Cache node_modules
-        uses: actions/cache@v6
-        with:
-          path: node_modules
-          key: ${{ runner.os }}-node-${{ hashFiles('package-lock.json') }}
-          restore-keys: ${{ runner.os }}-node-
-
-      - run: npm ci
+      - run: npm ci --ignore-scripts
+      - run: npm audit signatures
+      - run: npm audit --audit-level=high
       - run: npm run lint
       - run: npm run build
       - run: npm run test
@@ -58,8 +56,14 @@ jobs:
       - name: Check formatting
         run: cd src-tauri && cargo fmt --check
 
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+
+      - name: Audit Rust dependencies
+        run: node scripts/run-cargo-audit.mjs
+
       - name: Clippy
-        run: cd src-tauri && cargo clippy --all-targets -- -D warnings
+        run: cd src-tauri && cargo clippy --locked --all-targets -- -D warnings
 
       - name: Tests
-        run: cd src-tauri && cargo test
+        run: cd src-tauri && cargo test --locked
