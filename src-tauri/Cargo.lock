@@ -1164,7 +1164,6 @@ dependencies = [
  "chrono",
  "futures",
  "keyring",
- "keyring-core",
  "log",
  "mongodb",
  "neo4rs",
