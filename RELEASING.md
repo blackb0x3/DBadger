@@ -9,6 +9,17 @@ See https://semver.org for the full specification.
 1. **Ensure main is clean and CI is green**
 
    All commits on `main` should have passed the CI workflow before tagging.
+   Before a public release, also run the local supply-chain gates:
+
+   ```sh
+   npm ci --ignore-scripts
+   npm audit signatures
+   npm audit --audit-level=high
+   cargo install cargo-audit --locked
+   node scripts/run-cargo-audit.mjs
+   cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+   cargo test --locked --manifest-path src-tauri/Cargo.toml
+   ```
 
 2. **Bump the version**
 
@@ -50,6 +61,9 @@ See https://semver.org for the full specification.
    Open the repository on GitHub and navigate to **Actions → Release** to
    watch the workflow progress. The workflow:
    - Validates that all three version files match the pushed tag.
+   - Installs npm dependencies with lifecycle scripts disabled.
+   - Verifies npm registry signatures and high-severity advisories.
+   - Audits Rust dependencies through RustSec advisories.
    - Builds the app in parallel on Linux and Windows.
    - Creates a GitHub Release with auto-generated release notes and attaches
      Linux and Windows artifacts.
@@ -83,6 +97,10 @@ secrets to the repository
 | `WINDOWS_CERTIFICATE_PASSWORD` | Windows | Password for the `.pfx` file |
 
 When these secrets are present the release workflow imports the certificate
-during the Windows build step. If using a cloud/HSM-backed signing provider
-instead of an exportable `.pfx`, update the workflow to call that provider's
-signing tool before releasing.
+after npm dependency installation, npm security checks, and the frontend build.
+The Tauri packaging command disables the duplicate frontend prebuild command so
+npm lifecycle scripts are not reintroduced after the certificate is available.
+The certificate is still present while Rust/Tauri packaging runs; if using a
+cloud/HSM-backed signing provider instead of an exportable `.pfx`, update the
+workflow to sign after artifact generation or through the provider's signing
+tool before releasing.
