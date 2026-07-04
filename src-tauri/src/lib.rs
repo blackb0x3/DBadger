@@ -1,6 +1,6 @@
 mod database;
 
-use keyring_core::Entry;
+use keyring::Entry;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
@@ -267,9 +267,6 @@ fn project_metadata_file_paths(project_root_path: impl AsRef<Path>) -> [PathBuf;
 #[allow(clippy::expect_used)]
 pub fn run() {
     init_sql_drivers();
-    if let Err(error) = keyring::use_native_store(false) {
-        log::warn!("keyring native store unavailable at startup: {error}");
-    }
     log::info!("dbadger backend starting");
 
     tauri::Builder::default()
