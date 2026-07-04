@@ -29,9 +29,9 @@ through commit `392c1a2`. Version numbers remain aligned at `0.1.0` in
 - GitHub CI on `392c1a2`: passed
   - CI run: <https://github.com/blackb0x3/DBadger/actions/runs/28711975235>
 
-## Cross-platform release dry run
+## Release dry run
 
-No new cross-platform release workflow dry run was dispatched for commit
+No new release workflow dry run was dispatched for commit
 `392c1a2` during this refresh. The latest existing manual release dry run remains
 successful:
 
@@ -44,9 +44,16 @@ successful:
 - Version/tag publication: no version bump and no tag created
 - Result: passed
 
-The earlier cross-platform dry-run evidence remains the latest remote packaging
-coverage for macOS and Windows. This 2026-07-04 refresh verified local Linux
-packaging only.
+The earlier dry-run evidence remains the latest remote packaging coverage for
+Windows. This 2026-07-04 refresh verified local Linux packaging only.
+
+## Platform scope
+
+DBadger alpha releases are now scoped to Linux and Windows only. macOS release
+support is a known limitation and is tracked in
+<https://github.com/blackb0x3/DBadger/issues/61>. macOS is deferred until Apple
+Developer signing/notarization credentials and a macOS smoke-test path are
+available.
 
 ## Dependency and advisory status
 
@@ -107,8 +114,6 @@ candidates for hands-on validation before publishing a public alpha:
 ## Signing status
 
 - Linux artifacts: unsigned
-- macOS artifacts: unsigned unless signing secrets are configured in GitHub
-  Actions
 - Windows artifacts: unsigned unless signing secrets are configured in GitHub
   Actions
 - No signing credentials were supplied in this environment.
@@ -117,5 +122,5 @@ candidates for hands-on validation before publishing a public alpha:
 
 Alpha readiness checks stopped before version selection, version bumping,
 tagging, release workflow dispatch for `392c1a2`, or publication. Choosing the
-alpha version, running a fresh cross-platform release dry run, and publishing the
+alpha version, running a fresh Linux/Windows release dry run, and publishing the
 release remain explicit follow-up decisions.

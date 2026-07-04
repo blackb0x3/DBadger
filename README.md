@@ -4,7 +4,7 @@
 
   [![CI](https://github.com/blackb0x3/DBadger/actions/workflows/ci.yml/badge.svg)](https://github.com/blackb0x3/DBadger/actions/workflows/ci.yml)
   [![Version](https://img.shields.io/badge/version-0.1.0--alpha-blue)](https://github.com/blackb0x3/DBadger/releases)
-  [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey)](#download)
+  [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-lightgrey)](#download)
 </div>
 
 A desktop query workbench for SQL, document, and graph databases. DBadger lets you connect to multiple database engines from a single window, write and execute queries in a Monaco-powered editor, and explore results as a table, JSON tree, or interactive graph — without sending your credentials to a cloud service.
@@ -84,10 +84,11 @@ Pre-built installers are attached to each [GitHub Release](https://github.com/bl
 | Platform | Formats                                    |
 |----------|--------------------------------------------|
 | Linux    | `.deb` (Debian/Ubuntu), `.rpm` (Fedora/RHEL), `.AppImage` (portable) |
-| macOS    | `.dmg`, `.app.tar.gz`                      |
 | Windows  | `.msi` (Windows Installer), `.exe` (NSIS)  |
 
-> **Note:** Releases are currently unsigned alpha builds. macOS may require right-click → Open on first launch; Windows may show a SmartScreen prompt.
+> **Note:** macOS builds are not part of the DBadger alpha release scope. See
+> [issue #61](https://github.com/blackb0x3/DBadger/issues/61) for the deferred
+> macOS signing, notarization, and smoke-testing work.
 
 ---
 

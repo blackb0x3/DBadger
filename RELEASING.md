@@ -41,18 +41,18 @@ See https://semver.org for the full specification.
    ```
 
    Pushing the tag triggers the `release` workflow in GitHub Actions. The same
-   workflow can also be run manually with `workflow_dispatch` for a
-   cross-platform artifact dry run; manual runs build and upload artifacts but
-   do not create a GitHub Release.
+   workflow can also be run manually with `workflow_dispatch` for a Linux and
+   Windows artifact dry run; manual runs build and upload artifacts but do not
+   create a GitHub Release.
 
 6. **Monitor the release workflow**
 
    Open the repository on GitHub and navigate to **Actions → Release** to
    watch the workflow progress. The workflow:
    - Validates that all three version files match the pushed tag.
-   - Builds the app in parallel on Linux, macOS, and Windows.
+   - Builds the app in parallel on Linux and Windows.
    - Creates a GitHub Release with auto-generated release notes and attaches
-     all platform artifacts.
+     Linux and Windows artifacts.
 
 7. **Verify the GitHub Release**
 
@@ -60,21 +60,29 @@ See https://semver.org for the full specification.
    - The release is listed as a pre-release named `DBadger v<new-version> (Alpha)`.
    - All expected artifacts are attached:
      - Linux: `.deb`, `.rpm`, `.AppImage`
-     - macOS: `.dmg`
      - Windows: `.msi`, `.exe` (NSIS installer)
 
-## Optional: code signing
+## Platform scope
 
-Builds are unsigned by default (suitable for alpha releases). To enable
-signing, add the following secrets to the repository
+Alpha releases currently target Linux and Windows only. macOS release support is
+deferred until DBadger has Apple Developer signing/notarization credentials and
+a documented macOS smoke-test path. Track that work in
+<https://github.com/blackb0x3/DBadger/issues/61>.
+
+## Code signing
+
+Linux artifacts are currently distributed as local `.deb`, `.rpm`, and
+`.AppImage` files. Windows installer signing is required before publishing a
+public alpha. To enable the current Windows signing path, add the following
+secrets to the repository
 (**Settings → Secrets and variables → Actions**):
 
 | Secret | Platform | Description |
 |--------|----------|-------------|
-| `APPLE_CERTIFICATE` | macOS | Base64-encoded `.p12` certificate |
-| `APPLE_CERTIFICATE_PASSWORD` | macOS | Password for the `.p12` file |
 | `WINDOWS_CERTIFICATE` | Windows | Base64-encoded `.pfx` certificate |
 | `WINDOWS_CERTIFICATE_PASSWORD` | Windows | Password for the `.pfx` file |
 
-When these secrets are present the release workflow imports them automatically
-during the build step.
+When these secrets are present the release workflow imports the certificate
+during the Windows build step. If using a cloud/HSM-backed signing provider
+instead of an exportable `.pfx`, update the workflow to call that provider's
+signing tool before releasing.
