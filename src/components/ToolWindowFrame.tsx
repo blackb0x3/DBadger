@@ -30,10 +30,16 @@ export function ToolWindowFrame({
   actions,
   children,
 }: ToolWindowFrameProps) {
+  const floating = side === "floating";
+
   return (
     <section
       className={`db-panel-soft flex h-full min-h-0 flex-col ${
-        side === "floating" ? "border" : side === "left" ? "border-r" : "border-l"
+        floating
+          ? "overflow-hidden rounded-lg border shadow-[inset_0_1px_0_color-mix(in_srgb,var(--db-text-primary)_6%,transparent)]"
+          : side === "left"
+            ? "border-r"
+            : "border-l"
       }`}
     >
       <header
