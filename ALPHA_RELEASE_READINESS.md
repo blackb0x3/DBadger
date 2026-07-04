@@ -1,55 +1,52 @@
 # DBadger Alpha Release Readiness
 
-Date: 2026-06-27
+Date: 2026-07-04
 
-This report covers the restart-to-alpha readiness checks completed on `main`
-through commit `021467b`.
+This report covers the current alpha-readiness checks completed on `main`
+through commit `392c1a2`. Version numbers remain aligned at `0.1.0` in
+`package.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json`.
 
 ## Automated gates
 
-- Clean clone: `/tmp/dbadger-alpha-gate`
+- Working tree before the report update: clean
 - `npm ci`: passed, 0 vulnerabilities
 - Frontend lint/build/tests: passed
   - `npm run lint`
   - `npm run build`
   - `npm run test`
-  - 26 test files, 222 tests
+  - 46 test files, 409 tests
+  - Monaco worker verification passed as part of `npm run build`
 - Rust gate: passed
   - `cargo fmt --check --manifest-path src-tauri/Cargo.toml`
   - `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`
   - `cargo test --manifest-path src-tauri/Cargo.toml`
-  - 39 Rust unit tests
-- Local Tauri production build from the clean clone: passed
-  - Linux `.deb`: `dbadger_0.1.0_amd64.deb`
-  - Linux `.rpm`: `dbadger-0.1.0-1.x86_64.rpm`
-  - Linux `.AppImage`: `dbadger_0.1.0_amd64.AppImage`
-- GitHub CI on `021467b`: passed
-  - CI run: <https://github.com/blackb0x3/DBadger/actions/runs/28289267443>
-  - Dependabot Updates run: <https://github.com/blackb0x3/DBadger/actions/runs/28289301057>
+  - 60 Rust unit tests
+- Local Tauri production build from this workspace: passed
+  - `npx tauri build`
+  - Linux `.deb`: `dbadger_0.1.0_amd64.deb` (18,041,078 bytes)
+  - Linux `.rpm`: `dbadger-0.1.0-1.x86_64.rpm` (18,040,286 bytes)
+  - Linux `.AppImage`: `dbadger_0.1.0_amd64.AppImage` (96,147,960 bytes)
+- GitHub CI on `392c1a2`: passed
+  - CI run: <https://github.com/blackb0x3/DBadger/actions/runs/28711975235>
 
 ## Cross-platform release dry run
 
-Release workflow dry run:
-<https://github.com/blackb0x3/DBadger/actions/runs/28289344446>
+No new cross-platform release workflow dry run was dispatched for commit
+`392c1a2` during this refresh. The latest existing manual release dry run remains
+successful:
+
+<https://github.com/blackb0x3/DBadger/actions/runs/28290167890>
 
 - Trigger: `workflow_dispatch`
-- Artifact label: `alpha-dry-run-021467b`
+- Commit: `00d0560`
+- Created: 2026-06-27T13:09:44Z
 - GitHub Release publication: skipped as intended
 - Version/tag publication: no version bump and no tag created
 - Result: passed
 
-Artifacts verified by downloading the workflow outputs:
-
-| Platform | Artifact(s) |
-| --- | --- |
-| Linux | `dbadger_0.1.0_amd64.deb`, `dbadger-0.1.0-1.x86_64.rpm`, `dbadger_0.1.0_amd64.AppImage` |
-| macOS | `dbadger_0.1.0_aarch64.dmg` |
-| Windows | `dbadger_0.1.0_x64_en-US.msi`, `dbadger_0.1.0_x64-setup.exe` |
-
-The dry run exposed GitHub annotations for `actions/upload-artifact@v4`
-targeting Node 20 while being forced onto Node 24. The release workflow has
-therefore been updated to use Node 24-native artifact actions:
-`actions/upload-artifact@v7` and `actions/download-artifact@v8`.
+The earlier cross-platform dry-run evidence remains the latest remote packaging
+coverage for macOS and Windows. This 2026-07-04 refresh verified local Linux
+packaging only.
 
 ## Dependency and advisory status
 
@@ -58,6 +55,9 @@ therefore been updated to use Node 24-native artifact actions:
 - Accepted residual advisories: none recorded for production runtime
 - Existing build note: Vite reports large Monaco-related chunks during
   production builds; this is a bundle-size warning, not a failed gate.
+- Additional build note: `npx tauri build` reported Rolldown plugin timing
+  diagnostics for the frontend prebuild; this was informational and did not fail
+  the build.
 
 ## Database coverage
 
@@ -74,16 +74,18 @@ Live database smoke testing was limited by the available local environment:
 
 Automated adapter and regression coverage passed for the engines represented in
 the test suites, including Azure SQL row-limit reporting, SQL parsing, SQLite URL
-construction, Neo4j graph accumulation, IPC validation, settings migration,
-floating tool-window layout, autocomplete fixtures, result rendering, exports,
-and large-result table pagination behavior.
+construction, MongoDB parameter handling and schema inference, Neo4j graph
+accumulation, IPC validation, settings migration, floating tool-window layout,
+autocomplete fixtures, result rendering, exports, diagnostics logs, snippets,
+stored variables, and large-result table pagination behavior.
 
 ## Manual smoke status
 
-Manual GUI and live-database smoke tests were not completed in this headless
-workspace because no GUI session and no database credentials/instances were
-available. The following areas remain candidates for hands-on validation before
-publishing a public alpha:
+Manual GUI and live-database smoke tests were not completed during this
+command-only refresh. A GUI session appears to be available in the shell
+environment, but no interactive app smoke pass was performed, and no live
+database credentials/instances were available. The following areas remain
+candidates for hands-on validation before publishing a public alpha:
 
 - connection CRUD against live databases
 - schema loading against live databases
@@ -95,6 +97,11 @@ publishing a public alpha:
 - settings migration
 - autocomplete
 - tool-window docking, floating, persistence, and tab reordering
+- query history snapshots
+- snippets import/export and new-tab creation
+- stored variable resolution, missing-parameter prompts, and secret variable
+  storage
+- diagnostics logs filtering/copy/clear behavior
 - large-result responsiveness in an installed app
 
 ## Signing status
@@ -109,5 +116,6 @@ publishing a public alpha:
 ## Release boundary
 
 Alpha readiness checks stopped before version selection, version bumping,
-tagging, or publication. Choosing the alpha version and publishing the release
-remain explicit follow-up decisions.
+tagging, release workflow dispatch for `392c1a2`, or publication. Choosing the
+alpha version, running a fresh cross-platform release dry run, and publishing the
+release remain explicit follow-up decisions.
