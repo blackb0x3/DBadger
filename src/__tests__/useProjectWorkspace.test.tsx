@@ -20,17 +20,26 @@ vi.mock("../lib/projectFiles", () => ({
   renameProjectEntry: vi.fn(),
 }));
 
+vi.mock("../lib/ipc", () => ({
+  invokeAllowProjectMetadataFiles: vi.fn(),
+}));
+
 import { exists } from "@tauri-apps/plugin-fs";
+import { invokeAllowProjectMetadataFiles } from "../lib/ipc";
 import { readProjectTree } from "../lib/projectFiles";
 import { useProjectWorkspace } from "../hooks/useProjectWorkspace";
 
 const mockExists = vi.mocked(exists);
+const mockInvokeAllowProjectMetadataFiles = vi.mocked(
+  invokeAllowProjectMetadataFiles,
+);
 const mockReadProjectTree = vi.mocked(readProjectTree);
 
 describe("useProjectWorkspace", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockExists.mockResolvedValue(true);
+    mockInvokeAllowProjectMetadataFiles.mockResolvedValue(undefined);
     mockReadProjectTree.mockResolvedValue({
       directories: {
         "/tmp/project": {
@@ -75,6 +84,7 @@ describe("useProjectWorkspace", () => {
       showHiddenFiles: true,
       fileFilterMode: "all",
     });
+    expect(mockInvokeAllowProjectMetadataFiles).toHaveBeenCalledWith("/tmp/project");
     expect(result.current.projectTreeState["/tmp/project/queries"]).toMatchObject({
       expanded: true,
       children: [
@@ -85,5 +95,40 @@ describe("useProjectWorkspace", () => {
         },
       ],
     });
+  });
+
+  it("does not expose an opened project when metadata scoping fails", async () => {
+    mockInvokeAllowProjectMetadataFiles.mockRejectedValue("forbidden metadata file");
+    const pushToast = vi.fn();
+    const onProjectPathChange = vi.fn();
+    const onProjectOpened = vi.fn();
+    const { result } = renderHook(() =>
+      useProjectWorkspace(pushToast, {
+        onProjectPathChange,
+        onExpandedPathsChange: vi.fn(),
+        onProjectOpened,
+        showHiddenFiles: true,
+        fileFilterMode: "all",
+        restoreExpandedFolders: true,
+        savedExpandedPaths: [],
+      }),
+    );
+
+    await act(async () => {
+      await expect(
+        result.current.openProjectAtPath("/tmp/project", "project"),
+      ).resolves.toBe(false);
+    });
+
+    expect(result.current.activeProject).toBeUndefined();
+    expect(result.current.projectTreeState).toEqual({});
+    expect(onProjectPathChange).not.toHaveBeenCalled();
+    expect(onProjectOpened).not.toHaveBeenCalled();
+    expect(pushToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tone: "error",
+        title: "Could not open project",
+      }),
+    );
   });
 });

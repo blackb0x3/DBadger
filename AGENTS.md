@@ -171,7 +171,11 @@ When changing persisted settings:
 
 Project-scoped libraries are separate from app settings. Stored Variables use
 `.dbadgervars`; Snippets use `.dbadgersnippets`. Preserve those file shapes and
-add parser/normalization tests for malformed payloads when changing them.
+add parser/normalization tests for malformed payloads when changing them. These
+project metadata files are hidden dotfiles, so Unix Tauri filesystem scope needs
+literal file allowances for them. Project open, restore, and root rename flows
+must grant scope for only these metadata files before publishing `activeProject`;
+do not replace this with broad hidden-file access without a security review.
 
 Connection storage is separate from settings in the app config
 `dbadger/connections.json` store (`src/lib/connections.ts`, version 1). Preserve

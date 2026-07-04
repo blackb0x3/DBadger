@@ -1,7 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { invokeExecuteQuery, invokeFetchSchema } from "../lib/ipc";
+import {
+  invokeAllowProjectMetadataFiles,
+  invokeExecuteQuery,
+  invokeFetchSchema,
+} from "../lib/ipc";
 import {
   resetLoggerForTests,
   setDebugLoggingEnabled,
@@ -301,6 +305,25 @@ describe("invokeExecuteQuery IPC validation", () => {
     );
 
     await expect(invokeExecuteQuery(connection, "vacuum")).rejects.toThrow();
+  });
+});
+
+describe("invokeAllowProjectMetadataFiles", () => {
+  beforeEach(() => {
+    mockInvoke.mockReset();
+    resetLoggerForTests();
+  });
+
+  it("passes the project root path to the metadata scope command", async () => {
+    mockInvoke.mockResolvedValue(undefined);
+
+    await expect(
+      invokeAllowProjectMetadataFiles("/tmp/project"),
+    ).resolves.toBeUndefined();
+
+    expect(mockInvoke).toHaveBeenCalledWith("allow_project_metadata_files", {
+      projectRootPath: "/tmp/project",
+    });
   });
 });
 
