@@ -1,14 +1,31 @@
 import { useCallback, useRef, useState } from "react";
 import {
-  applyAppSettingsPatch,
   DEFAULT_APP_SETTINGS,
   loadAppSettings,
   makeResetAppSettings,
-  saveAppSettings,
+  saveAppSnippetsStore,
+  saveAppVariablesStore,
+  saveLayoutState,
+  savePreferencesSettings,
+  saveQueryHistoryStore,
+  saveSessionState,
   type AppSettingsSaveOptions,
-  type AppSettingsPatch,
 } from "../lib/settings";
-import { extractErrorMessage, type AppSettings, type AppToast } from "../types";
+import {
+  extractErrorMessage,
+  type AppSettings,
+  type AppToast,
+  type QueryHistorySettings,
+  type QuerySnippet,
+  type StoredVariable,
+  type ToolWindowLayoutState,
+} from "../types";
+
+type SettingsUpdater = (current: AppSettings) => AppSettings;
+type DomainPersist = (
+  settings: AppSettings,
+  options?: AppSettingsSaveOptions,
+) => Promise<void>;
 
 export function useAppSettings(pushToast: (toast: Omit<AppToast, "id">) => void) {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
@@ -27,12 +44,13 @@ export function useAppSettings(pushToast: (toast: Omit<AppToast, "id">) => void)
 
   const persistSettings = useCallback(async (
     nextSettings: AppSettings,
+    persist: DomainPersist,
     options?: AppSettingsSaveOptions,
   ) => {
     setSavingSettings(true);
 
     try {
-      await saveAppSettings(nextSettings, options);
+      await persist(nextSettings, options);
       settingsRef.current = nextSettings;
       setSettings(nextSettings);
     } catch (error) {
@@ -47,20 +65,14 @@ export function useAppSettings(pushToast: (toast: Omit<AppToast, "id">) => void)
     }
   }, [pushToast]);
 
-  async function saveSettings(
-    nextSettings: AppSettings,
-    options?: AppSettingsSaveOptions,
-  ) {
-    return enqueueSettingsUpdate(() => nextSettings, options);
-  }
-
   const enqueueSettingsUpdate = useCallback(
     async (
-      updater: (current: AppSettings) => AppSettings,
+      updater: SettingsUpdater,
+      persist: DomainPersist,
       options?: AppSettingsSaveOptions,
     ) => {
       const task = saveQueueRef.current.then(async () => {
-        await persistSettings(updater(settingsRef.current), options);
+        await persistSettings(updater(settingsRef.current), persist, options);
       });
 
       saveQueueRef.current = task.catch(() => undefined);
@@ -75,48 +87,108 @@ export function useAppSettings(pushToast: (toast: Omit<AppToast, "id">) => void)
     [persistSettings],
   );
 
-  const saveSettingsPatch = useCallback(async (
-    patch: AppSettingsPatch,
+  const savePreferences = useCallback(async (
+    nextSettings: AppSettings,
     options?: AppSettingsSaveOptions,
   ) => {
     return enqueueSettingsUpdate(
-      (current) => applyAppSettingsPatch(current, patch),
+      (current) => mergePreferenceSettings(current, nextSettings),
+      savePreferencesSettings,
       options,
     );
   }, [enqueueSettingsUpdate]);
 
-  const saveSettingsTransform = useCallback(
-    async (
-      transform: (current: AppSettings) => AppSettings,
-      options?: AppSettingsSaveOptions,
-    ) => {
-      return enqueueSettingsUpdate(transform, options);
-    },
-    [enqueueSettingsUpdate],
-  );
+  const savePreferencesTransform = useCallback(async (
+    transform: SettingsUpdater,
+    options?: AppSettingsSaveOptions,
+  ) => {
+    return enqueueSettingsUpdate(
+      (current) => mergePreferenceSettings(current, transform(current)),
+      savePreferencesSettings,
+      options,
+    );
+  }, [enqueueSettingsUpdate]);
 
-  const handleUpdateSettings = useCallback((patch: AppSettingsPatch) => {
-    void (async () => {
-      await saveSettingsPatch(patch);
-    })();
-  }, [saveSettingsPatch]);
+  const saveSessionTransform = useCallback(async (
+    transform: SettingsUpdater,
+    options?: AppSettingsSaveOptions,
+  ) => {
+    return enqueueSettingsUpdate(transform, saveSessionState, options);
+  }, [enqueueSettingsUpdate]);
 
-  const handleTransformSettings = useCallback(
-    (
-      transform: (current: AppSettings) => AppSettings,
-      options?: AppSettingsSaveOptions,
-    ) => {
-      void (async () => {
-        await saveSettingsTransform(transform, options);
-      })();
-    },
-    [saveSettingsTransform],
-  );
+  const saveLayoutTransform = useCallback(async (
+    transform: SettingsUpdater,
+    options?: AppSettingsSaveOptions,
+  ) => {
+    return enqueueSettingsUpdate(transform, saveLayoutState, options);
+  }, [enqueueSettingsUpdate]);
+
+  const saveQueryHistory = useCallback(async (
+    transform: (current: QueryHistorySettings) => QueryHistorySettings,
+    options?: AppSettingsSaveOptions,
+  ) => {
+    return enqueueSettingsUpdate(
+      (current) => ({
+        ...current,
+        queryHistory: transform(current.queryHistory),
+      }),
+      saveQueryHistoryStore,
+      options,
+    );
+  }, [enqueueSettingsUpdate]);
+
+  const saveAppSnippets = useCallback(async (
+    appSnippets: QuerySnippet[],
+    options?: AppSettingsSaveOptions,
+  ) => {
+    return enqueueSettingsUpdate(
+      (current) => ({
+        ...current,
+        snippets: {
+          ...current.snippets,
+          app: appSnippets,
+        },
+      }),
+      saveAppSnippetsStore,
+      options,
+    );
+  }, [enqueueSettingsUpdate]);
+
+  const saveAppVariables = useCallback(async (
+    appVariables: StoredVariable[],
+    options?: AppSettingsSaveOptions,
+  ) => {
+    return enqueueSettingsUpdate(
+      (current) => ({
+        ...current,
+        variables: {
+          ...current.variables,
+          app: appVariables,
+        },
+      }),
+      saveAppVariablesStore,
+      options,
+    );
+  }, [enqueueSettingsUpdate]);
+
+  const saveToolWindowLayout = useCallback(async (
+    toolWindows: ToolWindowLayoutState,
+  ) => {
+    return saveLayoutTransform((current) => ({
+      ...current,
+      layout: {
+        ...current.layout,
+        toolWindows,
+      },
+    }), { reason: "layout" });
+  }, [saveLayoutTransform]);
 
   function handleResetSettings() {
     void (async () => {
       const saved = await enqueueSettingsUpdate((current) =>
         makeResetAppSettings(current),
+        savePreferencesSettings,
+        { reason: "settings" },
       );
 
       if (!saved) {
@@ -136,11 +208,57 @@ export function useAppSettings(pushToast: (toast: Omit<AppToast, "id">) => void)
     savingSettings,
     loadSettings,
     applySettings,
-    saveSettings,
-    saveSettingsPatch,
-    saveSettingsTransform,
-    handleUpdateSettings,
-    handleTransformSettings,
+    savePreferences,
+    savePreferencesTransform,
+    saveSessionTransform,
+    saveLayoutTransform,
+    saveQueryHistory,
+    saveAppSnippets,
+    saveAppVariables,
+    saveToolWindowLayout,
     handleResetSettings,
+  };
+}
+
+function mergePreferenceSettings(
+  current: AppSettings,
+  next: AppSettings,
+): AppSettings {
+  return {
+    ...current,
+    workspace: {
+      ...current.workspace,
+      tabSwitchingMode: next.workspace.tabSwitchingMode,
+      restoreProjectOnLaunch: next.workspace.restoreProjectOnLaunch,
+      restoreScratchpadOnLaunch: next.workspace.restoreScratchpadOnLaunch,
+      confirmBeforeClosingDirtyTabs: next.workspace.confirmBeforeClosingDirtyTabs,
+      confirmBeforeClosingWindow: next.workspace.confirmBeforeClosingWindow,
+      rememberActiveConnection: next.workspace.rememberActiveConnection,
+      defaultNewTabConnectionMode: next.workspace.defaultNewTabConnectionMode,
+    },
+    editor: { ...next.editor },
+    results: {
+      ...next.results,
+      defaultOutputFormats: { ...next.results.defaultOutputFormats },
+    },
+    layout: {
+      ...current.layout,
+      toolWindowDefaults: { ...next.layout.toolWindowDefaults },
+      editorResultsPaneRatio: next.layout.editorResultsPaneRatio,
+    },
+    notifications: { ...next.notifications },
+    appearance: { ...next.appearance },
+    project: {
+      ...current.project,
+      showHiddenFiles: next.project.showHiddenFiles,
+      fileFilterMode: next.project.fileFilterMode,
+      restoreExpandedFolders: next.project.restoreExpandedFolders,
+      findReplaceAutoRefresh: next.project.findReplaceAutoRefresh,
+    },
+    queryHistory: {
+      ...next.queryHistory,
+      entries: current.queryHistory.entries,
+    },
+    diagnostics: { ...next.diagnostics },
   };
 }

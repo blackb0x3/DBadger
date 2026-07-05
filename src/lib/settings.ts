@@ -23,7 +23,6 @@ import { normalizeVariables } from "./variables";
 import {
   DEFAULT_TOOL_WINDOW_DEFAULTS,
   createDefaultToolWindowLayout,
-  migrateLegacyNavigatorPaneRatio,
   normalizeToolWindowDefaults,
   normalizeToolWindowLayoutState,
 } from "./toolWindows";
@@ -44,7 +43,6 @@ import type {
   EditorRenderWhitespaceMode,
   EditorWordWrapMode,
   ProjectFileFilterMode,
-  QueryHistorySettings,
   QueryHistoryStore,
   QueryResultOutputFormat,
   ResultsInitialActivePane,
@@ -56,7 +54,6 @@ import type {
   TabSwitchingMode,
   ToolWindowDefaults,
   ToolWindowId,
-  ToolWindowLayoutState,
   ToolWindowSide,
 } from "../types";
 
@@ -67,7 +64,6 @@ const LAYOUT_FILE = `${STORAGE_DIR}/layout.json`;
 const QUERY_HISTORY_FILE = `${STORAGE_DIR}/query-history.json`;
 const SNIPPETS_FILE = `${STORAGE_DIR}/snippets.json`;
 const VARIABLES_FILE = `${STORAGE_DIR}/variables.json`;
-const LEGACY_SETTINGS_BACKUP_FILE = `${STORAGE_DIR}/settings-legacy-combined.backup.json`;
 const CURRENT_SETTINGS_VERSION: AppSettingsSchemaVersion = "1.0.0";
 const MAX_RECENT_ITEMS = 10;
 
@@ -79,48 +75,6 @@ const DEFAULT_RESULT_OUTPUT_FORMATS: Record<DatabaseKind, QueryResultOutputForma
   azuresql: "table",
 };
 
-interface LegacyFlatAppSettings {
-  tabSwitchingMode?: string;
-  editorWordWrap?: string;
-  showColumnTypes?: unknown;
-  queryRowLimit?: unknown;
-  defaultResultFormats?: Partial<Record<DatabaseKind, unknown>>;
-  navigatorPaneRatio?: unknown;
-  activeProjectRootPath?: string;
-}
-
-export interface AppSettingsPatch {
-  workspace?: Partial<AppSettings["workspace"]>;
-  editor?: Partial<AppSettings["editor"]>;
-  results?: {
-    showColumnTypes?: AppSettings["results"]["showColumnTypes"];
-    showRowNumbers?: AppSettings["results"]["showRowNumbers"];
-    rowLimit?: AppSettings["results"]["rowLimit"];
-    initialActivePane?: AppSettings["results"]["initialActivePane"];
-    rememberLastOutputFormat?: AppSettings["results"]["rememberLastOutputFormat"];
-    defaultOutputFormats?: Partial<Record<DatabaseKind, QueryResultOutputFormat>>;
-  };
-  layout?: {
-    toolWindows?: ToolWindowLayoutState;
-    toolWindowDefaults?: Partial<{
-      [K in keyof AppSettings["layout"]["toolWindowDefaults"]]: Partial<
-        AppSettings["layout"]["toolWindowDefaults"][K]
-      >;
-    }>;
-    editorResultsPaneRatio?: AppSettings["layout"]["editorResultsPaneRatio"];
-  };
-  notifications?: Partial<AppSettings["notifications"]>;
-  appearance?: Partial<AppSettings["appearance"]>;
-  project?: Partial<AppSettings["project"]>;
-  queryHistory?: Partial<QueryHistorySettings>;
-  diagnostics?: Partial<AppSettings["diagnostics"]>;
-  variables?: Partial<AppSettings["variables"]>;
-  snippets?: Partial<AppSettings["snippets"]>;
-  recentFiles?: AppSettings["recentFiles"];
-  recentProjects?: AppSettings["recentProjects"];
-  activeProjectRootPath?: string;
-}
-
 export interface AppSettingsSaveOptions {
   reason?:
     | "queryHistory"
@@ -129,7 +83,8 @@ export interface AppSettingsSaveOptions {
     | "layout"
     | "project"
     | "files"
-    | "snippets";
+    | "snippets"
+    | "variables";
 }
 
 interface AppSettingsInput {
@@ -147,7 +102,6 @@ interface AppSettingsInput {
     toolWindows?: unknown;
     toolWindowDefaults?: unknown;
     editorResultsPaneRatio?: unknown;
-    navigatorPaneRatio?: unknown;
   };
   notifications?: Partial<Record<keyof AppSettings["notifications"], unknown>>;
   appearance?: Partial<Record<keyof AppSettings["appearance"], unknown>>;
@@ -250,7 +204,7 @@ export async function loadAppSettings(): Promise<AppSettings> {
     baseDir: BaseDirectory.AppConfig,
   });
   const parsed: unknown = JSON.parse(raw);
-  const normalized = await normalizeStoredSettingsWithSplitStores(parsed, raw);
+  const normalized = await normalizeStoredSettingsWithSplitStores(parsed);
   logger.info("settings.load.success", {
     version: getStoredSettingsVersion(parsed),
     debugConsoleLogging: normalized.diagnostics.debugConsoleLogging,
@@ -271,6 +225,121 @@ export async function saveAppSettings(
   await writeAllSettingsStores(settings);
   logger.info("settings.save.success", {
     version: CURRENT_SETTINGS_VERSION,
+    ...settingsSaveReasonPayload(options),
+  });
+}
+
+export async function savePreferencesSettings(
+  settings: AppSettings,
+  options?: AppSettingsSaveOptions,
+): Promise<void> {
+  logger.info("settings.save.start", {
+    version: CURRENT_SETTINGS_VERSION,
+    store: "preferences",
+    debugConsoleLogging: settings.diagnostics.debugConsoleLogging,
+    ...settingsSaveReasonPayload(options),
+  });
+  await ensureStorageDir();
+  await writePreferencesStore(settings);
+  logger.info("settings.save.success", {
+    version: CURRENT_SETTINGS_VERSION,
+    store: "preferences",
+    ...settingsSaveReasonPayload(options),
+  });
+}
+
+export async function saveSessionState(
+  settings: AppSettings,
+  options?: AppSettingsSaveOptions,
+): Promise<void> {
+  logger.info("settings.save.start", {
+    version: CURRENT_SETTINGS_VERSION,
+    store: "session",
+    ...settingsSaveReasonPayload(options),
+  });
+  await ensureStorageDir();
+  await writeSessionStore(settings);
+  logger.info("settings.save.success", {
+    version: CURRENT_SETTINGS_VERSION,
+    store: "session",
+    ...settingsSaveReasonPayload(options),
+  });
+}
+
+export async function saveLayoutState(
+  settings: AppSettings,
+  options?: AppSettingsSaveOptions,
+): Promise<void> {
+  logger.info("settings.save.start", {
+    version: CURRENT_SETTINGS_VERSION,
+    store: "layout",
+    ...settingsSaveReasonPayload(options),
+  });
+  await ensureStorageDir();
+  await writeLayoutStore(settings);
+  logger.info("settings.save.success", {
+    version: CURRENT_SETTINGS_VERSION,
+    store: "layout",
+    ...settingsSaveReasonPayload(options),
+  });
+}
+
+export async function saveQueryHistoryStore(
+  settings: AppSettings,
+  options?: AppSettingsSaveOptions,
+): Promise<void> {
+  logger.info("settings.save.start", {
+    version: CURRENT_SETTINGS_VERSION,
+    store: "queryHistory",
+    ...settingsSaveReasonPayload(options),
+  });
+  await ensureStorageDir();
+  await writeQueryHistoryStore(settings);
+  logger.info("settings.save.success", {
+    version: CURRENT_SETTINGS_VERSION,
+    store: "queryHistory",
+    ...settingsSaveReasonPayload(options),
+  });
+}
+
+export async function saveAppSnippetsStore(
+  settings: AppSettings,
+  options?: AppSettingsSaveOptions,
+): Promise<void> {
+  logger.info("settings.save.start", {
+    version: CURRENT_SETTINGS_VERSION,
+    store: "snippets",
+    snippetCount: settings.snippets.app.length,
+    ...settingsSaveReasonPayload(options),
+  });
+  await ensureStorageDir();
+  await writeSnippetsStore(settings);
+  logger.info("settings.save.success", {
+    version: CURRENT_SETTINGS_VERSION,
+    store: "snippets",
+    snippetCount: settings.snippets.app.length,
+    ...settingsSaveReasonPayload(options),
+  });
+}
+
+export async function saveAppVariablesStore(
+  settings: AppSettings,
+  options?: AppSettingsSaveOptions,
+): Promise<void> {
+  logger.info("settings.save.start", {
+    version: CURRENT_SETTINGS_VERSION,
+    store: "variables",
+    variableCount: settings.variables.app.length,
+    secretCount: settings.variables.app.filter((variable) => variable.isSecret).length,
+    ...settingsSaveReasonPayload(options),
+  });
+  await ensureStorageDir();
+  await writeVariablesStore(settings);
+  logger.info("settings.save.success", {
+    version: CURRENT_SETTINGS_VERSION,
+    store: "variables",
+    variableCount: settings.variables.app.length,
+    secretCount: settings.variables.app.filter((variable) => variable.isSecret).length,
     ...settingsSaveReasonPayload(options),
   });
 }
@@ -343,14 +412,7 @@ export async function importAppSettings(): Promise<AppSettings | undefined> {
 
 async function normalizeStoredSettingsWithSplitStores(
   parsedSettingsFile: unknown,
-  rawSettingsFile: string,
 ): Promise<AppSettings> {
-  if (isLegacyCombinedSettingsFile(parsedSettingsFile)) {
-    const migrated = normalizeStoredSettings(parsedSettingsFile);
-    await migrateLegacyCombinedSettings(rawSettingsFile, migrated);
-    return migrated;
-  }
-
   const preferences = normalizeStoredSettings(parsedSettingsFile);
   const [session, layout, queryHistoryEntries, snippets, variables] =
     await Promise.all([
@@ -402,25 +464,6 @@ async function normalizeStoredSettingsWithSplitStores(
   });
 }
 
-async function migrateLegacyCombinedSettings(
-  rawSettingsFile: string,
-  settings: AppSettings,
-) {
-  logger.info("settings.migration.combined.start", {
-    targetVersion: CURRENT_SETTINGS_VERSION,
-  });
-  await writeTextFile(LEGACY_SETTINGS_BACKUP_FILE, rawSettingsFile, {
-    baseDir: BaseDirectory.AppConfig,
-  });
-  await writeAllSettingsStores(settings);
-  logger.info("settings.migration.combined.success", {
-    targetVersion: CURRENT_SETTINGS_VERSION,
-    queryHistoryEntryCount: settings.queryHistory.entries.length,
-    snippetCount: settings.snippets.app.length,
-    variableCount: settings.variables.app.length,
-  });
-}
-
 async function loadOptionalJsonStore(path: string): Promise<unknown> {
   const hasFile = await exists(path, {
     baseDir: BaseDirectory.AppConfig,
@@ -438,18 +481,57 @@ async function loadOptionalJsonStore(path: string): Promise<unknown> {
 }
 
 async function writeAllSettingsStores(settings: AppSettings) {
-  const normalized = normalizeAppSettings(settings);
-
   await Promise.all([
-    writeJsonStore(SETTINGS_FILE, createStoredPreferences(normalized)),
-    writeJsonStore(SESSION_FILE, createSessionStateStore(normalized)),
-    writeJsonStore(LAYOUT_FILE, createLayoutStateStore(normalized)),
-    writeJsonStore(QUERY_HISTORY_FILE, createQueryHistoryStore(normalized)),
-    writeJsonStore(SNIPPETS_FILE, parseSnippetLibraryJsonSafe(
-      serializeSnippetLibrary(normalized.snippets.app),
-    )),
-    writeJsonStore(VARIABLES_FILE, createVariablesStore(normalized)),
+    writePreferencesStore(settings),
+    writeSessionStore(settings),
+    writeLayoutStore(settings),
+    writeQueryHistoryStore(settings),
+    writeSnippetsStore(settings),
+    writeVariablesStore(settings),
   ]);
+}
+
+async function writePreferencesStore(settings: AppSettings) {
+  await writeJsonStore(
+    SETTINGS_FILE,
+    createStoredPreferences(normalizeAppSettings(settings)),
+  );
+}
+
+async function writeSessionStore(settings: AppSettings) {
+  await writeJsonStore(
+    SESSION_FILE,
+    createSessionStateStore(normalizeAppSettings(settings)),
+  );
+}
+
+async function writeLayoutStore(settings: AppSettings) {
+  await writeJsonStore(
+    LAYOUT_FILE,
+    createLayoutStateStore(normalizeAppSettings(settings)),
+  );
+}
+
+async function writeQueryHistoryStore(settings: AppSettings) {
+  await writeJsonStore(
+    QUERY_HISTORY_FILE,
+    createQueryHistoryStore(normalizeAppSettings(settings)),
+  );
+}
+
+async function writeSnippetsStore(settings: AppSettings) {
+  const normalized = normalizeAppSettings(settings);
+  await writeJsonStore(
+    SNIPPETS_FILE,
+    parseSnippetLibraryJsonSafe(serializeSnippetLibrary(normalized.snippets.app)),
+  );
+}
+
+async function writeVariablesStore(settings: AppSettings) {
+  await writeJsonStore(
+    VARIABLES_FILE,
+    createVariablesStore(normalizeAppSettings(settings)),
+  );
 }
 
 async function writeJsonStore(path: string, payload: unknown) {
@@ -623,7 +705,7 @@ function normalizeImportPayload(value: unknown): AppSettings {
     });
   }
 
-  return normalizeStoredSettings(value);
+  return DEFAULT_APP_SETTINGS;
 }
 
 function normalizeQueryHistoryEntriesStore(value: unknown) {
@@ -670,111 +752,6 @@ function cloneToolWindowDefaults(defaults: ToolWindowDefaults): ToolWindowDefaul
     diagnosticsLogs: { ...defaults.diagnosticsLogs },
     storedVariables: { ...defaults.storedVariables },
   };
-}
-
-export function applyAppSettingsPatch(
-  current: AppSettings,
-  patch: AppSettingsPatch,
-): AppSettings {
-  const next: AppSettings = {
-    workspace: {
-      ...current.workspace,
-      ...patch.workspace,
-    },
-    editor: {
-      ...current.editor,
-      ...patch.editor,
-    },
-    results: {
-      ...current.results,
-      ...patch.results,
-      defaultOutputFormats: {
-        ...current.results.defaultOutputFormats,
-        ...patch.results?.defaultOutputFormats,
-      },
-    },
-    layout: {
-      ...current.layout,
-      ...patch.layout,
-      toolWindowDefaults: {
-        ...current.layout.toolWindowDefaults,
-        ...(patch.layout?.toolWindowDefaults
-          ? {
-              projectFiles: {
-                ...current.layout.toolWindowDefaults.projectFiles,
-                ...patch.layout.toolWindowDefaults.projectFiles,
-              },
-              databaseSchemas: {
-                ...current.layout.toolWindowDefaults.databaseSchemas,
-                ...patch.layout.toolWindowDefaults.databaseSchemas,
-              },
-              searchResults: {
-                ...current.layout.toolWindowDefaults.searchResults,
-                ...patch.layout.toolWindowDefaults.searchResults,
-              },
-              queryHistory: {
-                ...current.layout.toolWindowDefaults.queryHistory,
-                ...patch.layout.toolWindowDefaults.queryHistory,
-              },
-              snippets: {
-                ...current.layout.toolWindowDefaults.snippets,
-                ...patch.layout.toolWindowDefaults.snippets,
-              },
-              diagnosticsLogs: {
-                ...current.layout.toolWindowDefaults.diagnosticsLogs,
-                ...patch.layout.toolWindowDefaults.diagnosticsLogs,
-              },
-              storedVariables: {
-                ...current.layout.toolWindowDefaults.storedVariables,
-                ...patch.layout.toolWindowDefaults.storedVariables,
-              },
-            }
-          : {}),
-      },
-    },
-    notifications: {
-      ...current.notifications,
-      ...patch.notifications,
-    },
-    appearance: {
-      ...current.appearance,
-      ...patch.appearance,
-    },
-    project: {
-      ...current.project,
-      ...patch.project,
-      expandedPaths: patch.project?.expandedPaths ?? current.project.expandedPaths,
-    },
-    queryHistory: {
-      ...current.queryHistory,
-      ...patch.queryHistory,
-      entries: patch.queryHistory?.entries ?? current.queryHistory.entries,
-    },
-    diagnostics: {
-      ...current.diagnostics,
-      ...patch.diagnostics,
-    },
-    variables: {
-      ...current.variables,
-      ...patch.variables,
-      app: patch.variables?.app ?? current.variables.app,
-    },
-    snippets: {
-      ...current.snippets,
-      ...patch.snippets,
-      app: patch.snippets?.app ?? current.snippets.app,
-    },
-    recentFiles:
-      "recentFiles" in patch ? patch.recentFiles ?? [] : current.recentFiles,
-    recentProjects:
-      "recentProjects" in patch ? patch.recentProjects ?? [] : current.recentProjects,
-    activeProjectRootPath:
-      "activeProjectRootPath" in patch
-        ? patch.activeProjectRootPath
-        : current.activeProjectRootPath,
-  };
-
-  return normalizeAppSettings(next);
 }
 
 export function makeResetAppSettings(current: AppSettings = DEFAULT_APP_SETTINGS): AppSettings {
@@ -1451,39 +1428,7 @@ function normalizeStoredSettings(data: unknown): AppSettings {
     return DEFAULT_APP_SETTINGS;
   }
 
-  if (
-    (obj.version === 12 ||
-      obj.version === 11 ||
-      obj.version === 10 ||
-      obj.version === 9 ||
-      obj.version === 8 ||
-      obj.version === 7 ||
-      obj.version === 6 ||
-      obj.version === 5 ||
-      obj.version === 4) &&
-    typeof obj.settings === "object" &&
-    obj.settings !== null
-  ) {
-    return normalizeAppSettings(obj.settings as AppSettingsInput);
-  }
-
-  if (obj.version === 3 && typeof obj.settings === "object" && obj.settings !== null) {
-    return normalizeVersion3AppSettings(obj.settings as AppSettingsInput);
-  }
-
-  if (obj.version === 2 && typeof obj.settings === "object" && obj.settings !== null) {
-    return normalizeVersion2AppSettings(obj.settings as AppSettingsInput);
-  }
-
-  if (obj.version === 1 && typeof obj.settings === "object" && obj.settings !== null) {
-    return normalizeLegacyAppSettings(obj.settings as LegacyFlatAppSettings);
-  }
-
   return DEFAULT_APP_SETTINGS;
-}
-
-function isLegacyCombinedSettingsFile(data: unknown): boolean {
-  return isRecord(data) && typeof data.version === "number";
 }
 
 function parseSemver(value: string) {
@@ -1503,107 +1448,6 @@ function settingsSaveReasonPayload(options: AppSettingsSaveOptions | undefined) 
   return options?.reason ? { reason: options.reason } : {};
 }
 
-function normalizeVersion3AppSettings(settings?: AppSettingsInput): AppSettings {
-  const layout = settings?.layout as Record<string, unknown> | undefined;
-  const toolWindows = layout?.toolWindows as Record<string, unknown> | undefined;
-
-  function migrateDock(dock: unknown): unknown {
-    if (!isRecord(dock) || "width" in dock) {
-      return dock;
-    }
-
-    const widths = isRecord(dock.widths) ? dock.widths : {};
-    const activeId = typeof dock.activeId === "string" ? dock.activeId : undefined;
-    const knownIds = new Set([
-      "projectFiles",
-      "databaseSchemas",
-      "searchResults",
-      "navigator",
-    ]);
-    const activeWidth =
-      activeId && knownIds.has(activeId) ? widths[activeId] : undefined;
-    const { widths: _legacyWidths, ...rest } = dock;
-    void _legacyWidths;
-
-    return typeof activeWidth === "number"
-      ? { ...rest, width: activeWidth }
-      : rest;
-  }
-
-  return normalizeAppSettings({
-    ...settings,
-    layout: {
-      ...layout,
-      toolWindows: toolWindows
-        ? {
-            ...toolWindows,
-            leftDock: migrateDock(toolWindows.leftDock),
-            rightDock: migrateDock(toolWindows.rightDock),
-          }
-        : toolWindows,
-    },
-  });
-}
-
-function normalizeVersion2AppSettings(settings?: AppSettingsInput): AppSettings {
-  return normalizeAppSettings({
-    ...settings,
-    layout: {
-      toolWindows: migrateLegacyNavigatorPaneRatio(
-        settings?.layout?.navigatorPaneRatio,
-      ),
-      editorResultsPaneRatio: settings?.layout?.editorResultsPaneRatio,
-    },
-  });
-}
-
-function normalizeLegacyAppSettings(settings?: LegacyFlatAppSettings): AppSettings {
-  return normalizeAppSettings({
-    workspace: {
-      tabSwitchingMode: settings?.tabSwitchingMode as TabSwitchingMode | undefined,
-      restoreProjectOnLaunch: undefined,
-      restoreScratchpadOnLaunch: undefined,
-      confirmBeforeClosingDirtyTabs: undefined,
-      confirmBeforeClosingWindow: undefined,
-      rememberActiveConnection: undefined,
-      defaultNewTabConnectionMode: undefined,
-      activeConnectionId: undefined,
-    },
-    editor: {
-      wordWrap: settings?.editorWordWrap as EditorWordWrapMode | undefined,
-      lineNumbers: undefined,
-      renderWhitespace: undefined,
-      scrollBeyondLastLine: undefined,
-      tabSize: undefined,
-      insertSpaces: undefined,
-      fontSize: undefined,
-      lineHeight: undefined,
-      minimap: undefined,
-      fontLigatures: undefined,
-    },
-    results: {
-      showColumnTypes: settings?.showColumnTypes as boolean | undefined,
-      showRowNumbers: undefined,
-      rowLimit: settings?.queryRowLimit as number | undefined,
-      initialActivePane: undefined,
-      rememberLastOutputFormat: undefined,
-      defaultOutputFormats: settings?.defaultResultFormats as
-        | Partial<Record<DatabaseKind, QueryResultOutputFormat>>
-        | undefined,
-    },
-    layout: {
-      toolWindows: migrateLegacyNavigatorPaneRatio(settings?.navigatorPaneRatio),
-      toolWindowDefaults: undefined,
-      editorResultsPaneRatio: undefined,
-    },
-    notifications: undefined,
-    project: undefined,
-    diagnostics: undefined,
-    variables: undefined,
-    snippets: undefined,
-    activeProjectRootPath: settings?.activeProjectRootPath,
-  });
-}
 
 function normalizeAppSettings(
   settings?: AppSettingsInput,

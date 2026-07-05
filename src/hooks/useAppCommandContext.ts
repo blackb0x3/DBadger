@@ -9,9 +9,6 @@ import type {
 import {
   DEFAULT_APP_SETTINGS,
   exportAppSettings,
-  removeRecentFile,
-  removeRecentProject,
-  type AppSettingsPatch,
 } from "../lib/settings";
 import { getToolWindowSide, isToolWindowFloating } from "../lib/toolWindows";
 import type {
@@ -44,9 +41,11 @@ interface UseAppCommandContextOptions {
   saveAllTabs: () => Promise<number>;
   openFile: (path: string) => Promise<boolean>;
   openProjectAtPath: (path: string) => Promise<boolean>;
-  saveSettingsPatch: (patch: AppSettingsPatch) => Promise<boolean>;
-  transformSettings: (transform: (current: AppSettings) => AppSettings) => void;
-  updateSettings: (patch: AppSettingsPatch) => void;
+  updatePreferences: (transform: (current: AppSettings) => AppSettings) => void;
+  removeRecentFile: (path: string) => void;
+  removeRecentProject: (path: string) => void;
+  clearRecentFiles: () => Promise<boolean>;
+  clearRecentProjects: () => Promise<boolean>;
   setIsConnectionManagerOpen: (open: boolean) => void;
   setIsSettingsOpen: (open: boolean) => void;
   setIsAboutOpen: (open: boolean) => void;
@@ -84,9 +83,11 @@ export function useAppCommandContext({
   saveAllTabs,
   openFile,
   openProjectAtPath,
-  saveSettingsPatch,
-  transformSettings,
-  updateSettings,
+  updatePreferences,
+  removeRecentFile,
+  removeRecentProject,
+  clearRecentFiles,
+  clearRecentProjects,
   setIsConnectionManagerOpen,
   setIsSettingsOpen,
   setIsAboutOpen,
@@ -190,64 +191,72 @@ export function useAppCommandContext({
   }, [activeTab, cancelQuery]);
 
   const handleSetEditorFontSize = useCallback((fontSize: number) => {
-    updateSettings({
+    updatePreferences((current) => ({
+      ...current,
       editor: {
+        ...current.editor,
         fontSize,
       },
-    });
-  }, [updateSettings]);
+    }));
+  }, [updatePreferences]);
 
   const handleResetEditorFontSize = useCallback(() => {
     handleSetEditorFontSize(DEFAULT_APP_SETTINGS.editor.fontSize);
   }, [handleSetEditorFontSize]);
 
   const handleToggleWordWrap = useCallback(() => {
-    updateSettings({
+    updatePreferences((current) => ({
+      ...current,
       editor: {
+        ...current.editor,
         wordWrap: settings.editor.wordWrap === "on" ? "off" : "on",
       },
-    });
-  }, [settings.editor.wordWrap, updateSettings]);
+    }));
+  }, [settings.editor.wordWrap, updatePreferences]);
 
   const handleToggleMinimap = useCallback(() => {
-    updateSettings({
+    updatePreferences((current) => ({
+      ...current,
       editor: {
+        ...current.editor,
         minimap: !settings.editor.minimap,
       },
-    });
-  }, [settings.editor.minimap, updateSettings]);
+    }));
+  }, [settings.editor.minimap, updatePreferences]);
 
   const handleToggleLineNumbers = useCallback(() => {
-    updateSettings({
+    updatePreferences((current) => ({
+      ...current,
       editor: {
+        ...current.editor,
         lineNumbers: !settings.editor.lineNumbers,
       },
-    });
-  }, [settings.editor.lineNumbers, updateSettings]);
+    }));
+  }, [settings.editor.lineNumbers, updatePreferences]);
 
   const handleOpenRecentFile = useCallback(async (path: string) => {
     const opened = await openFile(path);
 
     if (!opened) {
-      transformSettings((current) => removeRecentFile(current, path));
+      removeRecentFile(path);
     }
-  }, [openFile, transformSettings]);
+  }, [openFile, removeRecentFile]);
 
   const handleOpenRecentProject = useCallback(async (path: string) => {
     const opened = await openProjectAtPath(path);
 
     if (!opened) {
-      transformSettings((current) => removeRecentProject(current, path));
+      removeRecentProject(path);
     }
-  }, [openProjectAtPath, transformSettings]);
+  }, [openProjectAtPath, removeRecentProject]);
 
   const handleClearRecentFiles = useCallback(async () => {
-    await saveSettingsPatch({ recentFiles: [] });
-  }, [saveSettingsPatch]);
+    await clearRecentFiles();
+  }, [clearRecentFiles]);
 
   const handleClearRecentProjects = useCallback(async () => {
-    await saveSettingsPatch({ recentProjects: [] });
-  }, [saveSettingsPatch]);
+    await clearRecentProjects();
+  }, [clearRecentProjects]);
 
   return useMemo<AppCommandContext>(() => ({
     activeTab,

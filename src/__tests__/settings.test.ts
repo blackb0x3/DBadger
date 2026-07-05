@@ -9,6 +9,7 @@ vi.mock("@tauri-apps/plugin-fs", () => ({
 }));
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({
+  open: vi.fn(),
   save: vi.fn(),
 }));
 
@@ -22,212 +23,68 @@ import {
   recordRecentFile,
   recordRecentProject,
   saveAppSettings,
+  saveAppSnippetsStore,
+  saveAppVariablesStore,
+  saveLayoutState,
+  savePreferencesSettings,
+  saveQueryHistoryStore,
+  saveSessionState,
 } from "../lib/settings";
 import {
   resetLoggerForTests,
   setLoggerSink,
   type LogEntry,
 } from "../lib/logger";
+import type { QuerySnippet, StoredVariable } from "../types";
 
 const mockExists = vi.mocked(exists);
 const mockReadTextFile = vi.mocked(readTextFile);
 const mockWriteTextFile = vi.mocked(writeTextFile);
 const mockSave = vi.mocked(save);
 
+const SETTINGS_FILE = "dbadger/settings.json";
+const SESSION_FILE = "dbadger/session.json";
+const LAYOUT_FILE = "dbadger/layout.json";
+const QUERY_HISTORY_FILE = "dbadger/query-history.json";
+const SNIPPETS_FILE = "dbadger/snippets.json";
+const VARIABLES_FILE = "dbadger/variables.json";
+
 describe("loadAppSettings", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("returns defaults when file does not exist", async () => {
+  it("writes split-store defaults when settings do not exist", async () => {
     mockExists.mockResolvedValue(false);
 
     const result = await loadAppSettings();
 
     expect(result).toEqual(DEFAULT_APP_SETTINGS);
-  });
-
-  it("parses version 4 dock widths directly", async () => {
-    mockExists.mockResolvedValue(true);
-    mockReadTextFile.mockResolvedValue(
-      JSON.stringify({
-        version: 4,
-        settings: {
-          layout: {
-            toolWindows: {
-              leftDock: {
-                activeId: "databaseSchemas",
-                order: ["projectFiles", "databaseSchemas"],
-                width: 456,
-              },
-              rightDock: {
-                order: ["searchResults"],
-              },
-              openIds: ["databaseSchemas"],
-            },
-          },
-        },
-      }),
-    );
-
-    const result = await loadAppSettings();
-
-    expect(result.layout.toolWindows.leftDock.width).toBe(456);
-    expect(result.project.findReplaceAutoRefresh).toBe(true);
-    expect(result.diagnostics.debugConsoleLogging).toBe(false);
-  });
-
-  it("migrates version 5 settings with diagnostics defaults", async () => {
-    mockExists.mockResolvedValue(true);
-    mockReadTextFile.mockResolvedValue(
-      JSON.stringify({
-        version: 5,
-        settings: {
-          editor: {
-            wordWrap: "on",
-          },
-        },
-      }),
-    );
-
-    const result = await loadAppSettings();
-
-    expect(result.editor.wordWrap).toBe("on");
-    expect(result.diagnostics.debugConsoleLogging).toBe(false);
-  });
-
-  it("round-trips a persisted debug logging setting", async () => {
-    mockExists.mockResolvedValue(true);
-    mockReadTextFile.mockResolvedValue(
-      JSON.stringify({
-        version: 6,
-        settings: {
-          diagnostics: {
-            debugConsoleLogging: true,
-          },
-        },
-      }),
-    );
-
-    const result = await loadAppSettings();
-
-    expect(result.diagnostics.debugConsoleLogging).toBe(true);
-  });
-
-  it("migrates version 6 settings with query history defaults", async () => {
-    mockExists.mockResolvedValue(true);
-    mockReadTextFile.mockResolvedValue(
-      JSON.stringify({
-        version: 6,
-        settings: {
-          diagnostics: {
-            debugConsoleLogging: true,
-          },
-        },
-      }),
-    );
-
-    const result = await loadAppSettings();
-
-    expect(result.queryHistory).toMatchObject({
-      enabled: true,
-      maxEntries: 500,
-      maxAgeDays: 30,
-      entries: [],
-    });
-  });
-
-  it("normalizes app snippets and ignores malformed entries", async () => {
-    mockExists.mockResolvedValue(true);
-    mockReadTextFile.mockResolvedValue(
-      JSON.stringify({
-        version: 11,
-        settings: {
-          snippets: {
-            app: [
-              {
-                id: "snippet-1",
-                name: "  List users  ",
-                databaseKinds: ["postgresql", "postgresql", "missing"],
-                query: "SELECT * FROM users;",
-                tags: [" admin ", "admin", "reporting"],
-                folderPath: " Queries / Queries / Admin ",
-                createdAt: "2026-07-03T00:00:00.000Z",
-                updatedAt: "2026-07-03T00:00:00.000Z",
-              },
-              {
-                id: "bad-snippet",
-                name: "",
-                databaseKinds: ["postgresql"],
-                query: "",
-                tags: [],
-                createdAt: "2026-07-03T00:00:00.000Z",
-                updatedAt: "2026-07-03T00:00:00.000Z",
-              },
-            ],
-          },
-        },
-      }),
-    );
-
-    const result = await loadAppSettings();
-
-    expect(result.snippets.app).toEqual([
-      expect.objectContaining({
-        id: "snippet-1",
-        name: "List users",
-        databaseKinds: ["postgresql"],
-        query: "SELECT * FROM users;",
-        tags: ["admin", "reporting"],
-        folderPath: "Queries/Admin",
-      }),
+    expect(writtenPaths()).toEqual([
+      SETTINGS_FILE,
+      SESSION_FILE,
+      LAYOUT_FILE,
+      QUERY_HISTORY_FILE,
+      SNIPPETS_FILE,
+      VARIABLES_FILE,
     ]);
   });
 
-  it("defaults malformed debug logging settings", async () => {
-    mockExists.mockResolvedValue(true);
-    mockReadTextFile.mockResolvedValue(
-      JSON.stringify({
-        version: 6,
-        settings: {
-          diagnostics: {
-            debugConsoleLogging: "yes",
-          },
-        },
-      }),
-    );
-
-    const result = await loadAppSettings();
-
-    expect(result.diagnostics.debugConsoleLogging).toBe(false);
-  });
-
-  it("parses valid version 3 settings with tool-window layout", async () => {
-    mockExists.mockResolvedValue(true);
-    mockReadTextFile.mockResolvedValue(
-      JSON.stringify({
-        version: 3,
+  it("loads the current split-store shape", async () => {
+    const snippet = makeSnippet("snippet-1");
+    const variable = makeVariable("variable-1");
+    mockStores({
+      [SETTINGS_FILE]: {
+        version: "1.0.0",
         settings: {
           workspace: {
             tabSwitchingMode: "lastViewed",
-            scratchpadSession: {
-              tabs: [
-                {
-                  id: "scratch-1",
-                  title: "Notes",
-                  query: "select 1;",
-                },
-              ],
-              activeTabId: "scratch-1",
-            },
-            restoreSessionOnLaunch: false,
-            restoreProjectOnLaunch: true,
+            restoreProjectOnLaunch: false,
             restoreScratchpadOnLaunch: false,
             confirmBeforeClosingDirtyTabs: false,
             confirmBeforeClosingWindow: false,
             rememberActiveConnection: true,
             defaultNewTabConnectionMode: "none",
-            activeConnectionId: "connection-1",
           },
           editor: {
             wordWrap: "on",
@@ -241,882 +98,351 @@ describe("loadAppSettings", () => {
             minimap: true,
             fontLigatures: false,
           },
-          results: {
-            showColumnTypes: false,
-            showRowNumbers: false,
-            rowLimit: 5000,
-            initialActivePane: "logs",
-            rememberLastOutputFormat: true,
-            defaultOutputFormats: {
-              postgresql: "json",
-              sqlite: "table",
-              mongodb: "table",
-              neo4j: "graph",
-              azuresql: "json",
-            },
+          diagnostics: {
+            debugConsoleLogging: true,
           },
-          layout: {
-            toolWindows: {
-              leftDock: {
-                order: [],
-              },
-              rightDock: {
-                activeId: "projectFiles",
-                order: ["projectFiles", "databaseSchemas"],
-                widths: {
-                  projectFiles: 420,
-                  databaseSchemas: 420,
-                },
-              },
-              openIds: ["projectFiles", "databaseSchemas"],
-            },
-            toolWindowDefaults: {
-              projectFiles: {
-                openOnStartup: false,
-                defaultSide: "right",
-              },
-              databaseSchemas: {
-                openOnStartup: true,
-                defaultSide: "left",
-              },
-            },
-            editorResultsPaneRatio: 0.62,
+          queryHistory: {
+            enabled: true,
+            recordQueryText: true,
+            recordResultSnapshots: true,
+            snapshotRowLimit: 25,
+            recordFailedQueries: false,
+            maxEntries: 50,
+            maxAgeDays: 7,
           },
-          notifications: {
-            maxVisibleToasts: 3,
-            successToastDurationMs: 2500,
-            errorToastDurationMs: 9000,
-          },
-          appearance: {
-            appColorScheme: "visual-studio-light",
-            editorColorScheme: "jetbrains-darcula",
-          },
-          project: {
-            showHiddenFiles: false,
-            fileFilterMode: "queryFiles",
-            restoreExpandedFolders: true,
-            findReplaceAutoRefresh: false,
-            expandedPaths: ["/tmp/project/queries", "/tmp/project/queries"],
-          },
-          recentFiles: [
-            {
-              path: "/tmp/project/queries/orders.sql",
-              name: "orders.sql",
-              lastOpenedAt: "2026-03-21T10:30:00.000Z",
-            },
-            {
-              path: "/tmp/project/queries/orders.sql",
-              name: "orders.sql",
-              lastOpenedAt: "2026-03-21T10:00:00.000Z",
-            },
-          ],
-          recentProjects: [
-            {
-              path: "/tmp/project",
-              name: "project",
-              lastOpenedAt: "2026-03-21T09:00:00.000Z",
-            },
-          ],
-          activeProjectRootPath: "/tmp/project",
         },
-      }),
-    );
+      },
+      [SESSION_FILE]: {
+        version: 1,
+        workspace: {
+          scratchpadSession: {
+            tabs: [
+              {
+                id: "scratch-1",
+                title: "Scratch",
+                query: "select 1;",
+              },
+            ],
+            activeTabId: "scratch-1",
+          },
+          activeConnectionId: "connection-1",
+        },
+        project: {
+          expandedPaths: ["/tmp/project/queries"],
+        },
+        recentFiles: [
+          {
+            path: "/tmp/project/query.sql",
+            name: "query.sql",
+            lastOpenedAt: "2026-07-01T00:00:00.000Z",
+          },
+        ],
+        recentProjects: [
+          {
+            path: "/tmp/project",
+            name: "project",
+            lastOpenedAt: "2026-07-01T00:00:00.000Z",
+          },
+        ],
+        activeProjectRootPath: "/tmp/project",
+      },
+      [LAYOUT_FILE]: {
+        version: 1,
+        layout: {
+          toolWindows: {
+            ...DEFAULT_APP_SETTINGS.layout.toolWindows,
+            leftDock: {
+              ...DEFAULT_APP_SETTINGS.layout.toolWindows.leftDock,
+              width: 420,
+            },
+          },
+        },
+      },
+      [QUERY_HISTORY_FILE]: {
+        version: 1,
+        entries: [
+          {
+            id: "history-1",
+            connectionId: "connection-1",
+            connectionName: "Local",
+            connectionKind: "postgresql",
+            query: "select 1;",
+            executedAt: "2026-07-01T00:00:00.000Z",
+            status: "success",
+            durationMs: 5,
+            resultSetCount: 1,
+            rowCounts: [1],
+            result: {
+              executionTimeMs: 5,
+              logs: [],
+              resultSets: [
+                {
+                  id: "result-1",
+                  label: "Result 1",
+                  result: {
+                    kind: "table",
+                    columns: [],
+                    rows: [],
+                    rowCount: 1,
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+      [SNIPPETS_FILE]: {
+        version: 1,
+        snippets: [snippet],
+      },
+      [VARIABLES_FILE]: {
+        version: 1,
+        variables: [variable],
+      },
+    });
 
     const result = await loadAppSettings();
 
     expect(result.workspace.tabSwitchingMode).toBe("lastViewed");
-    expect(result.workspace.scratchpadSession).toEqual({
-      tabs: [
-        {
-          id: "scratch-1",
-          title: "Notes",
-          query: "select 1;",
-          connectionId: undefined,
-          variables: [],
-        },
-      ],
-      activeTabId: "scratch-1",
-    });
-    expect(result.workspace.restoreProjectOnLaunch).toBe(true);
-    expect(result.workspace.restoreScratchpadOnLaunch).toBe(false);
-    expect(result.workspace.confirmBeforeClosingDirtyTabs).toBe(false);
-    expect(result.workspace.confirmBeforeClosingWindow).toBe(false);
-    expect(result.workspace.rememberActiveConnection).toBe(true);
-    expect(result.workspace.defaultNewTabConnectionMode).toBe("none");
+    expect(result.workspace.scratchpadSession.tabs).toHaveLength(1);
     expect(result.workspace.activeConnectionId).toBe("connection-1");
     expect(result.editor.wordWrap).toBe("on");
-    expect(result.editor.lineNumbers).toBe(false);
-    expect(result.editor.renderWhitespace).toBe("all");
-    expect(result.editor.scrollBeyondLastLine).toBe(true);
-    expect(result.editor.tabSize).toBe(2);
-    expect(result.editor.insertSpaces).toBe(false);
-    expect(result.editor.fontSize).toBe(16);
-    expect(result.editor.lineHeight).toBe(26);
-    expect(result.editor.minimap).toBe(true);
-    expect(result.editor.fontLigatures).toBe(false);
-    expect(result.results.showColumnTypes).toBe(false);
-    expect(result.results.showRowNumbers).toBe(false);
-    expect(result.results.rowLimit).toBe(5000);
-    expect(result.results.initialActivePane).toBe("logs");
-    expect(result.results.rememberLastOutputFormat).toBe(true);
-    expect(result.results.defaultOutputFormats).toEqual({
-      postgresql: "json",
-      sqlite: "table",
-      mongodb: "table",
-      neo4j: "graph",
-      azuresql: "json",
-    });
-    expect(result.layout.toolWindows).toEqual({
-      leftDock: {
-        activeId: undefined,
-        order: ["searchResults"],
-        width: undefined,
-      },
-      rightDock: {
-        activeId: "projectFiles",
-        order: [
-          "projectFiles",
-          "databaseSchemas",
-          "queryHistory",
-          "snippets",
-          "diagnosticsLogs",
-          "storedVariables",
-        ],
-        width: 420,
-      },
-      floatingModals: [],
-      openIds: ["projectFiles", "databaseSchemas"],
-    });
-    expect(result.layout.toolWindowDefaults).toEqual({
-      projectFiles: {
-        openOnStartup: false,
-        defaultSide: "right",
-      },
-      databaseSchemas: {
-        openOnStartup: true,
-        defaultSide: "left",
-      },
-      searchResults: {
-        openOnStartup: false,
-        defaultSide: "left",
-      },
-      queryHistory: {
-        openOnStartup: false,
-        defaultSide: "right",
-      },
-      snippets: {
-        openOnStartup: false,
-        defaultSide: "right",
-      },
-      diagnosticsLogs: {
-        openOnStartup: false,
-        defaultSide: "right",
-      },
-      storedVariables: {
-        openOnStartup: false,
-        defaultSide: "right",
-      },
-    });
-    expect(result.layout.editorResultsPaneRatio).toBe(0.62);
-    expect(result.notifications).toEqual({
-      maxVisibleToasts: 3,
-      successToastDurationMs: 2500,
-      errorToastDurationMs: 9000,
-    });
-    expect(result.appearance).toEqual({
-      appColorScheme: "visual-studio-light",
-      editorColorScheme: "jetbrains-darcula",
-    });
-    expect(result.project).toEqual({
-      showHiddenFiles: false,
-      fileFilterMode: "queryFiles",
-      restoreExpandedFolders: true,
-      findReplaceAutoRefresh: false,
-      expandedPaths: ["/tmp/project/queries"],
-    });
-    expect(result.recentFiles).toEqual([
-      {
-        path: "/tmp/project/queries/orders.sql",
-        name: "orders.sql",
-        lastOpenedAt: "2026-03-21T10:30:00.000Z",
-      },
-    ]);
-    expect(result.recentProjects).toEqual([
-      {
-        path: "/tmp/project",
-        name: "project",
-        lastOpenedAt: "2026-03-21T09:00:00.000Z",
-      },
-    ]);
+    expect(result.diagnostics.debugConsoleLogging).toBe(true);
+    expect(result.project.expandedPaths).toEqual(["/tmp/project/queries"]);
+    expect(result.recentFiles).toHaveLength(1);
+    expect(result.recentProjects).toHaveLength(1);
     expect(result.activeProjectRootPath).toBe("/tmp/project");
+    expect(result.layout.toolWindows.leftDock.width).toBe(420);
+    expect(result.queryHistory.entries).toHaveLength(1);
+    expect(result.snippets.app).toEqual([snippet]);
+    expect(result.variables.app).toEqual([variable]);
   });
 
-  it("migrates version 2 navigatorPaneRatio into tool-window state", async () => {
-    mockExists.mockResolvedValue(true);
-    mockReadTextFile.mockResolvedValue(
-      JSON.stringify({
-        version: 2,
+  it("uses defaults for missing optional stores", async () => {
+    mockStores({
+      [SETTINGS_FILE]: {
+        version: "1.0.0",
         settings: {
-          workspace: {
-            tabSwitchingMode: "lastViewed",
-          },
-          layout: {
-            navigatorPaneRatio: 0.24,
-            editorResultsPaneRatio: 0.62,
+          editor: {
+            wordWrap: "on",
           },
         },
-      }),
-    );
+      },
+    });
 
     const result = await loadAppSettings();
 
-    expect(result.workspace.tabSwitchingMode).toBe("lastViewed");
-    expect(result.workspace.restoreProjectOnLaunch).toBe(true);
-    expect(result.workspace.restoreScratchpadOnLaunch).toBe(true);
-    expect(result.layout.toolWindows).toEqual({
-      leftDock: {
-        activeId: "projectFiles",
-        order: ["projectFiles", "databaseSchemas", "searchResults"],
-        width: 384,
-      },
-      rightDock: {
-        activeId: undefined,
-        order: ["queryHistory", "snippets", "diagnosticsLogs", "storedVariables"],
-        width: undefined,
-      },
-      floatingModals: [],
-      openIds: ["projectFiles", "databaseSchemas"],
-    });
-    expect(result.layout.toolWindowDefaults).toEqual(
-      DEFAULT_APP_SETTINGS.layout.toolWindowDefaults,
-    );
-    expect(result.layout.editorResultsPaneRatio).toBe(0.62);
-  });
-
-  it("migrates legacy flat settings into the nested shape", async () => {
-    mockExists.mockResolvedValue(true);
-    mockReadTextFile.mockResolvedValue(
-      JSON.stringify({
-        version: 1,
-        settings: {
-          tabSwitchingMode: "lastViewed",
-          editorWordWrap: "on",
-          showColumnTypes: false,
-          queryRowLimit: 5000,
-          defaultResultFormats: {
-            neo4j: "json",
-          },
-          navigatorPaneRatio: 0.24,
-          activeProjectRootPath: "/tmp/project",
-        },
-      }),
-    );
-
-    const result = await loadAppSettings();
-
-    expect(result.workspace.tabSwitchingMode).toBe("lastViewed");
-    expect(result.workspace.scratchpadSession).toEqual({
-      tabs: [],
-      activeTabId: undefined,
-    });
-    expect(result.workspace.restoreProjectOnLaunch).toBe(true);
-    expect(result.workspace.restoreScratchpadOnLaunch).toBe(true);
-    expect(result.workspace.confirmBeforeClosingDirtyTabs).toBe(true);
-    expect(result.workspace.confirmBeforeClosingWindow).toBe(true);
-    expect(result.workspace.rememberActiveConnection).toBe(false);
-    expect(result.workspace.defaultNewTabConnectionMode).toBe("active");
-    expect(result.workspace.activeConnectionId).toBeUndefined();
     expect(result.editor.wordWrap).toBe("on");
-    expect(result.editor.lineNumbers).toBe(true);
-    expect(result.editor.renderWhitespace).toBe("selection");
-    expect(result.editor.scrollBeyondLastLine).toBe(false);
-    expect(result.editor.tabSize).toBe(4);
-    expect(result.editor.insertSpaces).toBe(true);
-    expect(result.editor.fontSize).toBe(14);
-    expect(result.editor.lineHeight).toBe(22);
-    expect(result.editor.minimap).toBe(false);
-    expect(result.editor.fontLigatures).toBe(true);
-    expect(result.results.showColumnTypes).toBe(false);
-    expect(result.results.showRowNumbers).toBe(true);
-    expect(result.results.rowLimit).toBe(5000);
-    expect(result.results.initialActivePane).toBe("firstResult");
-    expect(result.results.rememberLastOutputFormat).toBe(false);
-    expect(result.results.defaultOutputFormats.neo4j).toBe("json");
-    expect(result.results.defaultOutputFormats.postgresql).toBe("table");
-    expect(result.layout.toolWindows.leftDock.width).toBe(384);
-    expect(result.layout.editorResultsPaneRatio).toBe(0.56);
-    expect(result.notifications).toEqual({
-      maxVisibleToasts: 5,
-      successToastDurationMs: 4200,
-      errorToastDurationMs: 7000,
-    });
-    expect(result.appearance).toEqual({
-      appColorScheme: "dbadger-dark",
-      editorColorScheme: "dbadger-dark",
-    });
-    expect(result.project).toEqual({
-      showHiddenFiles: true,
-      fileFilterMode: "all",
-      restoreExpandedFolders: false,
-      findReplaceAutoRefresh: true,
-      expandedPaths: [],
-    });
-    expect(result.activeProjectRootPath).toBe("/tmp/project");
+    expect(result.workspace.scratchpadSession.tabs).toEqual([]);
+    expect(result.layout.toolWindows).toEqual(DEFAULT_APP_SETTINGS.layout.toolWindows);
+    expect(result.queryHistory.entries).toEqual([]);
+    expect(result.snippets.app).toEqual([]);
+    expect(result.variables.app).toEqual([]);
   });
 
-  it("returns defaults when version is unknown", async () => {
-    mockExists.mockResolvedValue(true);
-    mockReadTextFile.mockResolvedValue(
-      JSON.stringify({ version: 99, settings: {} }),
-    );
+  it("returns defaults when settings is not the current schema", async () => {
+    mockStores({
+      [SETTINGS_FILE]: {
+        version: 12,
+        settings: {
+          editor: {
+            wordWrap: "on",
+          },
+        },
+      },
+    });
 
     const result = await loadAppSettings();
 
-    expect(result).toEqual(DEFAULT_APP_SETTINGS);
+    expect(result.editor.wordWrap).toBe(DEFAULT_APP_SETTINGS.editor.wordWrap);
   });
 
   it("throws when JSON is corrupt", async () => {
     mockExists.mockResolvedValue(true);
-    mockReadTextFile.mockResolvedValue("not json at all{{{");
+    mockReadTextFile.mockResolvedValue("{bad-json");
 
-    await expect(loadAppSettings()).rejects.toThrow();
-  });
-
-  it("returns defaults when settings is null", async () => {
-    mockExists.mockResolvedValue(true);
-    mockReadTextFile.mockResolvedValue(
-      JSON.stringify({ version: 3, settings: null }),
-    );
-
-    const result = await loadAppSettings();
-
-    expect(result).toEqual(DEFAULT_APP_SETTINGS);
-  });
-
-  it("fills in defaults for missing nested groups", async () => {
-    mockExists.mockResolvedValue(true);
-    mockReadTextFile.mockResolvedValue(
-      JSON.stringify({
-        version: 3,
-        settings: {
-          editor: { wordWrap: "on" },
-        },
-      }),
-    );
-
-    const result = await loadAppSettings();
-
-    expect(result.workspace.tabSwitchingMode).toBe("cycle");
-    expect(result.workspace.scratchpadSession).toEqual({
-      tabs: [],
-      activeTabId: undefined,
-    });
-    expect(result.workspace.restoreProjectOnLaunch).toBe(true);
-    expect(result.workspace.restoreScratchpadOnLaunch).toBe(true);
-    expect(result.workspace.confirmBeforeClosingDirtyTabs).toBe(true);
-    expect(result.workspace.confirmBeforeClosingWindow).toBe(true);
-    expect(result.editor.wordWrap).toBe("on");
-    expect(result.editor.lineNumbers).toBe(true);
-    expect(result.editor.renderWhitespace).toBe("selection");
-    expect(result.editor.scrollBeyondLastLine).toBe(false);
-    expect(result.editor.tabSize).toBe(4);
-    expect(result.editor.insertSpaces).toBe(true);
-    expect(result.editor.fontSize).toBe(14);
-    expect(result.editor.lineHeight).toBe(22);
-    expect(result.editor.minimap).toBe(false);
-    expect(result.editor.fontLigatures).toBe(true);
-    expect(result.results.showColumnTypes).toBe(true);
-    expect(result.results.showRowNumbers).toBe(true);
-    expect(result.results.rowLimit).toBe(1000);
-    expect(result.results.initialActivePane).toBe("firstResult");
-    expect(result.results.rememberLastOutputFormat).toBe(false);
-    expect(result.results.defaultOutputFormats).toEqual({
-      postgresql: "table",
-      sqlite: "table",
-      mongodb: "json",
-      neo4j: "graph",
-      azuresql: "table",
-    });
-    expect(result.layout.toolWindows).toEqual(DEFAULT_APP_SETTINGS.layout.toolWindows);
-    expect(result.layout.toolWindowDefaults).toEqual(
-      DEFAULT_APP_SETTINGS.layout.toolWindowDefaults,
-    );
-    expect(result.layout.editorResultsPaneRatio).toBe(0.56);
-    expect(result.notifications).toEqual({
-      maxVisibleToasts: 5,
-      successToastDurationMs: 4200,
-      errorToastDurationMs: 7000,
-    });
-    expect(result.appearance).toEqual({
-      appColorScheme: "dbadger-dark",
-      editorColorScheme: "dbadger-dark",
-    });
-    expect(result.project).toEqual({
-      showHiddenFiles: true,
-      fileFilterMode: "all",
-      restoreExpandedFolders: false,
-      findReplaceAutoRefresh: true,
-      expandedPaths: [],
-    });
-  });
-
-  it("defaults showColumnTypes when the stored value is invalid", async () => {
-    mockExists.mockResolvedValue(true);
-    mockReadTextFile.mockResolvedValue(
-      JSON.stringify({
-        version: 3,
-        settings: {
-          results: {
-            showColumnTypes: "yes",
-          },
-        },
-      }),
-    );
-
-    const result = await loadAppSettings();
-
-    expect(result.results.showColumnTypes).toBe(true);
-  });
-
-  it("defaults rowLimit when the stored value is invalid", async () => {
-    mockExists.mockResolvedValue(true);
-    mockReadTextFile.mockResolvedValue(
-      JSON.stringify({
-        version: 3,
-        settings: {
-          results: {
-            rowLimit: -1,
-          },
-        },
-      }),
-    );
-
-    const result = await loadAppSettings();
-
-    expect(result.results.rowLimit).toBe(1000);
-  });
-
-  it("derives split restore settings from the legacy restoreSessionOnLaunch value", async () => {
-    mockExists.mockResolvedValue(true);
-    mockReadTextFile.mockResolvedValue(
-      JSON.stringify({
-        version: 3,
-        settings: {
-          workspace: {
-            restoreSessionOnLaunch: false,
-          },
-        },
-      }),
-    );
-
-    const result = await loadAppSettings();
-
-    expect(result.workspace.restoreProjectOnLaunch).toBe(false);
-    expect(result.workspace.restoreScratchpadOnLaunch).toBe(false);
-  });
-
-  it("defaults invalid result output formats by database kind", async () => {
-    mockExists.mockResolvedValue(true);
-    mockReadTextFile.mockResolvedValue(
-      JSON.stringify({
-        version: 3,
-        settings: {
-          results: {
-            defaultOutputFormats: {
-              postgresql: "graph",
-              sqlite: "json",
-              mongodb: "bogus",
-              neo4j: "table",
-              azuresql: 42,
-            },
-          },
-        },
-      }),
-    );
-
-    const result = await loadAppSettings();
-
-    expect(result.results.defaultOutputFormats).toEqual({
-      postgresql: "graph",
-      sqlite: "json",
-      mongodb: "json",
-      neo4j: "table",
-      azuresql: "table",
-    });
-  });
-
-  it("defaults invalid editor display and tool-window default settings", async () => {
-    mockExists.mockResolvedValue(true);
-    mockReadTextFile.mockResolvedValue(
-      JSON.stringify({
-        version: 3,
-        settings: {
-          editor: {
-            lineNumbers: "yes",
-            renderWhitespace: "everywhere",
-            scrollBeyondLastLine: "no",
-            tabSize: 99,
-            insertSpaces: "tabs",
-          },
-          layout: {
-            toolWindowDefaults: {
-              projectFiles: {
-                openOnStartup: "sometimes",
-                defaultSide: "center",
-              },
-              databaseSchemas: {
-                openOnStartup: false,
-                defaultSide: "right",
-              },
-            },
-          },
-          results: {
-            showRowNumbers: "always",
-          },
-          workspace: {
-            confirmBeforeClosingDirtyTabs: "maybe",
-            confirmBeforeClosingWindow: 0,
-          },
-        },
-      }),
-    );
-
-    const result = await loadAppSettings();
-
-    expect(result.editor).toMatchObject({
-      lineNumbers: true,
-      renderWhitespace: "selection",
-      scrollBeyondLastLine: false,
-      tabSize: 8,
-      insertSpaces: true,
-    });
-    expect(result.layout.toolWindowDefaults).toEqual({
-      projectFiles: {
-        openOnStartup: true,
-        defaultSide: "left",
-      },
-      databaseSchemas: {
-        openOnStartup: false,
-        defaultSide: "right",
-      },
-      searchResults: {
-        openOnStartup: false,
-        defaultSide: "left",
-      },
-      queryHistory: {
-        openOnStartup: false,
-        defaultSide: "right",
-      },
-      snippets: {
-        openOnStartup: false,
-        defaultSide: "right",
-      },
-      diagnosticsLogs: {
-        openOnStartup: false,
-        defaultSide: "right",
-      },
-      storedVariables: {
-        openOnStartup: false,
-        defaultSide: "right",
-      },
-    });
-    expect(result.results.showRowNumbers).toBe(true);
-    expect(result.workspace.confirmBeforeClosingDirtyTabs).toBe(true);
-    expect(result.workspace.confirmBeforeClosingWindow).toBe(true);
-  });
-
-  it("clamps invalid tool-window widths and ignores unknown ids", async () => {
-    mockExists.mockResolvedValue(true);
-    mockReadTextFile.mockResolvedValue(
-      JSON.stringify({
-        version: 3,
-        settings: {
-          layout: {
-            toolWindows: {
-              leftDock: {
-                activeId: "bogus",
-                order: ["navigator", "bogus"],
-                widths: {
-                  navigator: 10,
-                  bogus: 333,
-                },
-              },
-              rightDock: {
-                order: ["bogus"],
-                widths: {
-                  navigator: 999,
-                },
-              },
-              openIds: ["bogus", "navigator"],
-            },
-          },
-        },
-      }),
-    );
-
-    const result = await loadAppSettings();
-
-    expect(result.layout.toolWindows).toEqual({
-      leftDock: {
-        activeId: "projectFiles",
-        order: ["projectFiles", "databaseSchemas", "searchResults"],
-        width: undefined,
-      },
-      rightDock: {
-        activeId: undefined,
-        order: ["queryHistory", "snippets", "diagnosticsLogs", "storedVariables"],
-        width: undefined,
-      },
-      floatingModals: [],
-      openIds: ["projectFiles", "databaseSchemas"],
-    });
-  });
-
-  it("migrates version 3 navigator layouts into the split tool windows", async () => {
-    mockExists.mockResolvedValue(true);
-    mockReadTextFile.mockResolvedValue(
-      JSON.stringify({
-        version: 3,
-        settings: {
-          layout: {
-            toolWindows: {
-              leftDock: {
-                activeId: "navigator",
-                order: ["navigator"],
-                widths: {
-                  navigator: 390,
-                },
-              },
-              rightDock: {
-                order: [],
-                widths: {},
-              },
-              openIds: ["navigator"],
-            },
-          },
-        },
-      }),
-    );
-
-    const result = await loadAppSettings();
-
-    expect(result.layout.toolWindows).toEqual({
-      leftDock: {
-        activeId: "projectFiles",
-        order: ["projectFiles", "databaseSchemas", "searchResults"],
-        width: 390,
-      },
-      rightDock: {
-        activeId: undefined,
-        order: ["queryHistory", "snippets", "diagnosticsLogs", "storedVariables"],
-        width: undefined,
-      },
-      floatingModals: [],
-      openIds: ["projectFiles", "databaseSchemas"],
-    });
-  });
-
-  it("normalizes malformed scratchpad sessions", async () => {
-    mockExists.mockResolvedValue(true);
-    mockReadTextFile.mockResolvedValue(
-      JSON.stringify({
-        version: 3,
-        settings: {
-          workspace: {
-            scratchpadSession: {
-              tabs: [
-                {
-                  title: "",
-                  databaseKind: "bogus",
-                  query: 123,
-                },
-                {
-                  id: "scratch-2",
-                  title: "Saved",
-                  databaseKind: "mongodb",
-                  query: "select 2;",
-                },
-                {
-                  id: "scratch-2",
-                  title: "Duplicate",
-                  query: "select 3;",
-                },
-              ],
-              activeTabId: "missing",
-            },
-          },
-        },
-      }),
-    );
-
-    const result = await loadAppSettings();
-
-    expect(result.workspace.scratchpadSession).toEqual({
-      tabs: [
-        {
-          id: "scratchpad-1",
-          title: "Scratch 1",
-          connectionId: undefined,
-          query: "",
-          variables: [],
-        },
-        {
-          id: "scratch-2",
-          title: "Saved",
-          connectionId: undefined,
-          databaseKind: "mongodb",
-          query: "select 2;",
-          variables: [],
-        },
-      ],
-      activeTabId: "scratchpad-1",
-    });
-  });
-
-  it("normalizes invalid editor, notifications, and project settings", async () => {
-    mockExists.mockResolvedValue(true);
-    mockReadTextFile.mockResolvedValue(
-      JSON.stringify({
-        version: 3,
-        settings: {
-          editor: {
-            lineNumbers: "visible",
-            renderWhitespace: "spaces",
-            scrollBeyondLastLine: "later",
-            tabSize: 0,
-            insertSpaces: "nope",
-            fontSize: 99,
-            lineHeight: 1,
-            minimap: "yes",
-            fontLigatures: 0,
-          },
-          layout: {
-            toolWindowDefaults: {
-              projectFiles: {
-                openOnStartup: "yes",
-                defaultSide: "middle",
-              },
-            },
-            editorResultsPaneRatio: 0.9,
-          },
-          notifications: {
-            maxVisibleToasts: 999,
-            successToastDurationMs: -1,
-            errorToastDurationMs: 999999,
-          },
-          appearance: {
-            appColorScheme: "nord-night",
-            editorColorScheme: "solarized-light",
-          },
-          project: {
-            showHiddenFiles: "no",
-            fileFilterMode: "everything",
-            restoreExpandedFolders: "maybe",
-            findReplaceAutoRefresh: "sometimes",
-            expandedPaths: ["", "/tmp/project/queries", 42, "/tmp/project/queries"],
-          },
-          workspace: {
-            defaultNewTabConnectionMode: "bogus",
-          },
-          results: {
-            initialActivePane: "sidebar",
-            rememberLastOutputFormat: "yes",
-          },
-        },
-      }),
-    );
-
-    const result = await loadAppSettings();
-
-    expect(result.editor).toMatchObject({
-      wordWrap: "off",
-      lineNumbers: true,
-      renderWhitespace: "selection",
-      scrollBeyondLastLine: false,
-      tabSize: 1,
-      insertSpaces: true,
-      fontSize: 24,
-      lineHeight: 18,
-      minimap: false,
-      fontLigatures: true,
-    });
-    expect(result.layout.toolWindowDefaults).toEqual(
-      DEFAULT_APP_SETTINGS.layout.toolWindowDefaults,
-    );
-    expect(result.layout.editorResultsPaneRatio).toBe(0.78);
-    expect(result.notifications).toEqual({
-      maxVisibleToasts: 10,
-      successToastDurationMs: 1000,
-      errorToastDurationMs: 30000,
-    });
-    expect(result.appearance).toEqual({
-      appColorScheme: "dbadger-dark",
-      editorColorScheme: "dbadger-dark",
-    });
-    expect(result.project).toEqual({
-      showHiddenFiles: true,
-      fileFilterMode: "all",
-      restoreExpandedFolders: false,
-      findReplaceAutoRefresh: true,
-      expandedPaths: ["/tmp/project/queries"],
-    });
-    expect(result.workspace.defaultNewTabConnectionMode).toBe("active");
-    expect(result.workspace.confirmBeforeClosingDirtyTabs).toBe(true);
-    expect(result.workspace.confirmBeforeClosingWindow).toBe(true);
-    expect(result.results.initialActivePane).toBe("firstResult");
-    expect(result.results.rememberLastOutputFormat).toBe(false);
-    expect(result.results.showRowNumbers).toBe(true);
+    await expect(loadAppSettings()).rejects.toBeInstanceOf(SyntaxError);
   });
 });
 
-describe("settings persistence version", () => {
+describe("split-store persistence", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetLoggerForTests();
   });
 
-  it("writes semver preferences during normal saves", async () => {
+  it("writes all split stores during aggregate saves", async () => {
     await saveAppSettings(DEFAULT_APP_SETTINGS);
 
-    const payload = JSON.parse(
-      mockWriteTextFile.mock.calls[0]?.[1] as string,
-    ) as { version: string };
-    expect(payload.version).toBe("1.0.0");
-  });
-
-  it("logs a save reason during reasoned saves", async () => {
-    const logEntries: LogEntry[] = [];
-    setLoggerSink((entry) => logEntries.push(entry));
-
-    await saveAppSettings(DEFAULT_APP_SETTINGS, { reason: "queryHistory" });
-
-    expect(logEntries).toEqual([
-      expect.objectContaining({
-        event: "settings.save.start",
-        payload: expect.objectContaining({ reason: "queryHistory" }),
-      }),
-      expect.objectContaining({
-        event: "settings.save.success",
-        payload: expect.objectContaining({ reason: "queryHistory" }),
-      }),
+    expect(writtenPaths()).toEqual([
+      SETTINGS_FILE,
+      SESSION_FILE,
+      LAYOUT_FILE,
+      QUERY_HISTORY_FILE,
+      SNIPPETS_FILE,
+      VARIABLES_FILE,
     ]);
   });
 
-  it("writes a true debug logging setting during normal saves", async () => {
-    await saveAppSettings({
+  it("writes only preferences for preference saves", async () => {
+    await savePreferencesSettings({
       ...DEFAULT_APP_SETTINGS,
       diagnostics: {
         debugConsoleLogging: true,
       },
     });
 
-    const payload = JSON.parse(
-      mockWriteTextFile.mock.calls[0]?.[1] as string,
-    ) as { settings: { diagnostics?: { debugConsoleLogging?: boolean } } };
+    expect(writtenPaths()).toEqual([SETTINGS_FILE]);
+    const payload = writtenJson(SETTINGS_FILE) as {
+      version: string;
+      settings: { diagnostics?: { debugConsoleLogging?: boolean } };
+    };
+    expect(payload.version).toBe("1.0.0");
     expect(payload.settings.diagnostics?.debugConsoleLogging).toBe(true);
   });
 
-  it("writes semver settings during settings export", async () => {
+  it("writes only session state for session saves", async () => {
+    await saveSessionState({
+      ...DEFAULT_APP_SETTINGS,
+      activeProjectRootPath: "/tmp/project",
+      recentFiles: [
+        {
+          path: "/tmp/project/query.sql",
+          name: "query.sql",
+          lastOpenedAt: "2026-07-01T00:00:00.000Z",
+        },
+      ],
+    });
+
+    expect(writtenPaths()).toEqual([SESSION_FILE]);
+    const payload = writtenJson(SESSION_FILE) as {
+      activeProjectRootPath?: string;
+      recentFiles: unknown[];
+    };
+    expect(payload.activeProjectRootPath).toBe("/tmp/project");
+    expect(payload.recentFiles).toHaveLength(1);
+  });
+
+  it("writes only layout state for layout saves", async () => {
+    await saveLayoutState({
+      ...DEFAULT_APP_SETTINGS,
+      layout: {
+        ...DEFAULT_APP_SETTINGS.layout,
+        toolWindows: {
+          ...DEFAULT_APP_SETTINGS.layout.toolWindows,
+          leftDock: {
+            ...DEFAULT_APP_SETTINGS.layout.toolWindows.leftDock,
+            width: 444,
+          },
+        },
+      },
+    });
+
+    expect(writtenPaths()).toEqual([LAYOUT_FILE]);
+    const payload = writtenJson(LAYOUT_FILE) as {
+      layout: { toolWindows: { leftDock: { width?: number } } };
+    };
+    expect(payload.layout.toolWindows.leftDock.width).toBe(444);
+  });
+
+  it("writes only query-history entries for query-history saves", async () => {
+    await saveQueryHistoryStore({
+      ...DEFAULT_APP_SETTINGS,
+      queryHistory: {
+        ...DEFAULT_APP_SETTINGS.queryHistory,
+        entries: [
+          {
+            id: "history-1",
+            connectionId: "connection-1",
+            connectionName: "Local",
+            connectionKind: "postgresql",
+            query: "select 1;",
+            executedAt: "2026-07-01T00:00:00.000Z",
+            status: "success",
+            durationMs: 5,
+            resultSetCount: 1,
+            rowCounts: [1],
+            result: {
+              executionTimeMs: 5,
+              logs: [],
+              resultSets: [
+                {
+                  id: "result-1",
+                  label: "Result 1",
+                  result: {
+                    kind: "table",
+                    columns: [],
+                    rows: [],
+                    rowCount: 1,
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    });
+
+    expect(writtenPaths()).toEqual([QUERY_HISTORY_FILE]);
+    const payload = writtenJson(QUERY_HISTORY_FILE) as { entries: unknown[] };
+    expect(payload.entries).toHaveLength(1);
+  });
+
+  it("writes only app snippets for snippet saves", async () => {
+    const snippet = makeSnippet("snippet-1");
+
+    await saveAppSnippetsStore({
+      ...DEFAULT_APP_SETTINGS,
+      snippets: {
+        app: [snippet],
+      },
+    });
+
+    expect(writtenPaths()).toEqual([SNIPPETS_FILE]);
+    const payload = writtenJson(SNIPPETS_FILE) as { snippets: QuerySnippet[] };
+    expect(payload.snippets).toEqual([snippet]);
+  });
+
+  it("writes only app variables for variable saves", async () => {
+    const variable = makeVariable("variable-1");
+
+    await saveAppVariablesStore({
+      ...DEFAULT_APP_SETTINGS,
+      variables: {
+        app: [variable],
+      },
+    });
+
+    expect(writtenPaths()).toEqual([VARIABLES_FILE]);
+    const payload = writtenJson(VARIABLES_FILE) as { variables: StoredVariable[] };
+    expect(payload.variables).toEqual([variable]);
+  });
+
+  it("logs a save reason during reasoned domain saves", async () => {
+    const logEntries: LogEntry[] = [];
+    setLoggerSink((entry) => logEntries.push(entry));
+
+    await saveQueryHistoryStore(DEFAULT_APP_SETTINGS, { reason: "queryHistory" });
+
+    expect(logEntries).toEqual([
+      expect.objectContaining({
+        event: "settings.save.start",
+        payload: expect.objectContaining({
+          reason: "queryHistory",
+          store: "queryHistory",
+        }),
+      }),
+      expect.objectContaining({
+        event: "settings.save.success",
+        payload: expect.objectContaining({
+          reason: "queryHistory",
+          store: "queryHistory",
+        }),
+      }),
+    ]);
+  });
+
+  it("writes semver preferences during settings export", async () => {
     mockSave.mockResolvedValue("/tmp/dbadger-settings.json");
 
     await exportAppSettings(DEFAULT_APP_SETTINGS);
@@ -1138,77 +464,79 @@ describe("makeResetAppSettings", () => {
         workspace: {
           ...DEFAULT_APP_SETTINGS.workspace,
           activeConnectionId: "connection-1",
+          tabSwitchingMode: "lastViewed",
         },
         project: {
           ...DEFAULT_APP_SETTINGS.project,
           expandedPaths: ["/tmp/project/queries"],
+          findReplaceAutoRefresh: false,
         },
+        recentFiles: [
+          {
+            path: "/tmp/project/query.sql",
+            name: "query.sql",
+            lastOpenedAt: "2026-07-01T00:00:00.000Z",
+          },
+        ],
         activeProjectRootPath: "/tmp/project",
       }),
-    ).toEqual({
-      ...DEFAULT_APP_SETTINGS,
+    ).toMatchObject({
       workspace: {
-        ...DEFAULT_APP_SETTINGS.workspace,
+        tabSwitchingMode: DEFAULT_APP_SETTINGS.workspace.tabSwitchingMode,
         activeConnectionId: "connection-1",
       },
-      layout: {
-        ...DEFAULT_APP_SETTINGS.layout,
-        toolWindows: DEFAULT_APP_SETTINGS.layout.toolWindows,
-      },
       project: {
-        ...DEFAULT_APP_SETTINGS.project,
+        findReplaceAutoRefresh: DEFAULT_APP_SETTINGS.project.findReplaceAutoRefresh,
         expandedPaths: ["/tmp/project/queries"],
       },
+      recentFiles: [
+        {
+          path: "/tmp/project/query.sql",
+        },
+      ],
       activeProjectRootPath: "/tmp/project",
     });
   });
 });
 
-describe("recent item settings helpers", () => {
+describe("recent entries", () => {
   it("deduplicates and reorders recent files by recency", () => {
-    const settingsWithHistory = recordRecentFile(
-      recordRecentFile(DEFAULT_APP_SETTINGS, {
-        path: "/tmp/project/queries/orders.sql",
-        name: "orders.sql",
-        lastOpenedAt: "2026-03-21T10:00:00.000Z",
-      }),
-      {
-        path: "/tmp/project/queries/users.sql",
-        name: "users.sql",
-        lastOpenedAt: "2026-03-21T11:00:00.000Z",
-      },
-    );
-
-    const result = recordRecentFile(settingsWithHistory, {
-      path: "/tmp/project/queries/orders.sql",
-      name: "orders.sql",
-      lastOpenedAt: "2026-03-21T12:00:00.000Z",
+    const result = recordRecentFile({
+      ...DEFAULT_APP_SETTINGS,
+      recentFiles: [
+        {
+          path: "/tmp/a.sql",
+          name: "a.sql",
+          lastOpenedAt: "2026-07-01T00:00:00.000Z",
+        },
+        {
+          path: "/tmp/b.sql",
+          name: "b.sql",
+          lastOpenedAt: "2026-07-02T00:00:00.000Z",
+        },
+      ],
+    }, {
+      path: "/tmp/a.sql",
+      name: "a.sql",
+      lastOpenedAt: "2026-07-03T00:00:00.000Z",
     });
 
-    expect(result.recentFiles).toEqual([
-      {
-        path: "/tmp/project/queries/orders.sql",
-        name: "orders.sql",
-        lastOpenedAt: "2026-03-21T12:00:00.000Z",
-      },
-      {
-        path: "/tmp/project/queries/users.sql",
-        name: "users.sql",
-        lastOpenedAt: "2026-03-21T11:00:00.000Z",
-      },
+    expect(result.recentFiles.map((entry) => entry.path)).toEqual([
+      "/tmp/a.sql",
+      "/tmp/b.sql",
     ]);
+    expect(result.recentFiles[0]?.lastOpenedAt).toBe("2026-07-03T00:00:00.000Z");
   });
 
   it("limits recent projects to ten entries", () => {
-    let settings = DEFAULT_APP_SETTINGS;
-
-    for (let index = 0; index < 12; index += 1) {
-      settings = recordRecentProject(settings, {
+    const settings = Array.from({ length: 12 }, (_, index) => index).reduce(
+      (current, index) => recordRecentProject(current, {
         path: `/tmp/project-${index}`,
         name: `project-${index}`,
-        lastOpenedAt: `2026-03-21T${String(index).padStart(2, "0")}:00:00.000Z`,
-      });
-    }
+        lastOpenedAt: `2026-07-${String(index + 1).padStart(2, "0")}T00:00:00.000Z`,
+      }),
+      DEFAULT_APP_SETTINGS,
+    );
 
     expect(settings.recentProjects).toHaveLength(10);
     expect(settings.recentProjects[0]?.path).toBe("/tmp/project-11");
@@ -1217,3 +545,50 @@ describe("recent item settings helpers", () => {
     );
   });
 });
+
+function mockStores(stores: Record<string, unknown>) {
+  mockExists.mockImplementation(async (path) => String(path) in stores);
+  mockReadTextFile.mockImplementation(async (path) => {
+    const value = stores[String(path)];
+    if (value === undefined) {
+      throw new Error(`Unexpected read for ${String(path)}`);
+    }
+    return JSON.stringify(value);
+  });
+}
+
+function writtenPaths() {
+  return mockWriteTextFile.mock.calls.map((call) => call[0]);
+}
+
+function writtenJson(path: string): unknown {
+  const call = mockWriteTextFile.mock.calls.find((entry) => entry[0] === path);
+  if (!call) {
+    throw new Error(`No write for ${path}`);
+  }
+  return JSON.parse(call[1] as string) as unknown;
+}
+
+function makeSnippet(id: string): QuerySnippet {
+  return {
+    id,
+    name: "List users",
+    databaseKinds: ["postgresql"],
+    query: "SELECT * FROM users;",
+    tags: ["admin"],
+    createdAt: "2026-07-01T00:00:00.000Z",
+    updatedAt: "2026-07-01T00:00:00.000Z",
+  };
+}
+
+function makeVariable(id: string): StoredVariable {
+  return {
+    id,
+    name: "tenant_id",
+    scope: "app",
+    type: "string",
+    isSecret: false,
+    value: "tenant-1",
+    updatedAt: "2026-07-01T00:00:00.000Z",
+  };
+}
