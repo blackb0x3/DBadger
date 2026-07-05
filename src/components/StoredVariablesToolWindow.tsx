@@ -235,7 +235,7 @@ export function StoredVariablesToolWindow({
           ))}
           <button
             type="button"
-            className="db-text-secondary mt-1 inline-flex basis-full items-center justify-center gap-1.5 rounded-full border border-[color:var(--db-border)] px-2.5 py-1 text-xs font-medium transition hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+            className="db-text-secondary mt-1 inline-flex basis-full items-center justify-center gap-1.5 rounded-full border border-[color:var(--db-border-subtle)] px-2.5 py-1 text-xs font-medium transition hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
             title={
               createDisabled
                 ? "Open a project before creating project variables"
@@ -490,7 +490,7 @@ function ActiveVariableList({
       {statuses.map((status) => (
         <div
           key={`${status.parameter.mode}:${status.parameter.name}:${status.parameter.ordinal ?? ""}`}
-          className="rounded-md border border-[color:var(--db-border)] bg-[color:var(--db-panel-muted-bg)] p-3"
+          className="rounded-md border border-[color:var(--db-border-subtle)] bg-[color:var(--db-panel-muted-bg)] p-3"
         >
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
@@ -503,10 +503,10 @@ function ActiveVariableList({
               </p>
             </div>
             <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+              className={`db-status-badge normal-case ${
                 status.missing
-                  ? "bg-[color:var(--db-danger)]/15 text-[color:var(--db-danger)]"
-                  : "bg-[color:var(--db-success)]/15 text-[color:var(--db-success)]"
+                  ? "db-status-danger"
+                  : "db-status-success"
               }`}
             >
               {status.missing ? "Missing" : status.source}
@@ -544,7 +544,7 @@ function VariableList({
       {variables.map((variable) => (
         <div
           key={variable.id}
-          className="rounded-md border border-[color:var(--db-border)] bg-[color:var(--db-panel-muted-bg)] p-3"
+          className="rounded-md border border-[color:var(--db-border-subtle)] bg-[color:var(--db-panel-muted-bg)] p-3"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">

@@ -42,13 +42,29 @@
   --db-success-bg: rgba(16, 185, 129, 0.14);
   --db-info: #7dd3fc;
   --db-info-bg: rgba(56, 189, 248, 0.12);
+  --db-warning: #fcd34d;
+  --db-warning-bg: rgba(245, 158, 11, 0.15);
   --db-danger: #fda4af;
   --db-danger-bg: rgba(244, 63, 94, 0.14);
+  --db-status-neutral: #cbd5e1;
+  --db-status-neutral-bg: rgba(100, 116, 139, 0.16);
   --db-surface-hover: rgba(148, 163, 184, 0.08);
   --db-surface-selected: rgba(242, 179, 111, 0.1);
   --db-scrollbar: rgba(148, 163, 184, 0.24);
   --db-shadow-strong: 0 40px 120px rgba(0, 0, 0, 0.6);
   --db-shadow-soft: 0 24px 80px rgba(0, 0, 0, 0.45);
+  --db-editor-bg: #111726;
+  --db-editor-line-highlight-bg: #1a2236;
+  --db-editor-selection-bg: #2d436e;
+  --db-editor-inactive-selection-bg: #20314d;
+  --db-editor-cursor: #f6f7fb;
+  --db-editor-indent-guide: #22304b;
+  --db-editor-indent-guide-active: #34517f;
+  --db-editor-keyword: #f2b36f;
+  --db-editor-identifier: #cdd9f1;
+  --db-editor-string: #ce9178;
+  --db-editor-number: #79c7ff;
+  --db-editor-variable: #ff8aa0;
 }
 
 :root[data-app-theme="visual-studio-dark"] {
@@ -86,11 +102,29 @@
   --db-success-bg: rgba(22, 163, 74, 0.18);
   --db-info: #7dd3fc;
   --db-info-bg: rgba(2, 132, 199, 0.16);
+  --db-warning: #facc15;
+  --db-warning-bg: rgba(245, 158, 11, 0.16);
   --db-danger: #fca5a5;
   --db-danger-bg: rgba(220, 38, 38, 0.18);
+  --db-status-neutral: #d4d4d4;
+  --db-status-neutral-bg: rgba(112, 112, 112, 0.2);
   --db-surface-hover: rgba(255, 255, 255, 0.06);
   --db-surface-selected: rgba(14, 99, 156, 0.18);
   --db-scrollbar: rgba(111, 111, 111, 0.36);
+  --db-shadow-strong: 0 40px 120px rgba(0, 0, 0, 0.54);
+  --db-shadow-soft: 0 24px 80px rgba(0, 0, 0, 0.38);
+  --db-editor-bg: #1e1e1e;
+  --db-editor-line-highlight-bg: #2a2d2e;
+  --db-editor-selection-bg: #264f78;
+  --db-editor-inactive-selection-bg: #3a3d41;
+  --db-editor-cursor: #aeafad;
+  --db-editor-indent-guide: #404040;
+  --db-editor-indent-guide-active: #707070;
+  --db-editor-keyword: #569cd6;
+  --db-editor-identifier: #d4d4d4;
+  --db-editor-string: #ce9178;
+  --db-editor-number: #b5cea8;
+  --db-editor-variable: #9cdcfe;
 }
 
 :root[data-app-theme="visual-studio-light"] {
@@ -116,25 +150,41 @@
   --db-border-hover: rgba(136, 145, 156, 0.95);
   --db-text-primary: #1f2937;
   --db-text-secondary: #334155;
-  --db-text-muted: #64748b;
-  --db-text-subtle: #94a3b8;
-  --db-text-kicker: rgba(14, 99, 156, 0.8);
+  --db-text-muted: #475569;
+  --db-text-subtle: #4b5a6b;
+  --db-text-kicker: #0e639c;
   --db-accent: #0e639c;
   --db-accent-border: rgba(14, 99, 156, 0.55);
   --db-accent-text: #0f3b5d;
   --db-accent-soft-bg: rgba(14, 99, 156, 0.1);
   --db-accent-muted-bg: rgba(14, 99, 156, 0.16);
-  --db-success: #15803d;
+  --db-success: #166534;
   --db-success-bg: rgba(34, 197, 94, 0.14);
   --db-info: #0369a1;
   --db-info-bg: rgba(14, 165, 233, 0.12);
+  --db-warning: #92400e;
+  --db-warning-bg: rgba(245, 158, 11, 0.14);
   --db-danger: #be123c;
   --db-danger-bg: rgba(244, 63, 94, 0.12);
+  --db-status-neutral: #475569;
+  --db-status-neutral-bg: rgba(100, 116, 139, 0.14);
   --db-surface-hover: rgba(15, 23, 42, 0.05);
   --db-surface-selected: rgba(14, 99, 156, 0.12);
   --db-scrollbar: rgba(148, 163, 184, 0.42);
   --db-shadow-strong: 0 40px 120px rgba(15, 23, 42, 0.16);
   --db-shadow-soft: 0 24px 80px rgba(15, 23, 42, 0.14);
+  --db-editor-bg: #ffffff;
+  --db-editor-line-highlight-bg: #f5f5f5;
+  --db-editor-selection-bg: #add6ff;
+  --db-editor-inactive-selection-bg: #e5ebf1;
+  --db-editor-cursor: #000000;
+  --db-editor-indent-guide: #d0d0d0;
+  --db-editor-indent-guide-active: #9f9f9f;
+  --db-editor-keyword: #0000ff;
+  --db-editor-identifier: #1f1f1f;
+  --db-editor-string: #0451a5;
+  --db-editor-number: #098658;
+  --db-editor-variable: #001080;
 }
 
 :root[data-app-theme="jetbrains-darcula"] {
@@ -172,11 +222,29 @@
   --db-success-bg: rgba(22, 163, 74, 0.16);
   --db-info: #93c5fd;
   --db-info-bg: rgba(59, 130, 246, 0.16);
+  --db-warning: #fcd34d;
+  --db-warning-bg: rgba(245, 158, 11, 0.16);
   --db-danger: #fca5a5;
   --db-danger-bg: rgba(239, 68, 68, 0.18);
+  --db-status-neutral: #cfd3da;
+  --db-status-neutral-bg: rgba(107, 114, 128, 0.18);
   --db-surface-hover: rgba(255, 255, 255, 0.06);
   --db-surface-selected: rgba(204, 120, 50, 0.18);
   --db-scrollbar: rgba(115, 115, 115, 0.38);
+  --db-shadow-strong: 0 40px 120px rgba(0, 0, 0, 0.52);
+  --db-shadow-soft: 0 24px 80px rgba(0, 0, 0, 0.36);
+  --db-editor-bg: #2b2b2b;
+  --db-editor-line-highlight-bg: #323232;
+  --db-editor-selection-bg: #214283;
+  --db-editor-inactive-selection-bg: #3c3f41;
+  --db-editor-cursor: #a9b7c6;
+  --db-editor-indent-guide: #3b3f41;
+  --db-editor-indent-guide-active: #4e5254;
+  --db-editor-keyword: #cc7832;
+  --db-editor-identifier: #a9b7c6;
+  --db-editor-string: #ce9178;
+  --db-editor-number: #6897bb;
+  --db-editor-variable: #ffc66d;
 }
 
 :root[data-app-theme="jetbrains-light"] {
@@ -202,25 +270,41 @@
   --db-border-hover: rgba(148, 163, 184, 0.96);
   --db-text-primary: #1f2328;
   --db-text-secondary: #334155;
-  --db-text-muted: #64748b;
-  --db-text-subtle: #94a3b8;
-  --db-text-kicker: rgba(0, 51, 179, 0.78);
+  --db-text-muted: #475569;
+  --db-text-subtle: #4b5a6b;
+  --db-text-kicker: #0033b3;
   --db-accent: #3574f0;
   --db-accent-border: rgba(53, 116, 240, 0.55);
   --db-accent-text: #123170;
   --db-accent-soft-bg: rgba(53, 116, 240, 0.1);
   --db-accent-muted-bg: rgba(53, 116, 240, 0.16);
-  --db-success: #15803d;
+  --db-success: #166534;
   --db-success-bg: rgba(34, 197, 94, 0.14);
   --db-info: #1d4ed8;
   --db-info-bg: rgba(59, 130, 246, 0.12);
+  --db-warning: #92400e;
+  --db-warning-bg: rgba(245, 158, 11, 0.14);
   --db-danger: #be123c;
   --db-danger-bg: rgba(244, 63, 94, 0.12);
+  --db-status-neutral: #475569;
+  --db-status-neutral-bg: rgba(100, 116, 139, 0.14);
   --db-surface-hover: rgba(15, 23, 42, 0.05);
   --db-surface-selected: rgba(53, 116, 240, 0.12);
   --db-scrollbar: rgba(148, 163, 184, 0.42);
   --db-shadow-strong: 0 40px 120px rgba(15, 23, 42, 0.16);
   --db-shadow-soft: 0 24px 80px rgba(15, 23, 42, 0.14);
+  --db-editor-bg: #fcfcfc;
+  --db-editor-line-highlight-bg: #f2f5f9;
+  --db-editor-selection-bg: #d7e7ff;
+  --db-editor-inactive-selection-bg: #edf2f7;
+  --db-editor-cursor: #1f2328;
+  --db-editor-indent-guide: #d9dee3;
+  --db-editor-indent-guide-active: #b7bec7;
+  --db-editor-keyword: #0033b3;
+  --db-editor-identifier: #1f2328;
+  --db-editor-string: #0451a5;
+  --db-editor-number: #1750eb;
+  --db-editor-variable: #871094;
 }
 
 :root {
@@ -396,7 +480,7 @@ button:disabled {
 .db-menu {
   border-color: var(--db-border-strong);
   background: var(--db-panel-bg);
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--db-shadow-soft);
 }
 
 .db-menubar-tab {
@@ -523,13 +607,13 @@ button:disabled {
 .db-info-card {
   border: 1px solid color-mix(in srgb, var(--db-info) 34%, transparent);
   background: color-mix(in srgb, var(--db-info) 10%, transparent);
-  color: color-mix(in srgb, var(--db-info) 56%, white 28%);
+  color: var(--db-info);
 }
 
 .db-success-card {
   border: 1px solid color-mix(in srgb, var(--db-success) 34%, transparent);
   background: color-mix(in srgb, var(--db-success) 10%, transparent);
-  color: color-mix(in srgb, var(--db-success) 56%, white 28%);
+  color: var(--db-success);
 }
 
 .db-log-card-neutral {
@@ -621,6 +705,39 @@ button:disabled {
 
 .db-pill-danger:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--db-danger) 66%, transparent);
+}
+
+.db-status-badge {
+  border-radius: 999px;
+  padding: 0.125rem 0.5rem;
+  font-size: 0.625rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.db-status-neutral {
+  background: var(--db-status-neutral-bg);
+  color: var(--db-status-neutral);
+}
+
+.db-status-info {
+  background: var(--db-info-bg);
+  color: var(--db-info);
+}
+
+.db-status-warning {
+  background: var(--db-warning-bg);
+  color: var(--db-warning);
+}
+
+.db-status-success {
+  background: var(--db-success-bg);
+  color: var(--db-success);
+}
+
+.db-status-danger {
+  background: var(--db-danger-bg);
+  color: var(--db-danger);
 }
 
 .db-text-primary {

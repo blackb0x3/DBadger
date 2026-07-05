@@ -536,7 +536,7 @@ function TableColumnHeader({
 
       {filterOpen ? (
         <div
-          className="db-panel absolute left-0 top-full z-20 mt-2 w-64 rounded-xl border p-3 shadow-[0_20px_48px_rgba(0,0,0,0.45)]"
+          className="db-panel absolute left-0 top-full z-20 mt-2 w-64 rounded-xl border p-3 shadow-[var(--db-shadow-soft)]"
           onClick={(event) => event.stopPropagation()}
         >
           <label

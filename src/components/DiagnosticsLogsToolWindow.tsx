@@ -220,7 +220,7 @@ function DiagnosticsLogListItem({ entry }: { entry: DiagnosticsLogEntry }) {
   return (
     <article className="db-panel-muted rounded-2xl border p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${levelClassName(entry.level)}`}>
+        <span className={`db-status-badge ${levelClassName(entry.level)}`}>
           {entry.level}
         </span>
         <span className="db-badge rounded-full px-2 py-0.5 text-[10px] uppercase">
@@ -271,12 +271,12 @@ function getSearchableLogText(entry: DiagnosticsLogEntry) {
 function levelClassName(level: LogLevel) {
   switch (level) {
     case "debug":
-      return "bg-slate-500/15 text-slate-300";
+      return "db-status-neutral";
     case "info":
-      return "bg-sky-500/15 text-sky-300";
+      return "db-status-info";
     case "warn":
-      return "bg-amber-500/15 text-amber-300";
+      return "db-status-warning";
     case "error":
-      return "bg-rose-500/15 text-rose-300";
+      return "db-status-danger";
   }
 }

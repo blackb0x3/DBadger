@@ -163,10 +163,10 @@ function QueryHistoryListItem({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] ${
+              className={`db-status-badge tracking-[0.12em] ${
                 entry.status === "success"
-                  ? "bg-emerald-500/15 text-emerald-300"
-                  : "bg-rose-500/15 text-rose-300"
+                  ? "db-status-success"
+                  : "db-status-danger"
               }`}
             >
               {entry.status}

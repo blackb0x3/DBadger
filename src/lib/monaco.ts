@@ -8,121 +8,37 @@ import {
   SQL_KEYWORDS,
   type CompletionEntity,
 } from "./completions";
+import { APP_COLOR_SCHEME_OPTIONS, APP_THEME_ATTRIBUTE } from "./appearance";
 import { logger } from "./logger";
-import type { SchemaNodeKind } from "../types";
+import type { EditorColorScheme, SchemaNodeKind } from "../types";
 
 let didInit = false;
 
-const DARK_JSON_STRING_FOREGROUND = "ce9178";
-const LIGHT_JSON_STRING_FOREGROUND = "0451a5";
-
-const MONACO_THEMES: Record<string, editor.IStandaloneThemeData> = {
-  "dbadger-dark": {
-    base: "vs-dark",
-    inherit: true,
-    rules: [
-      { token: "keyword", foreground: "f2b36f" },
-      { token: "identifier", foreground: "cdd9f1" },
-      { token: "string", foreground: DARK_JSON_STRING_FOREGROUND },
-      { token: "string.sql", foreground: DARK_JSON_STRING_FOREGROUND },
-      { token: "number", foreground: "79c7ff" },
-      { token: "variable", foreground: "ff8aa0" },
-    ],
-    colors: {
-      "editor.background": "#111726",
-      "editor.lineHighlightBackground": "#1a2236",
-      "editor.selectionBackground": "#2d436e",
-      "editor.inactiveSelectionBackground": "#20314d",
-      "editorCursor.foreground": "#f6f7fb",
-      "editorIndentGuide.background1": "#22304b",
-      "editorIndentGuide.activeBackground1": "#34517f",
-    },
-  },
-  "visual-studio-dark": {
-    base: "vs-dark",
-    inherit: true,
-    rules: [
-      { token: "keyword", foreground: "569cd6" },
-      { token: "identifier", foreground: "d4d4d4" },
-      { token: "string", foreground: DARK_JSON_STRING_FOREGROUND },
-      { token: "string.sql", foreground: DARK_JSON_STRING_FOREGROUND },
-      { token: "number", foreground: "b5cea8" },
-      { token: "variable", foreground: "9cdcfe" },
-    ],
-    colors: {
-      "editor.background": "#1e1e1e",
-      "editor.lineHighlightBackground": "#2a2d2e",
-      "editor.selectionBackground": "#264f78",
-      "editor.inactiveSelectionBackground": "#3a3d41",
-      "editorCursor.foreground": "#aeafad",
-      "editorIndentGuide.background1": "#404040",
-      "editorIndentGuide.activeBackground1": "#707070",
-    },
-  },
-  "visual-studio-light": {
-    base: "vs",
-    inherit: true,
-    rules: [
-      { token: "keyword", foreground: "0000ff" },
-      { token: "identifier", foreground: "1f1f1f" },
-      { token: "string", foreground: LIGHT_JSON_STRING_FOREGROUND },
-      { token: "string.sql", foreground: LIGHT_JSON_STRING_FOREGROUND },
-      { token: "number", foreground: "098658" },
-      { token: "variable", foreground: "001080" },
-    ],
-    colors: {
-      "editor.background": "#ffffff",
-      "editor.lineHighlightBackground": "#f5f5f5",
-      "editor.selectionBackground": "#add6ff",
-      "editor.inactiveSelectionBackground": "#e5ebf1",
-      "editorCursor.foreground": "#000000",
-      "editorIndentGuide.background1": "#d0d0d0",
-      "editorIndentGuide.activeBackground1": "#9f9f9f",
-    },
-  },
-  "jetbrains-darcula": {
-    base: "vs-dark",
-    inherit: true,
-    rules: [
-      { token: "keyword", foreground: "cc7832" },
-      { token: "identifier", foreground: "a9b7c6" },
-      { token: "string", foreground: DARK_JSON_STRING_FOREGROUND },
-      { token: "string.sql", foreground: DARK_JSON_STRING_FOREGROUND },
-      { token: "number", foreground: "6897bb" },
-      { token: "variable", foreground: "ffc66d" },
-    ],
-    colors: {
-      "editor.background": "#2b2b2b",
-      "editor.lineHighlightBackground": "#323232",
-      "editor.selectionBackground": "#214283",
-      "editor.inactiveSelectionBackground": "#3c3f41",
-      "editorCursor.foreground": "#a9b7c6",
-      "editorIndentGuide.background1": "#3b3f41",
-      "editorIndentGuide.activeBackground1": "#4e5254",
-    },
-  },
-  "jetbrains-light": {
-    base: "vs",
-    inherit: true,
-    rules: [
-      { token: "keyword", foreground: "0033b3" },
-      { token: "identifier", foreground: "1f2328" },
-      { token: "string", foreground: LIGHT_JSON_STRING_FOREGROUND },
-      { token: "string.sql", foreground: LIGHT_JSON_STRING_FOREGROUND },
-      { token: "number", foreground: "1750eb" },
-      { token: "variable", foreground: "871094" },
-    ],
-    colors: {
-      "editor.background": "#fcfcfc",
-      "editor.lineHighlightBackground": "#f2f5f9",
-      "editor.selectionBackground": "#d7e7ff",
-      "editor.inactiveSelectionBackground": "#edf2f7",
-      "editorCursor.foreground": "#1f2328",
-      "editorIndentGuide.background1": "#d9dee3",
-      "editorIndentGuide.activeBackground1": "#b7bec7",
-    },
-  },
+const MONACO_THEME_BASE: Record<EditorColorScheme, "vs" | "vs-dark"> = {
+  "dbadger-dark": "vs-dark",
+  "visual-studio-dark": "vs-dark",
+  "visual-studio-light": "vs",
+  "jetbrains-darcula": "vs-dark",
+  "jetbrains-light": "vs",
 };
+
+const MONACO_COLOR_TOKENS = {
+  background: "--db-editor-bg",
+  lineHighlightBackground: "--db-editor-line-highlight-bg",
+  selectionBackground: "--db-editor-selection-bg",
+  inactiveSelectionBackground: "--db-editor-inactive-selection-bg",
+  cursor: "--db-editor-cursor",
+  indentGuide: "--db-editor-indent-guide",
+  indentGuideActive: "--db-editor-indent-guide-active",
+  keyword: "--db-editor-keyword",
+  identifier: "--db-editor-identifier",
+  string: "--db-editor-string",
+  number: "--db-editor-number",
+  variable: "--db-editor-variable",
+} as const;
+
+type MonacoColorToken = (typeof MONACO_COLOR_TOKENS)[keyof typeof MONACO_COLOR_TOKENS];
+type MonacoTokenReader = (token: MonacoColorToken) => string;
 
 const SQL_ENTITY_KINDS = new Set<SchemaNodeKind>([
   "table",
@@ -194,6 +110,120 @@ function getMongoJsonCompletionMode(
   return "none";
 }
 
+function cssColorToMonacoRuleForeground(color: string) {
+  const trimmed = color.trim();
+  return trimmed.startsWith("#") ? trimmed.slice(1) : trimmed;
+}
+
+function readThemeToken(
+  styles: CSSStyleDeclaration,
+  token: MonacoColorToken,
+  scheme: EditorColorScheme,
+) {
+  const value = styles.getPropertyValue(token).trim();
+  if (!value) {
+    throw new Error(`Missing Monaco theme token ${token} for ${scheme}`);
+  }
+  return value;
+}
+
+function withRootTheme<T>(scheme: EditorColorScheme, callback: () => T) {
+  const root = document.documentElement;
+  const previousTheme = root.getAttribute(APP_THEME_ATTRIBUTE);
+  root.setAttribute(APP_THEME_ATTRIBUTE, scheme);
+
+  try {
+    return callback();
+  } finally {
+    if (previousTheme === null) {
+      root.removeAttribute(APP_THEME_ATTRIBUTE);
+    } else {
+      root.setAttribute(APP_THEME_ATTRIBUTE, previousTheme);
+    }
+  }
+}
+
+function readMonacoThemeToken(scheme: EditorColorScheme): MonacoTokenReader {
+  return (token) =>
+    withRootTheme(scheme, () =>
+      readThemeToken(getComputedStyle(document.documentElement), token, scheme),
+    );
+}
+
+export function buildMonacoThemeData(
+  scheme: EditorColorScheme,
+  readToken: MonacoTokenReader = readMonacoThemeToken(scheme),
+): editor.IStandaloneThemeData {
+  return {
+    base: MONACO_THEME_BASE[scheme],
+    inherit: true,
+    rules: [
+      {
+        token: "keyword",
+        foreground: cssColorToMonacoRuleForeground(
+          readToken(MONACO_COLOR_TOKENS.keyword),
+        ),
+      },
+      {
+        token: "identifier",
+        foreground: cssColorToMonacoRuleForeground(
+          readToken(MONACO_COLOR_TOKENS.identifier),
+        ),
+      },
+      {
+        token: "string",
+        foreground: cssColorToMonacoRuleForeground(
+          readToken(MONACO_COLOR_TOKENS.string),
+        ),
+      },
+      {
+        token: "string.sql",
+        foreground: cssColorToMonacoRuleForeground(
+          readToken(MONACO_COLOR_TOKENS.string),
+        ),
+      },
+      {
+        token: "number",
+        foreground: cssColorToMonacoRuleForeground(
+          readToken(MONACO_COLOR_TOKENS.number),
+        ),
+      },
+      {
+        token: "variable",
+        foreground: cssColorToMonacoRuleForeground(
+          readToken(MONACO_COLOR_TOKENS.variable),
+        ),
+      },
+    ],
+    colors: {
+      "editor.background": readToken(MONACO_COLOR_TOKENS.background),
+      "editor.lineHighlightBackground": readToken(
+        MONACO_COLOR_TOKENS.lineHighlightBackground,
+      ),
+      "editor.selectionBackground": readToken(
+        MONACO_COLOR_TOKENS.selectionBackground,
+      ),
+      "editor.inactiveSelectionBackground": readToken(
+        MONACO_COLOR_TOKENS.inactiveSelectionBackground,
+      ),
+      "editorCursor.foreground": readToken(MONACO_COLOR_TOKENS.cursor),
+      "editorIndentGuide.background1": readToken(
+        MONACO_COLOR_TOKENS.indentGuide,
+      ),
+      "editorIndentGuide.activeBackground1": readToken(
+        MONACO_COLOR_TOKENS.indentGuideActive,
+      ),
+    },
+  };
+}
+
+function getMonacoThemes() {
+  return APP_COLOR_SCHEME_OPTIONS.map((option) => [
+    option.value,
+    buildMonacoThemeData(option.value),
+  ] as const);
+}
+
 export function configureMonaco(monaco: Monaco) {
   if (didInit) {
     logger.debug("monaco.configure.skipped");
@@ -244,7 +274,7 @@ export function configureMonaco(monaco: Monaco) {
     },
   });
 
-  for (const [themeName, theme] of Object.entries(MONACO_THEMES)) {
+  for (const [themeName, theme] of getMonacoThemes()) {
     monaco.editor.defineTheme(themeName, theme);
   }
 

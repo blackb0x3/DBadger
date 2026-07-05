@@ -381,14 +381,14 @@ function SnippetCard({
   onDelete: () => void;
 }) {
   return (
-    <article className="rounded-md border border-[color:var(--db-border)] bg-[color:var(--db-panel-muted-bg)] p-3">
+    <article className="rounded-md border border-[color:var(--db-border-subtle)] bg-[color:var(--db-panel-muted-bg)] p-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
             <h4 className="db-text-primary min-w-0 truncate text-sm font-semibold">
               {snippet.name}
             </h4>
-            <span className="db-text-muted rounded-full border border-[color:var(--db-border)] px-1.5 py-0.5 text-[10px] uppercase">
+            <span className="db-text-muted rounded-full border border-[color:var(--db-border-subtle)] px-1.5 py-0.5 text-[10px] uppercase">
               {scope}
             </span>
           </div>
