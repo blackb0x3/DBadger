@@ -687,28 +687,28 @@ function SettingsChoiceFieldView({
         label={field.label}
         description={selectedOption?.description ?? field.description}
       >
-            <select
-          className={`db-input h-9 rounded-lg px-3 py-1.5 text-sm ${
+        <select
+          className={`db-input min-h-9 rounded-lg px-3 text-sm ${
             field.width === "compact" ? "w-40" : "w-72"
           }`}
-              value={String(value)}
-              disabled={saving}
-              onChange={(event) => {
-                const nextOption = field.options.find(
-                  (option) => String(option.value) === event.currentTarget.value,
-                );
+          value={String(value)}
+          disabled={saving}
+          onChange={(event) => {
+            const nextOption = field.options.find(
+              (option) => String(option.value) === event.currentTarget.value,
+            );
 
-                if (nextOption) {
-                  onChange(nextOption.value);
-                }
-              }}
-            >
-              {field.options.map((option) => (
-                <option key={`${field.id}:${String(option.value)}`} value={String(option.value)}>
-                  {option.title}
-                </option>
-              ))}
-            </select>
+            if (nextOption) {
+              onChange(nextOption.value);
+            }
+          }}
+        >
+          {field.options.map((option) => (
+            <option key={`${field.id}:${String(option.value)}`} value={String(option.value)}>
+              {option.title}
+            </option>
+          ))}
+        </select>
       </SettingsRow>
     );
   }
@@ -868,7 +868,7 @@ function SettingsToolWindowDefaultsView({
                     <select
                       value={defaults.defaultSide}
                       disabled={saving}
-                      className="db-input h-8 w-32 rounded-lg px-2 py-1 text-sm"
+                      className="db-input min-h-9 w-32 rounded-lg px-2 text-sm"
                       aria-label={`${toolWindow.label} default side`}
                       onChange={(event) => changePath(sidePath, event.currentTarget.value)}
                     >
