@@ -44,16 +44,12 @@ export function QueryHistoryToolWindow({
   return (
     <section className="flex h-full min-h-0 flex-col p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="db-panel-muted inline-flex rounded-xl border p-0.5">
+        <div className="db-segmented-tabs">
           {FILTERS.map((entry) => (
             <button
               key={entry.id}
               type="button"
-              className={`rounded-lg px-2.5 py-1 text-xs transition ${
-                filter === entry.id
-                  ? "bg-[color:var(--db-surface-selected)] text-[color:var(--db-text-primary)]"
-                  : "db-text-secondary hover:bg-[color:var(--db-surface-hover)]"
-              }`}
+              className={`db-tab text-xs ${filter === entry.id ? "db-tab-active" : ""}`}
               onClick={() => setFilter(entry.id)}
             >
               {entry.label}
@@ -62,7 +58,7 @@ export function QueryHistoryToolWindow({
         </div>
         <button
           type="button"
-          className="db-button-secondary inline-flex items-center gap-1.5"
+          className="db-button-secondary"
           disabled={entries.length === 0}
           title="Clear query history"
           onClick={onClear}
@@ -185,7 +181,7 @@ function QueryHistoryListItem({
         </div>
         <button
           type="button"
-          className="db-text-secondary shrink-0 rounded-lg p-1.5 transition hover:bg-[color:var(--db-surface-hover)] hover:text-[color:var(--db-text-primary)]"
+          className="db-button-icon db-button-icon-sm shrink-0"
           title="New query tab"
           onClick={(event) => {
             event.stopPropagation();

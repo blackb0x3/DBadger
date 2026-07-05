@@ -377,21 +377,39 @@ select.db-input optgroup {
   color: var(--db-text-primary);
 }
 
+.db-button,
 .db-button-primary,
 .db-button-secondary,
 .db-button-danger {
-  border-radius: 999px;
-  padding: 0.8rem 1.2rem;
-  font-size: 0.9rem;
+  display: inline-flex;
+  min-height: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  padding: 0.55rem 0.9rem;
+  text-align: center;
+  font-size: 0.875rem;
   font-weight: 600;
+  line-height: 1.2;
   transition:
     border-color 140ms ease,
     background-color 140ms ease,
-    color 140ms ease;
+    color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.db-button:focus-visible,
+.db-button-primary:focus-visible,
+.db-button-secondary:focus-visible,
+.db-button-danger:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--db-accent) 34%, transparent);
 }
 
 .db-button-primary {
-  border: 1px solid var(--db-accent-border);
+  border-color: var(--db-accent-border);
   background: linear-gradient(
     135deg,
     color-mix(in srgb, var(--db-accent) 20%, transparent),
@@ -410,13 +428,15 @@ select.db-input optgroup {
 }
 
 .db-button-secondary {
-  border: 1px solid var(--db-border-subtle);
+  border-color: var(--db-border-subtle);
   background: var(--db-panel-muted-bg);
   color: var(--db-text-secondary);
 }
 
+.db-button-compact,
 .db-button-secondary.db-button-compact {
-  padding: 0.45rem 0.75rem;
+  min-height: 1.85rem;
+  padding: 0.35rem 0.65rem;
   font-size: 0.75rem;
   line-height: 1rem;
 }
@@ -428,13 +448,67 @@ select.db-input optgroup {
 }
 
 .db-button-danger {
-  border: 1px solid color-mix(in srgb, var(--db-danger) 42%, transparent);
+  border-color: color-mix(in srgb, var(--db-danger) 42%, transparent);
   background: var(--db-danger-bg);
   color: var(--db-danger);
 }
 
 .db-button-danger:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--db-danger) 68%, transparent);
+}
+
+.db-button-ghost,
+.db-button-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--db-text-secondary);
+  font-weight: 600;
+  line-height: 1;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.db-button-ghost {
+  min-height: 2rem;
+  padding: 0.4rem 0.65rem;
+}
+
+.db-button-icon {
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+}
+
+.db-button-icon-sm {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.db-button-ghost:hover:not(:disabled),
+.db-button-icon:hover:not(:disabled) {
+  background: var(--db-surface-hover);
+  color: var(--db-text-primary);
+}
+
+.db-button-ghost:focus-visible,
+.db-button-icon:focus-visible {
+  outline: none;
+  background: var(--db-surface-hover);
+  color: var(--db-text-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--db-accent) 34%, transparent);
+}
+
+.db-button-danger-ghost:hover:not(:disabled),
+.db-button-danger-ghost:focus-visible {
+  color: var(--db-danger);
 }
 
 button:disabled {
@@ -489,36 +563,64 @@ button:disabled {
   box-shadow: var(--db-shadow-soft);
 }
 
-.db-menubar-tab {
+.db-tab-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.db-segmented-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border: 1px solid var(--db-border-subtle);
   border-radius: 999px;
-  padding: 0.45rem 0.8rem;
+  background: var(--db-panel-muted-bg);
+  padding: 0.25rem;
+}
+
+.db-tab,
+.db-menubar-tab {
+  display: inline-flex;
+  min-height: 1.85rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  padding: 0.35rem 0.75rem;
   font-size: 0.8rem;
   font-weight: 600;
+  line-height: 1;
   color: var(--db-text-secondary);
   transition:
+    border-color 140ms ease,
     background-color 140ms ease,
     color 140ms ease,
     box-shadow 140ms ease;
 }
 
+.db-tab:hover,
 .db-menubar-tab:hover {
   background: color-mix(in srgb, var(--db-surface-hover) 84%, transparent);
   color: var(--db-text-primary);
 }
 
+.db-tab:focus-visible,
 .db-menubar-tab:focus-visible {
   outline: none;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--db-accent) 42%, transparent);
   color: var(--db-text-primary);
 }
 
+.db-tab-active,
 .db-menubar-tab-active {
+  border-color: color-mix(in srgb, var(--db-accent) 24%, transparent);
   background: linear-gradient(
     180deg,
     color-mix(in srgb, var(--db-accent) 18%, transparent),
     color-mix(in srgb, var(--db-accent) 8%, transparent)
   );
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--db-accent) 24%, transparent);
   color: var(--db-text-primary);
 }
 
@@ -616,6 +718,13 @@ button:disabled {
   color: var(--db-info);
 }
 
+.db-button-icon.db-info-card:hover:not(:disabled),
+.db-button-icon.db-info-card:focus-visible {
+  border-color: color-mix(in srgb, var(--db-info) 42%, transparent);
+  background: color-mix(in srgb, var(--db-info) 14%, transparent);
+  color: var(--db-info);
+}
+
 .db-success-card {
   border: 1px solid color-mix(in srgb, var(--db-success) 34%, transparent);
   background: color-mix(in srgb, var(--db-success) 10%, transparent);
@@ -690,6 +799,11 @@ button:disabled {
 
 .db-pill {
   border: 1px solid var(--db-border-subtle);
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
   color: var(--db-text-secondary);
 }
 
@@ -700,12 +814,22 @@ button:disabled {
 
 .db-pill-accent {
   border: 1px solid color-mix(in srgb, var(--db-accent) 32%, transparent);
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
   color: var(--db-accent-text);
   background: color-mix(in srgb, var(--db-accent) 12%, transparent);
 }
 
 .db-pill-danger {
   border: 1px solid color-mix(in srgb, var(--db-danger) 38%, transparent);
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
   color: var(--db-danger);
 }
 

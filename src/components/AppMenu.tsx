@@ -134,7 +134,7 @@ export function AppMenu({
       {!open ? (
         <button
           type="button"
-          className="db-text-secondary flex h-8 w-8 items-center justify-center rounded-lg transition hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-text-primary)]"
+          className="db-button-icon"
           onClick={() => openMenu("file")}
           aria-label="Open menu bar"
         >

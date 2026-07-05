@@ -47,17 +47,15 @@ function FormatToggle({
   onSelectFormat: (format: QueryResultOutputFormat) => void;
 }) {
   return (
-    <div className="db-panel-muted flex items-center gap-1 rounded-full border p-1">
+    <div className="db-segmented-tabs">
       {formats.map((format) => {
         const selected = selectedFormat === format;
         return (
           <button
             key={format}
             type="button"
-            className={`rounded-full px-3 py-1 text-[11px] uppercase tracking-[0.16em] transition ${
-              selected
-                ? "bg-[color:var(--db-accent-soft-bg)] text-[var(--db-accent-text)]"
-                : "db-text-secondary hover:text-[var(--db-text-primary)]"
+            className={`db-tab text-[11px] uppercase tracking-[0.16em] ${
+              selected ? "db-tab-active" : ""
             }`}
             onClick={() => onSelectFormat(format)}
           >
@@ -93,7 +91,7 @@ function CopyButtons({
       {csvText ? (
         <button
           type="button"
-          className="db-pill rounded-full px-3 py-1 text-[11px] uppercase tracking-[0.14em] transition"
+          className="db-button-secondary db-button-compact text-[11px] uppercase tracking-[0.14em]"
           onClick={() => void copyAs("csv", csvText)}
         >
           {copied === "csv" ? "Copied" : "Copy CSV"}
@@ -102,7 +100,7 @@ function CopyButtons({
       {jsonText ? (
         <button
           type="button"
-          className="db-pill rounded-full px-3 py-1 text-[11px] uppercase tracking-[0.14em] transition"
+          className="db-button-secondary db-button-compact text-[11px] uppercase tracking-[0.14em]"
           onClick={() => void copyAs("json", jsonText)}
         >
           {copied === "json" ? "Copied" : "Copy JSON"}

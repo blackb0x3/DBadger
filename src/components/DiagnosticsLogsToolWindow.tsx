@@ -142,7 +142,7 @@ export function DiagnosticsLogsToolWindow() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              className="db-button-secondary inline-flex items-center gap-1.5 px-3 py-2 text-xs"
+              className="db-button-secondary db-button-compact"
               disabled={visibleEntries.length === 0}
               title="Copy visible entries as JSON Lines"
               onClick={() => {
@@ -154,7 +154,7 @@ export function DiagnosticsLogsToolWindow() {
             </button>
             <button
               type="button"
-              className="db-button-secondary inline-flex items-center gap-1.5 px-3 py-2 text-xs"
+              className="db-button-secondary db-button-compact"
               disabled={visibleEntries.length === 0}
               title="Clear visible entries"
               onClick={clearVisibleEntries}

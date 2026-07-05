@@ -399,7 +399,7 @@ function SnippetCard({
         <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
-            className="db-text-muted flex h-7 w-7 items-center justify-center rounded-full hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-text-primary)]"
+            className="db-button-icon db-button-icon-sm"
             title="New query tab"
             onClick={onCreateQueryTab}
           >
@@ -407,7 +407,7 @@ function SnippetCard({
           </button>
           <button
             type="button"
-            className="db-text-muted flex h-7 w-7 items-center justify-center rounded-full hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-text-primary)]"
+            className="db-button-icon db-button-icon-sm"
             title="Edit snippet"
             onClick={onEdit}
           >
@@ -415,7 +415,7 @@ function SnippetCard({
           </button>
           <button
             type="button"
-            className="db-text-muted flex h-7 w-7 items-center justify-center rounded-full hover:bg-[color:var(--db-surface-hover)] hover:text-[color:var(--db-danger)]"
+            className="db-button-icon db-button-icon-sm db-button-danger-ghost"
             title="Delete snippet"
             onClick={onDelete}
           >

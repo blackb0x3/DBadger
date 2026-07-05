@@ -314,14 +314,14 @@ export function AppMainLayout({
               <button
                 type="button"
                 aria-label="Settings"
-                className="db-text-secondary inline-flex h-8 w-8 items-center justify-center rounded-lg text-sm transition hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-text-primary)]"
+                className="db-button-icon text-sm"
                 onClick={onOpenSettings}
               >
                 <LuSettings aria-hidden="true" />
               </button>
               <button
                 type="button"
-                className="db-text-secondary inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs transition hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-text-primary)]"
+                className="db-button-ghost text-xs"
                 onClick={onReloadApp}
               >
                 <LuRefreshCw aria-hidden="true" />

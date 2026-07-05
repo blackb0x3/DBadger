@@ -218,16 +218,12 @@ export function StoredVariablesToolWindow({
   return (
     <section className="flex h-full min-h-0 flex-col">
       <div className="border-b border-[color:var(--db-border-strong)] px-3 py-3">
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="db-tab-strip flex-wrap">
           {VIEW_SCOPES.map((scope) => (
             <button
               key={scope}
               type="button"
-              className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
-                viewScope === scope
-                  ? "bg-[color:var(--db-surface-selected)] text-[var(--db-text-primary)]"
-                  : "db-text-secondary hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-text-primary)]"
-              }`}
+              className={`db-tab text-xs ${viewScope === scope ? "db-tab-active" : ""}`}
               onClick={() => setViewScope(scope)}
             >
               {scopeLabel(scope)}
@@ -235,7 +231,7 @@ export function StoredVariablesToolWindow({
           ))}
           <button
             type="button"
-            className="db-text-secondary mt-1 inline-flex basis-full items-center justify-center gap-1.5 rounded-full border border-[color:var(--db-border-subtle)] px-2.5 py-1 text-xs font-medium transition hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+            className="db-button-secondary db-button-compact mt-1 basis-full text-xs"
             title={
               createDisabled
                 ? "Open a project before creating project variables"
@@ -570,7 +566,7 @@ function VariableList({
               ) : null}
               <button
                 type="button"
-                className="db-text-muted flex h-7 w-7 items-center justify-center rounded-full hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-text-primary)]"
+                className="db-button-icon db-button-icon-sm"
                 title="Edit variable"
                 onClick={() => onEdit(variable)}
               >
@@ -578,7 +574,7 @@ function VariableList({
               </button>
               <button
                 type="button"
-                className="db-text-muted flex h-7 w-7 items-center justify-center rounded-full hover:bg-[color:var(--db-surface-hover)] hover:text-[color:var(--db-danger)]"
+                className="db-button-icon db-button-icon-sm db-button-danger-ghost"
                 title="Delete variable"
                 onClick={() => onDelete(variable)}
               >

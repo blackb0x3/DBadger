@@ -400,7 +400,7 @@ export const QueryTabs = memo(function QueryTabs({
               </option>
             ))}
           </select>
-          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
+          <div className="db-tab-strip min-w-0 flex-1 overflow-x-auto">
             {tabs.map((tab) => {
               const tabDatabaseKind = getDatabaseKindForQueryTab(tab, connections);
               const tabIsFile = isFileQueryTab(tab);
@@ -409,10 +409,10 @@ export const QueryTabs = memo(function QueryTabs({
               return (
                 <div
                   key={tab.id}
-                  className={`group flex max-w-48 min-w-0 items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition ${
+                  className={`db-tab group max-w-48 min-w-0 ${
                     tab.id === activeTab?.id
-                      ? "db-choice-card-selected db-text-accent"
-                      : "db-choice-card db-text-secondary hover:text-[var(--db-text-primary)]"
+                      ? "db-tab-active"
+                      : ""
                   } ${tabIsEditing ? "" : "cursor-pointer"}`}
                   onClick={() => {
                     if (!tabIsEditing) {
@@ -456,7 +456,7 @@ export const QueryTabs = memo(function QueryTabs({
                   {!tabIsEditing ? (
                     <button
                       type="button"
-                      className="db-text-muted flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-text-primary)] focus-visible:bg-[color:var(--db-surface-hover)] focus-visible:text-[var(--db-text-primary)] focus-visible:outline-none group-hover:text-[var(--db-text-primary)]"
+                      className="db-button-icon db-button-icon-sm db-button-danger-ghost shrink-0 text-[color:var(--db-text-muted)] group-hover:text-[var(--db-text-primary)]"
                       aria-label={`Close ${tab.title}`}
                       onClick={(event) => {
                         event.stopPropagation();
@@ -476,7 +476,7 @@ export const QueryTabs = memo(function QueryTabs({
           </div>
           <button
             type="button"
-            className="db-choice-card db-text-secondary shrink-0 rounded-full px-2.5 py-1.5 text-sm transition hover:text-[var(--db-text-primary)]"
+            className="db-tab shrink-0"
             onClick={onAddTab}
             aria-label="New tab"
             title="New tab"

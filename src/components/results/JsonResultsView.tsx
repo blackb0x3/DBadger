@@ -48,13 +48,11 @@ export function JsonResultsView({
           <h3 className="db-text-muted text-xs font-semibold uppercase tracking-[0.22em]">
             JSON view
           </h3>
-          <div className="db-panel-muted flex items-center gap-1 rounded-full border p-1">
+          <div className="db-segmented-tabs">
             <button
               type="button"
-              className={`rounded-full px-3 py-1 text-[11px] uppercase tracking-[0.16em] transition ${
-                jsonViewMode === "preview"
-                  ? "bg-[color:var(--db-accent-soft-bg)] text-[var(--db-accent-text)]"
-                  : "db-text-secondary hover:text-[var(--db-text-primary)]"
+              className={`db-tab text-[11px] uppercase tracking-[0.16em] ${
+                jsonViewMode === "preview" ? "db-tab-active" : ""
               }`}
               onClick={() => setJsonViewMode("preview")}
             >
@@ -62,10 +60,8 @@ export function JsonResultsView({
             </button>
             <button
               type="button"
-              className={`rounded-full px-3 py-1 text-[11px] uppercase tracking-[0.16em] transition ${
-                jsonViewMode === "raw"
-                  ? "bg-[color:var(--db-accent-soft-bg)] text-[var(--db-accent-text)]"
-                  : "db-text-secondary hover:text-[var(--db-text-primary)]"
+              className={`db-tab text-[11px] uppercase tracking-[0.16em] ${
+                jsonViewMode === "raw" ? "db-tab-active" : ""
               }`}
               onClick={() => setJsonViewMode("raw")}
             >

@@ -24,7 +24,7 @@ export function ToolWindowTabs({
   return (
     <div
       data-tool-window-tab-strip
-      className="flex items-center gap-1 border-b border-[color:var(--db-border-strong)] px-2 py-2"
+      className="db-tab-strip border-b border-[color:var(--db-border-strong)] px-2 py-2"
     >
       {ids.map((id) => {
         const active = id === activeId;
@@ -34,11 +34,7 @@ export function ToolWindowTabs({
             key={id}
             type="button"
             data-tool-window-tab-id={id}
-            className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-              active
-                ? "bg-[color:var(--db-surface-selected)] text-[var(--db-text-primary)]"
-                : "db-text-secondary hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-text-primary)]"
-            }`}
+            className={`db-tab text-xs ${active ? "db-tab-active" : ""}`}
             onPointerDown={(event) => onTabPointerDown?.(id, event)}
             onClick={() => onSelect(id)}
           >

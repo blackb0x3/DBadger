@@ -47,7 +47,7 @@ export function ResultsTabs({
           return (
             <input
               key={resultSet.id}
-              className="db-choice-card-selected db-text-accent shrink-0 rounded-full px-3 py-1 text-sm outline-none"
+              className="db-tab db-tab-active shrink-0 text-sm outline-none"
               defaultValue={displayLabel}
               autoFocus
               onBlur={(event) => {
@@ -73,11 +73,7 @@ export function ResultsTabs({
           <button
             key={resultSet.id}
             type="button"
-            className={`shrink-0 rounded-full border px-3 py-1.5 text-sm transition ${
-              isActive
-                ? "db-choice-card-selected db-text-accent"
-                : "db-choice-card db-text-secondary hover:text-[var(--db-text-primary)]"
-            }`}
+            className={`db-tab shrink-0 text-sm ${isActive ? "db-tab-active" : ""}`}
             onClick={() => onSelectView(resultSet.id)}
             onDoubleClick={() => onStartEditing(resultSet.id)}
           >
@@ -88,10 +84,8 @@ export function ResultsTabs({
       {hasLogs ? (
         <button
           type="button"
-          className={`shrink-0 rounded-full border px-3 py-1.5 text-sm transition ${
-            activeView === "logs"
-              ? "db-choice-card-selected db-text-accent"
-              : "db-choice-card db-text-secondary hover:text-[var(--db-text-primary)]"
+          className={`db-tab shrink-0 text-sm ${
+            activeView === "logs" ? "db-tab-active" : ""
           }`}
           onClick={() => onSelectView("logs")}
         >

@@ -221,7 +221,7 @@ export function TableResultsView({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  className="db-pill rounded-full px-3 py-1 text-[11px] uppercase tracking-[0.14em] transition disabled:opacity-45"
+                  className="db-button-secondary db-button-compact text-[11px] uppercase tracking-[0.14em] disabled:opacity-45"
                   disabled={safePageIndex === 0}
                   onClick={() => setPageIndex((current) => Math.max(0, current - 1))}
                 >
@@ -232,7 +232,7 @@ export function TableResultsView({
                 </span>
                 <button
                   type="button"
-                  className="db-pill rounded-full px-3 py-1 text-[11px] uppercase tracking-[0.14em] transition disabled:opacity-45"
+                  className="db-button-secondary db-button-compact text-[11px] uppercase tracking-[0.14em] disabled:opacity-45"
                   disabled={safePageIndex >= pageCount - 1}
                   onClick={() =>
                     setPageIndex((current) => Math.min(pageCount - 1, current + 1))
@@ -518,10 +518,10 @@ function TableColumnHeader({
         </button>
         <button
           type="button"
-          className={`mt-0.5 shrink-0 rounded-md border px-1.5 py-1 transition ${
+          className={`db-button-icon db-button-icon-sm mt-0.5 shrink-0 ${
             filterOpen || hasFilter
               ? "db-info-card"
-              : "db-pill db-text-muted hover:text-[var(--db-text-primary)]"
+              : ""
           }`}
           onClick={(event) => {
             event.stopPropagation();
@@ -568,7 +568,7 @@ function TableColumnHeader({
             {hasFilter ? (
               <button
                 type="button"
-                className="db-pill rounded-md px-2 py-1 text-[11px] uppercase tracking-[0.14em] transition"
+                className="db-button-secondary db-button-compact text-[11px] uppercase tracking-[0.14em]"
                 onClick={() => tableColumn.setFilterValue(undefined)}
               >
                 Clear

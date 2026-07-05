@@ -63,7 +63,7 @@ export function ToolWindowFrame({
             </div>
             <button
               type="button"
-              className="db-text-secondary rounded-lg px-2 py-1 text-xs transition hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-text-primary)]"
+              className="db-button-ghost text-xs"
               onPointerDown={(event) => event.stopPropagation()}
               onClick={onClose}
             >
