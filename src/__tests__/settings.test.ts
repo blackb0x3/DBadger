@@ -337,7 +337,6 @@ describe("loadAppSettings", () => {
       ],
       activeTabId: "scratch-1",
     });
-    expect(result.workspace.restoreSessionOnLaunch).toBe(true);
     expect(result.workspace.restoreProjectOnLaunch).toBe(true);
     expect(result.workspace.restoreScratchpadOnLaunch).toBe(false);
     expect(result.workspace.confirmBeforeClosingDirtyTabs).toBe(false);
@@ -520,7 +519,6 @@ describe("loadAppSettings", () => {
       tabs: [],
       activeTabId: undefined,
     });
-    expect(result.workspace.restoreSessionOnLaunch).toBe(true);
     expect(result.workspace.restoreProjectOnLaunch).toBe(true);
     expect(result.workspace.restoreScratchpadOnLaunch).toBe(true);
     expect(result.workspace.confirmBeforeClosingDirtyTabs).toBe(true);
@@ -713,7 +711,6 @@ describe("loadAppSettings", () => {
 
     const result = await loadAppSettings();
 
-    expect(result.workspace.restoreSessionOnLaunch).toBe(false);
     expect(result.workspace.restoreProjectOnLaunch).toBe(false);
     expect(result.workspace.restoreScratchpadOnLaunch).toBe(false);
   });
@@ -1078,13 +1075,13 @@ describe("settings persistence version", () => {
     resetLoggerForTests();
   });
 
-  it("writes version 12 during normal saves", async () => {
+  it("writes semver preferences during normal saves", async () => {
     await saveAppSettings(DEFAULT_APP_SETTINGS);
 
     const payload = JSON.parse(
       mockWriteTextFile.mock.calls[0]?.[1] as string,
-    ) as { version: number };
-    expect(payload.version).toBe(12);
+    ) as { version: string };
+    expect(payload.version).toBe("1.0.0");
   });
 
   it("logs a save reason during reasoned saves", async () => {
@@ -1119,7 +1116,7 @@ describe("settings persistence version", () => {
     expect(payload.settings.diagnostics?.debugConsoleLogging).toBe(true);
   });
 
-  it("writes version 12 during settings export", async () => {
+  it("writes semver settings during settings export", async () => {
     mockSave.mockResolvedValue("/tmp/dbadger-settings.json");
 
     await exportAppSettings(DEFAULT_APP_SETTINGS);
@@ -1128,8 +1125,8 @@ describe("settings persistence version", () => {
       mockWriteTextFile.mock.calls[mockWriteTextFile.mock.calls.length - 1];
     const payload = JSON.parse(
       lastCall?.[1] as string,
-    ) as { version: number };
-    expect(payload.version).toBe(12);
+    ) as { preferences: { version: string } };
+    expect(payload.preferences.version).toBe("1.0.0");
   });
 });
 
@@ -1137,9 +1134,16 @@ describe("makeResetAppSettings", () => {
   it("preserves session context while resetting user preferences", () => {
     expect(
       makeResetAppSettings({
+        ...DEFAULT_APP_SETTINGS,
+        workspace: {
+          ...DEFAULT_APP_SETTINGS.workspace,
+          activeConnectionId: "connection-1",
+        },
+        project: {
+          ...DEFAULT_APP_SETTINGS.project,
+          expandedPaths: ["/tmp/project/queries"],
+        },
         activeProjectRootPath: "/tmp/project",
-        activeConnectionId: "connection-1",
-        expandedPaths: ["/tmp/project/queries"],
       }),
     ).toEqual({
       ...DEFAULT_APP_SETTINGS,

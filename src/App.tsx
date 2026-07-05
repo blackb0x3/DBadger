@@ -32,6 +32,10 @@ import {
   clearQueryHistory,
 } from "./lib/queryHistory";
 import {
+  clearCompletionCache,
+  clearConnectionContext,
+} from "./lib/completions";
+import {
   getConnectionForQueryTab,
   getDatabaseKindForQueryTab,
   getMongoSchemaDefaultQuery,
@@ -39,9 +43,12 @@ import {
   isQueryTabDirty,
 } from "./lib/query";
 import {
+  exportAppSettings,
+  importAppSettings,
   recordRecentFile,
   recordRecentProject,
 } from "./lib/settings";
+import type { SettingsActionId } from "./lib/settingsSchema";
 import { summarizeSnippetForLog } from "./lib/snippets";
 import type {
   DatabaseKind,
@@ -464,6 +471,93 @@ function App() {
       queryHistory: clearQueryHistory(current.queryHistory),
     }));
   }, [handleTransformSettings, settings.queryHistory.entries.length]);
+
+  const handleSettingsAction = useCallback(async (
+    actionId: SettingsActionId,
+    draftSettings: typeof settings = settings,
+  ) => {
+    switch (actionId) {
+      case "queryHistory.clear": {
+        logger.info("queryHistory.clear", {
+          entryCount: draftSettings.queryHistory.entries.length,
+        });
+        setQueryHistorySnapshotEntryId(null);
+        const nextSettings = {
+          ...draftSettings,
+          queryHistory: clearQueryHistory(draftSettings.queryHistory),
+        };
+        await saveSettings(nextSettings, { reason: "queryHistory" });
+        return nextSettings;
+      }
+      case "recentFiles.clear":
+        await saveSettings({ ...draftSettings, recentFiles: [] }, { reason: "files" });
+        return {
+          ...draftSettings,
+          recentFiles: [],
+        };
+      case "recentProjects.clear":
+        await saveSettings({ ...draftSettings, recentProjects: [] }, { reason: "project" });
+        return {
+          ...draftSettings,
+          recentProjects: [],
+        };
+      case "scratchpad.clear": {
+        const nextSettings = {
+          ...draftSettings,
+          workspace: {
+            ...draftSettings.workspace,
+            scratchpadSession: { tabs: [] },
+          },
+        };
+        await saveSettings(nextSettings, { reason: "workspace" });
+        return nextSettings;
+      }
+      case "schemaCache.clear":
+        for (const connection of connections) {
+          invalidateSchemaCache(connection.id);
+          clearCompletionCache(connection.id);
+        }
+        clearConnectionContext();
+        logger.info("schemaCache.clearAll", {
+          connectionCount: connections.length,
+        });
+        pushToast({
+          tone: "success",
+          title: "Schema caches cleared",
+          message: "Schema and completion caches were cleared for all saved connections.",
+        });
+        return;
+      case "settings.export.preferences":
+        await exportAppSettings(draftSettings, "preferences");
+        return;
+      case "settings.export.preferencesAndLibraries":
+        await exportAppSettings(draftSettings, "preferencesAndLibraries");
+        return;
+      case "settings.export.fullBackup":
+        await exportAppSettings(draftSettings, "fullBackup");
+        return;
+      case "settings.import": {
+        const imported = await importAppSettings();
+        if (!imported) {
+          return;
+        }
+        applySettings(imported);
+        pushToast({
+          tone: "success",
+          title: "Settings imported",
+          message: "DBadger local settings were updated from the selected file.",
+        });
+        return imported;
+      }
+    }
+  }, [
+    applySettings,
+    connections,
+    invalidateSchemaCache,
+    pushToast,
+    saveSettings,
+    settings,
+  ]);
 
   const handleOpenQueryHistoryEntry = useCallback((entry: QueryHistoryEntry) => {
     logger.info("queryHistory.snapshot.open", {
@@ -1027,6 +1121,7 @@ function App() {
         onCloseSettings={() => setIsSettingsOpen(false)}
         onCreateNewQueryTab={handleCreateNewQueryTab}
         onSaveSettings={saveSettings}
+        onSettingsAction={handleSettingsAction}
         onSaveConnection={handleSaveConnection}
         onDeleteConnection={handleDeleteConnection}
         onTestConnection={handleTestConnection}

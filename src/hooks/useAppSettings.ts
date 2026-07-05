@@ -116,11 +116,7 @@ export function useAppSettings(pushToast: (toast: Omit<AppToast, "id">) => void)
   function handleResetSettings() {
     void (async () => {
       const saved = await enqueueSettingsUpdate((current) =>
-        makeResetAppSettings({
-          activeProjectRootPath: current.activeProjectRootPath,
-          activeConnectionId: current.workspace.activeConnectionId,
-          expandedPaths: current.project.expandedPaths,
-        }),
+        makeResetAppSettings(current),
       );
 
       if (!saved) {

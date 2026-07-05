@@ -16,6 +16,10 @@ export const QUERY_HISTORY_RESULT_ROW_LIMIT = 100;
 
 export const DEFAULT_QUERY_HISTORY_SETTINGS: QueryHistorySettings = {
   enabled: true,
+  recordQueryText: true,
+  recordResultSnapshots: true,
+  snapshotRowLimit: QUERY_HISTORY_RESULT_ROW_LIMIT,
+  recordFailedQueries: true,
   maxEntries: 500,
   maxAgeDays: 30,
   entries: [],
@@ -25,6 +29,8 @@ const MIN_QUERY_HISTORY_ENTRIES = 10;
 const MAX_QUERY_HISTORY_ENTRIES = 5000;
 const MIN_QUERY_HISTORY_AGE_DAYS = 1;
 const MAX_QUERY_HISTORY_AGE_DAYS = 365;
+const MIN_QUERY_HISTORY_SNAPSHOT_ROWS = 0;
+const MAX_QUERY_HISTORY_SNAPSHOT_ROWS = 1000;
 const MAX_ERROR_LENGTH = 240;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -49,6 +55,7 @@ interface CreateQueryHistoryEntryOptions {
   errorMessage?: string;
   executedAt?: string;
   id?: string;
+  settings?: QueryHistorySettings;
 }
 
 export function createQueryHistoryEntry({
@@ -60,7 +67,9 @@ export function createQueryHistoryEntry({
   errorMessage,
   executedAt = new Date().toISOString(),
   id = crypto.randomUUID(),
+  settings = DEFAULT_QUERY_HISTORY_SETTINGS,
 }: CreateQueryHistoryEntryOptions): QueryHistoryEntry {
+  const shouldRecordSnapshot = settings.recordResultSnapshots && Boolean(result);
   const rowCounts = result
     ? result.resultSets.map((resultSet) =>
         "rowCount" in resultSet.result ? resultSet.result.rowCount : null,
@@ -72,26 +81,40 @@ export function createQueryHistoryEntry({
     connectionId: connection.id,
     connectionName: connection.name,
     connectionKind: connection.kind,
-    query,
+    query: settings.recordQueryText ? query : "",
     executedAt,
     durationMs: Math.max(0, Math.round(durationMs)),
     resultSetCount: result?.resultSets.length ?? 0,
     rowCounts,
     status,
-    ...(result ? { result: createQueryHistoryResultSnapshot(result) } : {}),
+    ...(shouldRecordSnapshot
+      ? {
+          result: createQueryHistoryResultSnapshot(
+            result!,
+            settings.snapshotRowLimit,
+          ),
+        }
+      : {}),
     ...(errorMessage ? { errorMessage: redactQueryPreview(errorMessage) } : {}),
   };
 }
 
 export function createQueryHistoryResultSnapshot(
   result: QueryExecutionResult,
+  rowLimit = QUERY_HISTORY_RESULT_ROW_LIMIT,
 ): QueryExecutionResult {
+  const boundedRowLimit = normalizeIntegerInRange(
+    rowLimit,
+    MIN_QUERY_HISTORY_SNAPSHOT_ROWS,
+    MAX_QUERY_HISTORY_SNAPSHOT_ROWS,
+    QUERY_HISTORY_RESULT_ROW_LIMIT,
+  );
   return {
     executionTimeMs: Math.max(0, Math.round(result.executionTimeMs)),
     logs: result.logs.map((log) => ({ ...log })),
     resultSets: result.resultSets.map((resultSet) => ({
       ...resultSet,
-      result: sampleResultSetData(resultSet.result),
+      result: sampleResultSetData(resultSet.result, boundedRowLimit),
     })),
   };
 }
@@ -135,6 +158,24 @@ export function normalizeQueryHistorySettings(
     typeof input.enabled === "boolean"
       ? input.enabled
       : DEFAULT_QUERY_HISTORY_SETTINGS.enabled;
+  const recordQueryText =
+    typeof input.recordQueryText === "boolean"
+      ? input.recordQueryText
+      : DEFAULT_QUERY_HISTORY_SETTINGS.recordQueryText;
+  const recordResultSnapshots =
+    typeof input.recordResultSnapshots === "boolean"
+      ? input.recordResultSnapshots
+      : DEFAULT_QUERY_HISTORY_SETTINGS.recordResultSnapshots;
+  const snapshotRowLimit = normalizeIntegerInRange(
+    input.snapshotRowLimit,
+    MIN_QUERY_HISTORY_SNAPSHOT_ROWS,
+    MAX_QUERY_HISTORY_SNAPSHOT_ROWS,
+    DEFAULT_QUERY_HISTORY_SETTINGS.snapshotRowLimit,
+  );
+  const recordFailedQueries =
+    typeof input.recordFailedQueries === "boolean"
+      ? input.recordFailedQueries
+      : DEFAULT_QUERY_HISTORY_SETTINGS.recordFailedQueries;
   const maxEntries = normalizeIntegerInRange(
     input.maxEntries,
     MIN_QUERY_HISTORY_ENTRIES,
@@ -150,6 +191,10 @@ export function normalizeQueryHistorySettings(
 
   return {
     enabled,
+    recordQueryText,
+    recordResultSnapshots,
+    snapshotRowLimit,
+    recordFailedQueries,
     maxEntries,
     maxAgeDays,
     entries: enabled
@@ -195,17 +240,20 @@ export function redactQueryPreview(query: string): string {
     : redacted;
 }
 
-function sampleResultSetData(result: QueryResultSetData): QueryResultSetData {
+function sampleResultSetData(
+  result: QueryResultSetData,
+  rowLimit: number,
+): QueryResultSetData {
   switch (result.kind) {
     case "table":
       return {
         ...result,
-        rows: result.rows.slice(0, QUERY_HISTORY_RESULT_ROW_LIMIT),
+        rows: result.rows.slice(0, rowLimit),
       };
     case "documents":
       return {
         ...result,
-        documents: result.documents.slice(0, QUERY_HISTORY_RESULT_ROW_LIMIT),
+        documents: result.documents.slice(0, rowLimit),
       };
     case "message":
       return { ...result };
@@ -220,10 +268,10 @@ function normalizeEntry(value: unknown): QueryHistoryEntry[] {
   const id = normalizeNonEmptyString(value.id);
   const connectionId = normalizeNonEmptyString(value.connectionId);
   const connectionName = normalizeNonEmptyString(value.connectionName);
-  const query = normalizeNonEmptyString(value.query);
+  const query = typeof value.query === "string" ? value.query : undefined;
   const executedAt = normalizeTimestamp(value.executedAt);
 
-  if (!id || !connectionId || !connectionName || !query || !executedAt) {
+  if (!id || !connectionId || !connectionName || query === undefined || !executedAt) {
     return [];
   }
 

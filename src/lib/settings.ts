@@ -5,7 +5,7 @@ import {
   readTextFile,
   writeTextFile,
 } from "@tauri-apps/plugin-fs";
-import { save } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 
 import {
   isAppColorScheme,
@@ -17,6 +17,7 @@ import {
   normalizeQueryHistorySettings,
 } from "./queryHistory";
 import { isDatabaseKind } from "./query";
+import { parseSnippetLibrary, serializeSnippetLibrary } from "./snippets";
 import { normalizeSnippets } from "./snippets";
 import { normalizeVariables } from "./variables";
 import {
@@ -28,8 +29,15 @@ import {
 } from "./toolWindows";
 import type {
   AppSettings,
+  AppSettingsExportPayload,
+  AppSettingsExportScope,
   AppSettingsPath,
+  AppSessionState,
   AppColorScheme,
+  AppLayoutStateStore,
+  AppPreferencesSettings,
+  AppSettingsSchemaVersion,
+  AppVariablesStore,
   DefaultNewTabConnectionMode,
   DatabaseKind,
   EditorColorScheme,
@@ -37,6 +45,7 @@ import type {
   EditorWordWrapMode,
   ProjectFileFilterMode,
   QueryHistorySettings,
+  QueryHistoryStore,
   QueryResultOutputFormat,
   ResultsInitialActivePane,
   RecentFileEntry,
@@ -53,7 +62,13 @@ import type {
 
 const STORAGE_DIR = "dbadger";
 const SETTINGS_FILE = `${STORAGE_DIR}/settings.json`;
-const CURRENT_SETTINGS_VERSION = 12;
+const SESSION_FILE = `${STORAGE_DIR}/session.json`;
+const LAYOUT_FILE = `${STORAGE_DIR}/layout.json`;
+const QUERY_HISTORY_FILE = `${STORAGE_DIR}/query-history.json`;
+const SNIPPETS_FILE = `${STORAGE_DIR}/snippets.json`;
+const VARIABLES_FILE = `${STORAGE_DIR}/variables.json`;
+const LEGACY_SETTINGS_BACKUP_FILE = `${STORAGE_DIR}/settings-legacy-combined.backup.json`;
+const CURRENT_SETTINGS_VERSION: AppSettingsSchemaVersion = "1.0.0";
 const MAX_RECENT_ITEMS = 10;
 
 const DEFAULT_RESULT_OUTPUT_FORMATS: Record<DatabaseKind, QueryResultOutputFormat> = {
@@ -118,14 +133,14 @@ export interface AppSettingsSaveOptions {
 }
 
 interface AppSettingsInput {
-  workspace?: Partial<AppSettings["workspace"]>;
-  editor?: Partial<AppSettings["editor"]>;
+  workspace?: Partial<Record<keyof AppSettings["workspace"] | "restoreSessionOnLaunch", unknown>>;
+  editor?: Partial<Record<keyof AppSettings["editor"], unknown>>;
   results?: {
-    showColumnTypes?: AppSettings["results"]["showColumnTypes"];
-    showRowNumbers?: AppSettings["results"]["showRowNumbers"];
-    rowLimit?: AppSettings["results"]["rowLimit"];
-    initialActivePane?: AppSettings["results"]["initialActivePane"];
-    rememberLastOutputFormat?: AppSettings["results"]["rememberLastOutputFormat"];
+    showColumnTypes?: unknown;
+    showRowNumbers?: unknown;
+    rowLimit?: unknown;
+    initialActivePane?: unknown;
+    rememberLastOutputFormat?: unknown;
     defaultOutputFormats?: Partial<Record<DatabaseKind, QueryResultOutputFormat>>;
   };
   layout?: {
@@ -134,11 +149,11 @@ interface AppSettingsInput {
     editorResultsPaneRatio?: unknown;
     navigatorPaneRatio?: unknown;
   };
-  notifications?: Partial<AppSettings["notifications"]>;
-  appearance?: Partial<AppSettings["appearance"]>;
-  project?: Partial<AppSettings["project"]>;
+  notifications?: Partial<Record<keyof AppSettings["notifications"], unknown>>;
+  appearance?: Partial<Record<keyof AppSettings["appearance"], unknown>>;
+  project?: Partial<Record<keyof AppSettings["project"], unknown>>;
   queryHistory?: unknown;
-  diagnostics?: Partial<AppSettings["diagnostics"]>;
+  diagnostics?: Partial<Record<keyof AppSettings["diagnostics"], unknown>>;
   variables?: unknown;
   snippets?: unknown;
   recentFiles?: unknown;
@@ -152,7 +167,6 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     scratchpadSession: {
       tabs: [],
     },
-    restoreSessionOnLaunch: true,
     restoreProjectOnLaunch: true,
     restoreScratchpadOnLaunch: true,
     confirmBeforeClosingDirtyTabs: true,
@@ -217,11 +231,6 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   activeProjectRootPath: undefined,
 };
 
-const EMPTY_STORE: StoredAppSettings = {
-  version: CURRENT_SETTINGS_VERSION,
-  settings: DEFAULT_APP_SETTINGS,
-};
-
 export async function loadAppSettings(): Promise<AppSettings> {
   logger.info("settings.load.start");
   await ensureStorageDir();
@@ -230,9 +239,7 @@ export async function loadAppSettings(): Promise<AppSettings> {
   });
 
   if (!hasSettingsFile) {
-    await writeTextFile(SETTINGS_FILE, JSON.stringify(EMPTY_STORE, null, 2), {
-      baseDir: BaseDirectory.AppConfig,
-    });
+    await writeAllSettingsStores(DEFAULT_APP_SETTINGS);
     logger.info("settings.load.defaultsCreated", {
       version: CURRENT_SETTINGS_VERSION,
     });
@@ -243,7 +250,7 @@ export async function loadAppSettings(): Promise<AppSettings> {
     baseDir: BaseDirectory.AppConfig,
   });
   const parsed: unknown = JSON.parse(raw);
-  const normalized = normalizeStoredSettings(parsed);
+  const normalized = await normalizeStoredSettingsWithSplitStores(parsed, raw);
   logger.info("settings.load.success", {
     version: getStoredSettingsVersion(parsed),
     debugConsoleLogging: normalized.diagnostics.debugConsoleLogging,
@@ -261,27 +268,29 @@ export async function saveAppSettings(
     ...settingsSaveReasonPayload(options),
   });
   await ensureStorageDir();
-  const payload: StoredAppSettings = {
-    version: CURRENT_SETTINGS_VERSION,
-    settings,
-  };
-
-  await writeTextFile(SETTINGS_FILE, JSON.stringify(payload, null, 2), {
-    baseDir: BaseDirectory.AppConfig,
-  });
+  await writeAllSettingsStores(settings);
   logger.info("settings.save.success", {
     version: CURRENT_SETTINGS_VERSION,
     ...settingsSaveReasonPayload(options),
   });
 }
 
-export async function exportAppSettings(settings: AppSettings): Promise<string | undefined> {
+export async function exportAppSettings(
+  settings: AppSettings,
+  scope: AppSettingsExportScope = "fullBackup",
+): Promise<string | undefined> {
   logger.info("settings.export.start", {
     version: CURRENT_SETTINGS_VERSION,
+    scope,
   });
   const destination = await save({
     title: "Export Settings",
-    defaultPath: "dbadger-settings.json",
+    defaultPath:
+      scope === "preferences"
+        ? "dbadger-preferences.json"
+        : scope === "preferencesAndLibraries"
+          ? "dbadger-preferences-and-libraries.json"
+          : "dbadger-full-backup.json",
     filters: [
       {
         name: "JSON",
@@ -295,14 +304,372 @@ export async function exportAppSettings(settings: AppSettings): Promise<string |
     return undefined;
   }
 
-  const payload: StoredAppSettings = {
-    version: CURRENT_SETTINGS_VERSION,
-    settings,
-  };
+  const payload = createSettingsExportPayload(settings, scope);
 
   await writeTextFile(destination, JSON.stringify(payload, null, 2));
-  logger.info("settings.export.success", { destination });
+  logger.info("settings.export.success", { destination, scope });
   return destination;
+}
+
+export async function importAppSettings(): Promise<AppSettings | undefined> {
+  const selected = await open({
+    title: "Import DBadger Settings",
+    filters: [
+      {
+        name: "JSON",
+        extensions: ["json"],
+      },
+    ],
+  });
+
+  if (!selected || Array.isArray(selected)) {
+    logger.info("settings.import.cancelled");
+    return undefined;
+  }
+
+  const raw = await readTextFile(selected);
+  const parsed = JSON.parse(raw) as unknown;
+  const imported = normalizeImportPayload(parsed);
+
+  await writeAllSettingsStores(imported);
+  logger.info("settings.import.success", {
+    source: selected,
+    queryHistoryEntryCount: imported.queryHistory.entries.length,
+    snippetCount: imported.snippets.app.length,
+    variableCount: imported.variables.app.length,
+  });
+  return imported;
+}
+
+async function normalizeStoredSettingsWithSplitStores(
+  parsedSettingsFile: unknown,
+  rawSettingsFile: string,
+): Promise<AppSettings> {
+  if (isLegacyCombinedSettingsFile(parsedSettingsFile)) {
+    const migrated = normalizeStoredSettings(parsedSettingsFile);
+    await migrateLegacyCombinedSettings(rawSettingsFile, migrated);
+    return migrated;
+  }
+
+  const preferences = normalizeStoredSettings(parsedSettingsFile);
+  const [session, layout, queryHistoryEntries, snippets, variables] =
+    await Promise.all([
+      loadOptionalJsonStore(SESSION_FILE),
+      loadOptionalJsonStore(LAYOUT_FILE),
+      loadOptionalJsonStore(QUERY_HISTORY_FILE),
+      loadOptionalJsonStore(SNIPPETS_FILE),
+      loadOptionalJsonStore(VARIABLES_FILE),
+    ]);
+
+  return normalizeAppSettings({
+    ...preferences,
+    workspace: {
+      ...preferences.workspace,
+      ...(isRecord(session) && isRecord(session.workspace)
+        ? {
+            scratchpadSession: session.workspace.scratchpadSession,
+            activeConnectionId: session.workspace.activeConnectionId,
+          }
+        : {}),
+    },
+    layout: {
+      ...preferences.layout,
+      ...(isRecord(layout) && isRecord(layout.layout)
+        ? { toolWindows: layout.layout.toolWindows }
+        : {}),
+    },
+    project: {
+      ...preferences.project,
+      ...(isRecord(session) && isRecord(session.project)
+        ? { expandedPaths: session.project.expandedPaths }
+        : {}),
+    },
+    queryHistory: {
+      ...preferences.queryHistory,
+      entries: normalizeQueryHistoryEntriesStore(queryHistoryEntries),
+    },
+    snippets: {
+      app: normalizeAppSnippetsStore(snippets),
+    },
+    variables: {
+      app: normalizeAppVariablesStore(variables),
+    },
+    recentFiles: isRecord(session) ? session.recentFiles : undefined,
+    recentProjects: isRecord(session) ? session.recentProjects : undefined,
+    activeProjectRootPath: isRecord(session)
+      ? normalizeProjectRootPath(session.activeProjectRootPath as string | undefined)
+      : undefined,
+  });
+}
+
+async function migrateLegacyCombinedSettings(
+  rawSettingsFile: string,
+  settings: AppSettings,
+) {
+  logger.info("settings.migration.combined.start", {
+    targetVersion: CURRENT_SETTINGS_VERSION,
+  });
+  await writeTextFile(LEGACY_SETTINGS_BACKUP_FILE, rawSettingsFile, {
+    baseDir: BaseDirectory.AppConfig,
+  });
+  await writeAllSettingsStores(settings);
+  logger.info("settings.migration.combined.success", {
+    targetVersion: CURRENT_SETTINGS_VERSION,
+    queryHistoryEntryCount: settings.queryHistory.entries.length,
+    snippetCount: settings.snippets.app.length,
+    variableCount: settings.variables.app.length,
+  });
+}
+
+async function loadOptionalJsonStore(path: string): Promise<unknown> {
+  const hasFile = await exists(path, {
+    baseDir: BaseDirectory.AppConfig,
+  });
+
+  if (!hasFile) {
+    return undefined;
+  }
+
+  return JSON.parse(
+    await readTextFile(path, {
+      baseDir: BaseDirectory.AppConfig,
+    }),
+  ) as unknown;
+}
+
+async function writeAllSettingsStores(settings: AppSettings) {
+  const normalized = normalizeAppSettings(settings);
+
+  await Promise.all([
+    writeJsonStore(SETTINGS_FILE, createStoredPreferences(normalized)),
+    writeJsonStore(SESSION_FILE, createSessionStateStore(normalized)),
+    writeJsonStore(LAYOUT_FILE, createLayoutStateStore(normalized)),
+    writeJsonStore(QUERY_HISTORY_FILE, createQueryHistoryStore(normalized)),
+    writeJsonStore(SNIPPETS_FILE, parseSnippetLibraryJsonSafe(
+      serializeSnippetLibrary(normalized.snippets.app),
+    )),
+    writeJsonStore(VARIABLES_FILE, createVariablesStore(normalized)),
+  ]);
+}
+
+async function writeJsonStore(path: string, payload: unknown) {
+  await writeTextFile(path, JSON.stringify(payload, null, 2), {
+    baseDir: BaseDirectory.AppConfig,
+  });
+}
+
+function createStoredPreferences(settings: AppSettings): StoredAppSettings {
+  return {
+    version: CURRENT_SETTINGS_VERSION,
+    settings: toPreferencesSettings(settings),
+  };
+}
+
+function toPreferencesSettings(settings: AppSettings): AppPreferencesSettings {
+  return {
+    workspace: {
+      tabSwitchingMode: settings.workspace.tabSwitchingMode,
+      restoreProjectOnLaunch: settings.workspace.restoreProjectOnLaunch,
+      restoreScratchpadOnLaunch: settings.workspace.restoreScratchpadOnLaunch,
+      confirmBeforeClosingDirtyTabs: settings.workspace.confirmBeforeClosingDirtyTabs,
+      confirmBeforeClosingWindow: settings.workspace.confirmBeforeClosingWindow,
+      rememberActiveConnection: settings.workspace.rememberActiveConnection,
+      defaultNewTabConnectionMode: settings.workspace.defaultNewTabConnectionMode,
+    },
+    editor: { ...settings.editor },
+    results: {
+      ...settings.results,
+      defaultOutputFormats: { ...settings.results.defaultOutputFormats },
+    },
+    layout: {
+      toolWindowDefaults: cloneToolWindowDefaults(settings.layout.toolWindowDefaults),
+      editorResultsPaneRatio: settings.layout.editorResultsPaneRatio,
+    },
+    notifications: { ...settings.notifications },
+    appearance: { ...settings.appearance },
+    project: {
+      showHiddenFiles: settings.project.showHiddenFiles,
+      fileFilterMode: settings.project.fileFilterMode,
+      restoreExpandedFolders: settings.project.restoreExpandedFolders,
+      findReplaceAutoRefresh: settings.project.findReplaceAutoRefresh,
+    },
+    queryHistory: {
+      enabled: settings.queryHistory.enabled,
+      recordQueryText: settings.queryHistory.recordQueryText,
+      recordResultSnapshots: settings.queryHistory.recordResultSnapshots,
+      snapshotRowLimit: settings.queryHistory.snapshotRowLimit,
+      recordFailedQueries: settings.queryHistory.recordFailedQueries,
+      maxEntries: settings.queryHistory.maxEntries,
+      maxAgeDays: settings.queryHistory.maxAgeDays,
+    },
+    diagnostics: { ...settings.diagnostics },
+  };
+}
+
+function createSessionStateStore(settings: AppSettings): AppSessionState {
+  return {
+    version: 1,
+    workspace: {
+      scratchpadSession: settings.workspace.scratchpadSession,
+      activeConnectionId: settings.workspace.activeConnectionId,
+    },
+    project: {
+      expandedPaths: [...settings.project.expandedPaths],
+    },
+    recentFiles: [...settings.recentFiles],
+    recentProjects: [...settings.recentProjects],
+    activeProjectRootPath: settings.activeProjectRootPath,
+  };
+}
+
+function createLayoutStateStore(settings: AppSettings): AppLayoutStateStore {
+  return {
+    version: 1,
+    layout: {
+      toolWindows: settings.layout.toolWindows,
+    },
+  };
+}
+
+function createQueryHistoryStore(settings: AppSettings): QueryHistoryStore {
+  return {
+    version: 1,
+    entries: settings.queryHistory.entries,
+  };
+}
+
+function createVariablesStore(settings: AppSettings): AppVariablesStore {
+  return {
+    version: 1,
+    variables: normalizeVariables(settings.variables.app, "app"),
+  };
+}
+
+function createSettingsExportPayload(
+  settings: AppSettings,
+  scope: AppSettingsExportScope,
+): AppSettingsExportPayload {
+  const normalized = normalizeAppSettings(settings);
+  return {
+    version: 1,
+    scope,
+    exportedAt: new Date().toISOString(),
+    preferences: createStoredPreferences(normalized),
+    ...(scope !== "preferences"
+      ? {
+          snippets: parseSnippetLibraryJsonSafe(
+            serializeSnippetLibrary(normalized.snippets.app),
+          ),
+          variables: createVariablesStore(normalized),
+        }
+      : {}),
+    ...(scope === "fullBackup"
+      ? {
+          session: createSessionStateStore(normalized),
+          layout: createLayoutStateStore(normalized),
+          queryHistory: createQueryHistoryStore(normalized),
+        }
+      : {}),
+  };
+}
+
+function normalizeImportPayload(value: unknown): AppSettings {
+  if (!isRecord(value)) {
+    return DEFAULT_APP_SETTINGS;
+  }
+
+  if (value.version === 1 && isRecord(value.preferences)) {
+    const preferences = normalizeStoredSettings(value.preferences);
+    return normalizeAppSettings({
+      ...preferences,
+      ...(isRecord(value.session)
+        ? {
+            workspace: {
+              ...preferences.workspace,
+              ...(isRecord(value.session.workspace)
+                ? {
+                    scratchpadSession: value.session.workspace.scratchpadSession,
+                    activeConnectionId: value.session.workspace.activeConnectionId,
+                  }
+                : {}),
+            },
+            project: {
+              ...preferences.project,
+              ...(isRecord(value.session.project)
+                ? { expandedPaths: value.session.project.expandedPaths }
+                : {}),
+            },
+            recentFiles: value.session.recentFiles,
+            recentProjects: value.session.recentProjects,
+            activeProjectRootPath: value.session.activeProjectRootPath as string | undefined,
+          }
+        : {}),
+      layout: {
+        ...preferences.layout,
+        ...(isRecord(value.layout) && isRecord(value.layout.layout)
+          ? { toolWindows: value.layout.layout.toolWindows }
+          : {}),
+      },
+      queryHistory: {
+        ...preferences.queryHistory,
+        entries: normalizeQueryHistoryEntriesStore(value.queryHistory),
+      },
+      snippets: {
+        app: normalizeAppSnippetsStore(value.snippets),
+      },
+      variables: {
+        app: normalizeAppVariablesStore(value.variables),
+      },
+    });
+  }
+
+  return normalizeStoredSettings(value);
+}
+
+function normalizeQueryHistoryEntriesStore(value: unknown) {
+  const entries = isRecord(value) && Array.isArray(value.entries)
+    ? value.entries
+    : [];
+  return normalizeQueryHistorySettings({
+    ...DEFAULT_QUERY_HISTORY_SETTINGS,
+    entries,
+  }).entries;
+}
+
+function normalizeAppSnippetsStore(value: unknown) {
+  if (!isRecord(value)) {
+    return [];
+  }
+
+  if (value.version === 1 && Array.isArray(value.snippets)) {
+    return parseSnippetLibrary(value).library.snippets;
+  }
+
+  return normalizeSnippets(value.snippets);
+}
+
+function normalizeAppVariablesStore(value: unknown) {
+  if (!isRecord(value)) {
+    return [];
+  }
+
+  return normalizeVariables(value.variables, "app");
+}
+
+function parseSnippetLibraryJsonSafe(raw: string) {
+  return parseSnippetLibrary(JSON.parse(raw) as unknown).library;
+}
+
+function cloneToolWindowDefaults(defaults: ToolWindowDefaults): ToolWindowDefaults {
+  return {
+    projectFiles: { ...defaults.projectFiles },
+    databaseSchemas: { ...defaults.databaseSchemas },
+    searchResults: { ...defaults.searchResults },
+    queryHistory: { ...defaults.queryHistory },
+    snippets: { ...defaults.snippets },
+    diagnosticsLogs: { ...defaults.diagnosticsLogs },
+    storedVariables: { ...defaults.storedVariables },
+  };
 }
 
 export function applyAppSettingsPatch(
@@ -410,16 +777,13 @@ export function applyAppSettingsPatch(
   return normalizeAppSettings(next);
 }
 
-export function makeResetAppSettings(context?: {
-  activeProjectRootPath?: string;
-  activeConnectionId?: string;
-  expandedPaths?: string[];
-}): AppSettings {
+export function makeResetAppSettings(current: AppSettings = DEFAULT_APP_SETTINGS): AppSettings {
   return {
     ...DEFAULT_APP_SETTINGS,
     workspace: {
       ...DEFAULT_APP_SETTINGS.workspace,
-      activeConnectionId: context?.activeConnectionId,
+      scratchpadSession: current.workspace.scratchpadSession,
+      activeConnectionId: current.workspace.activeConnectionId,
     },
     editor: { ...DEFAULT_APP_SETTINGS.editor },
     results: {
@@ -428,51 +792,31 @@ export function makeResetAppSettings(context?: {
     },
     layout: {
       ...DEFAULT_APP_SETTINGS.layout,
-      toolWindows: createDefaultToolWindowLayout(
+      toolWindows: current.layout.toolWindows,
+      toolWindowDefaults: cloneToolWindowDefaults(
         DEFAULT_APP_SETTINGS.layout.toolWindowDefaults,
       ),
-      toolWindowDefaults: {
-        projectFiles: { ...DEFAULT_APP_SETTINGS.layout.toolWindowDefaults.projectFiles },
-        databaseSchemas: {
-          ...DEFAULT_APP_SETTINGS.layout.toolWindowDefaults.databaseSchemas,
-        },
-        searchResults: {
-          ...DEFAULT_APP_SETTINGS.layout.toolWindowDefaults.searchResults,
-        },
-        queryHistory: {
-          ...DEFAULT_APP_SETTINGS.layout.toolWindowDefaults.queryHistory,
-        },
-        snippets: {
-          ...DEFAULT_APP_SETTINGS.layout.toolWindowDefaults.snippets,
-        },
-        diagnosticsLogs: {
-          ...DEFAULT_APP_SETTINGS.layout.toolWindowDefaults.diagnosticsLogs,
-        },
-        storedVariables: {
-          ...DEFAULT_APP_SETTINGS.layout.toolWindowDefaults.storedVariables,
-        },
-      },
     },
     notifications: { ...DEFAULT_APP_SETTINGS.notifications },
     appearance: { ...DEFAULT_APP_SETTINGS.appearance },
     project: {
       ...DEFAULT_APP_SETTINGS.project,
-      expandedPaths: [...(context?.expandedPaths ?? [])],
+      expandedPaths: [...current.project.expandedPaths],
     },
     queryHistory: {
       ...DEFAULT_APP_SETTINGS.queryHistory,
-      entries: [],
+      entries: [...current.queryHistory.entries],
     },
     diagnostics: { ...DEFAULT_APP_SETTINGS.diagnostics },
     variables: {
-      app: [],
+      app: [...current.variables.app],
     },
     snippets: {
-      app: [],
+      app: [...current.snippets.app],
     },
-    recentFiles: [],
-    recentProjects: [],
-    activeProjectRootPath: context?.activeProjectRootPath,
+    recentFiles: [...current.recentFiles],
+    recentProjects: [...current.recentProjects],
+    activeProjectRootPath: current.activeProjectRootPath,
   };
 }
 
@@ -517,8 +861,6 @@ export function getAppSettingValue(
   switch (path) {
     case "workspace.tabSwitchingMode":
       return settings.workspace.tabSwitchingMode;
-    case "workspace.restoreSessionOnLaunch":
-      return settings.workspace.restoreSessionOnLaunch;
     case "workspace.restoreProjectOnLaunch":
       return settings.workspace.restoreProjectOnLaunch;
     case "workspace.restoreScratchpadOnLaunch":
@@ -621,6 +963,14 @@ export function getAppSettingValue(
       return settings.project.findReplaceAutoRefresh;
     case "queryHistory.enabled":
       return settings.queryHistory.enabled;
+    case "queryHistory.recordQueryText":
+      return settings.queryHistory.recordQueryText;
+    case "queryHistory.recordResultSnapshots":
+      return settings.queryHistory.recordResultSnapshots;
+    case "queryHistory.snapshotRowLimit":
+      return settings.queryHistory.snapshotRowLimit;
+    case "queryHistory.recordFailedQueries":
+      return settings.queryHistory.recordFailedQueries;
     case "queryHistory.maxEntries":
       return settings.queryHistory.maxEntries;
     case "queryHistory.maxAgeDays":
@@ -646,26 +996,13 @@ export function setAppSettingValue(
           tabSwitchingMode: normalizeTabSwitchingMode(String(value)),
         },
       };
-    case "workspace.restoreSessionOnLaunch":
-      return {
-        ...settings,
-        workspace: {
-          ...settings.workspace,
-          restoreSessionOnLaunch: Boolean(value),
-          restoreProjectOnLaunch: Boolean(value),
-          restoreScratchpadOnLaunch: Boolean(value),
-        },
-      };
     case "workspace.restoreProjectOnLaunch": {
       const restoreProjectOnLaunch = Boolean(value);
       return {
         ...settings,
         workspace: {
           ...settings.workspace,
-          restoreSessionOnLaunch:
-            restoreProjectOnLaunch || settings.workspace.restoreScratchpadOnLaunch,
           restoreProjectOnLaunch,
-          restoreScratchpadOnLaunch: settings.workspace.restoreScratchpadOnLaunch,
         },
       };
     }
@@ -675,9 +1012,6 @@ export function setAppSettingValue(
         ...settings,
         workspace: {
           ...settings.workspace,
-          restoreSessionOnLaunch:
-            settings.workspace.restoreProjectOnLaunch || restoreScratchpadOnLaunch,
-          restoreProjectOnLaunch: settings.workspace.restoreProjectOnLaunch,
           restoreScratchpadOnLaunch,
         },
       };
@@ -1025,6 +1359,38 @@ export function setAppSettingValue(
           enabled: Boolean(value),
         }),
       };
+    case "queryHistory.recordQueryText":
+      return {
+        ...settings,
+        queryHistory: normalizeQueryHistorySettings({
+          ...settings.queryHistory,
+          recordQueryText: Boolean(value),
+        }),
+      };
+    case "queryHistory.recordResultSnapshots":
+      return {
+        ...settings,
+        queryHistory: normalizeQueryHistorySettings({
+          ...settings.queryHistory,
+          recordResultSnapshots: Boolean(value),
+        }),
+      };
+    case "queryHistory.snapshotRowLimit":
+      return {
+        ...settings,
+        queryHistory: normalizeQueryHistorySettings({
+          ...settings.queryHistory,
+          snapshotRowLimit: value,
+        }),
+      };
+    case "queryHistory.recordFailedQueries":
+      return {
+        ...settings,
+        queryHistory: normalizeQueryHistorySettings({
+          ...settings.queryHistory,
+          recordFailedQueries: Boolean(value),
+        }),
+      };
     case "queryHistory.maxEntries":
       return {
         ...settings,
@@ -1071,6 +1437,20 @@ function normalizeStoredSettings(data: unknown): AppSettings {
   }
 
   const obj = data as Record<string, unknown>;
+  if (obj.version === CURRENT_SETTINGS_VERSION && isRecord(obj.settings)) {
+    return normalizeAppSettings(obj.settings as AppSettingsInput);
+  }
+
+  if (typeof obj.version === "string") {
+    const version = parseSemver(obj.version);
+    if (version && version.major > 1) {
+      throw new Error(
+        `Settings schema ${obj.version} is newer than this DBadger build can read.`,
+      );
+    }
+    return DEFAULT_APP_SETTINGS;
+  }
+
   if (
     (obj.version === 12 ||
       obj.version === 11 ||
@@ -1100,6 +1480,23 @@ function normalizeStoredSettings(data: unknown): AppSettings {
   }
 
   return DEFAULT_APP_SETTINGS;
+}
+
+function isLegacyCombinedSettingsFile(data: unknown): boolean {
+  return isRecord(data) && typeof data.version === "number";
+}
+
+function parseSemver(value: string) {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(value);
+  if (!match) {
+    return null;
+  }
+
+  return {
+    major: Number(match[1]),
+    minor: Number(match[2]),
+    patch: Number(match[3]),
+  };
 }
 
 function settingsSaveReasonPayload(options: AppSettingsSaveOptions | undefined) {
@@ -1164,7 +1561,6 @@ function normalizeLegacyAppSettings(settings?: LegacyFlatAppSettings): AppSettin
   return normalizeAppSettings({
     workspace: {
       tabSwitchingMode: settings?.tabSwitchingMode as TabSwitchingMode | undefined,
-      restoreSessionOnLaunch: undefined,
       restoreProjectOnLaunch: undefined,
       restoreScratchpadOnLaunch: undefined,
       confirmBeforeClosingDirtyTabs: undefined,
@@ -1235,8 +1631,6 @@ function normalizeAppSettings(
       scratchpadSession: normalizeScratchpadSession(
         settings?.workspace?.scratchpadSession,
       ),
-      restoreSessionOnLaunch:
-        restoreProjectOnLaunch || restoreScratchpadOnLaunch,
       restoreProjectOnLaunch,
       restoreScratchpadOnLaunch,
       confirmBeforeClosingDirtyTabs: normalizeConfirmBeforeClosingDirtyTabs(
@@ -1345,21 +1739,15 @@ function normalizeAppSettings(
   };
 }
 
-function normalizeTabSwitchingMode(
-  value: string | undefined,
-): TabSwitchingMode {
+function normalizeTabSwitchingMode(value: unknown): TabSwitchingMode {
   return value === "lastViewed" ? value : DEFAULT_APP_SETTINGS.workspace.tabSwitchingMode;
 }
 
-function normalizeEditorWordWrap(
-  value: string | undefined,
-): EditorWordWrapMode {
+function normalizeEditorWordWrap(value: unknown): EditorWordWrapMode {
   return value === "on" ? value : DEFAULT_APP_SETTINGS.editor.wordWrap;
 }
 
-function normalizeEditorRenderWhitespace(
-  value: string | undefined,
-): EditorRenderWhitespaceMode {
+function normalizeEditorRenderWhitespace(value: unknown): EditorRenderWhitespaceMode {
   return value === "none" ||
     value === "selection" ||
     value === "boundary" ||
@@ -1369,9 +1757,7 @@ function normalizeEditorRenderWhitespace(
 }
 
 function normalizeRestoreSessionOnLaunch(value: unknown): boolean {
-  return typeof value === "boolean"
-    ? value
-    : DEFAULT_APP_SETTINGS.workspace.restoreSessionOnLaunch;
+  return typeof value === "boolean" ? value : true;
 }
 
 function normalizeRestoreProjectOnLaunch(
@@ -1410,9 +1796,7 @@ function normalizeRememberActiveConnection(value: unknown): boolean {
     : DEFAULT_APP_SETTINGS.workspace.rememberActiveConnection;
 }
 
-function normalizeDefaultNewTabConnectionMode(
-  value: string | undefined,
-): DefaultNewTabConnectionMode {
+function normalizeDefaultNewTabConnectionMode(value: unknown): DefaultNewTabConnectionMode {
   return value === "none" ? value : DEFAULT_APP_SETTINGS.workspace.defaultNewTabConnectionMode;
 }
 
@@ -1511,9 +1895,7 @@ function normalizeEditorFontLigatures(value: unknown): boolean {
   return typeof value === "boolean" ? value : DEFAULT_APP_SETTINGS.editor.fontLigatures;
 }
 
-function normalizeResultsInitialActivePane(
-  value: string | undefined,
-): ResultsInitialActivePane {
+function normalizeResultsInitialActivePane(value: unknown): ResultsInitialActivePane {
   return value === "logs" ? value : DEFAULT_APP_SETTINGS.results.initialActivePane;
 }
 
@@ -1550,14 +1932,16 @@ function normalizeErrorToastDurationMs(value: unknown): number {
   );
 }
 
-function normalizeAppColorScheme(value: string | undefined): AppColorScheme {
-  return isAppColorScheme(value) ? value : DEFAULT_APP_SETTINGS.appearance.appColorScheme;
+function normalizeAppColorScheme(value: unknown): AppColorScheme {
+  return typeof value === "string" && isAppColorScheme(value)
+    ? value
+    : DEFAULT_APP_SETTINGS.appearance.appColorScheme;
 }
 
 function normalizeEditorColorScheme(
-  value: string | undefined,
+  value: unknown,
 ): EditorColorScheme {
-  return isEditorColorScheme(value)
+  return typeof value === "string" && isEditorColorScheme(value)
     ? value
     : DEFAULT_APP_SETTINGS.appearance.editorColorScheme;
 }
@@ -1567,7 +1951,7 @@ function normalizeShowHiddenFiles(value: unknown): boolean {
 }
 
 function normalizeProjectFileFilterMode(
-  value: string | undefined,
+  value: unknown,
 ): ProjectFileFilterMode {
   return value === "queryFiles" ? value : DEFAULT_APP_SETTINGS.project.fileFilterMode;
 }
@@ -1606,13 +1990,15 @@ function normalizeSnippetSettings(value: unknown): AppSettings["snippets"] {
   };
 }
 
-function getStoredSettingsVersion(data: unknown): number | undefined {
+function getStoredSettingsVersion(data: unknown): number | string | undefined {
   if (typeof data !== "object" || data === null) {
     return undefined;
   }
 
   const version = (data as Record<string, unknown>).version;
-  return typeof version === "number" ? version : undefined;
+  return typeof version === "number" || typeof version === "string"
+    ? version
+    : undefined;
 }
 
 function normalizeToolWindowDefaultSide(value: string | undefined): ToolWindowSide {

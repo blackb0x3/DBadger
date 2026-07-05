@@ -142,6 +142,8 @@ function QueryHistoryListItem({
   onOpen: () => void;
   onCreateQueryTab: () => void;
 }) {
+  const hasRecordedQueryText = entry.query.trim().length > 0;
+
   return (
     <article
       className="db-panel-muted cursor-pointer rounded-2xl border p-3 transition hover:border-[color:var(--db-accent)] hover:bg-[color:var(--db-surface-hover)]"
@@ -182,9 +184,17 @@ function QueryHistoryListItem({
         <button
           type="button"
           className="db-button-icon db-button-icon-sm shrink-0"
-          title="New query tab"
+          title={
+            hasRecordedQueryText
+              ? "New query tab"
+              : "Query text was not recorded"
+          }
+          disabled={!hasRecordedQueryText}
           onClick={(event) => {
             event.stopPropagation();
+            if (!hasRecordedQueryText) {
+              return;
+            }
             onCreateQueryTab();
           }}
         >
@@ -192,6 +202,12 @@ function QueryHistoryListItem({
           <span className="sr-only">New query tab</span>
         </button>
       </div>
+
+      {!hasRecordedQueryText ? (
+        <p className="db-text-muted mt-2 text-xs">
+          Query text was not recorded for this entry.
+        </p>
+      ) : null}
 
       {entry.rowCounts.length > 0 ? (
         <p className="db-text-secondary mt-2 text-xs">

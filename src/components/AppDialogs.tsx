@@ -11,6 +11,7 @@ import {
   type WindowCloseConfirmMode,
 } from "./WindowCloseConfirmDialog";
 import type { CommandShortcutSection } from "../lib/commands/types";
+import type { SettingsActionId } from "../lib/settingsSchema";
 import type {
   AppSettings,
   AppToast,
@@ -44,6 +45,10 @@ interface AppDialogsProps {
   onCloseSettings: () => void;
   onCreateNewQueryTab: (kind: DatabaseKind) => void;
   onSaveSettings: (settings: AppSettings) => Promise<boolean>;
+  onSettingsAction: (
+    actionId: SettingsActionId,
+    draftSettings: AppSettings,
+  ) => Promise<AppSettings | void> | AppSettings | void;
   onSaveConnection: (connection: ConnectionConfig) => Promise<void>;
   onDeleteConnection: (connectionId: string) => Promise<void>;
   onTestConnection: (connection: ConnectionConfig) => Promise<ConnectionTestResult>;
@@ -78,6 +83,7 @@ export function AppDialogs({
   onCloseSettings,
   onCreateNewQueryTab,
   onSaveSettings,
+  onSettingsAction,
   onSaveConnection,
   onDeleteConnection,
   onTestConnection,
@@ -104,6 +110,7 @@ export function AppDialogs({
         saving={savingSettings}
         onClose={onCloseSettings}
         onSave={onSaveSettings}
+        onAction={onSettingsAction}
       />
       <KeyboardShortcutsDialog
         open={isKeyboardShortcutsOpen}

@@ -66,7 +66,6 @@ const settings: AppSettings = {
   workspace: {
     tabSwitchingMode: "cycle",
     scratchpadSession: { tabs: [], activeTabId: undefined },
-    restoreSessionOnLaunch: false,
     restoreProjectOnLaunch: false,
     restoreScratchpadOnLaunch: false,
     confirmBeforeClosingDirtyTabs: false,
@@ -137,6 +136,10 @@ const settings: AppSettings = {
   },
   queryHistory: {
     enabled: true,
+    recordQueryText: true,
+    recordResultSnapshots: true,
+    snapshotRowLimit: 100,
+    recordFailedQueries: true,
     maxEntries: 500,
     maxAgeDays: 30,
     entries: [],

@@ -231,6 +231,7 @@ export function useQueryExecution(
             status: "success",
             durationMs: result.executionTimeMs,
             result,
+            settings: settingsSnapshot.queryHistory,
           }),
         );
       }
@@ -267,7 +268,10 @@ export function useQueryExecution(
         ...redactConnectionMetadata(connection),
         error,
       });
-      if (settingsSnapshot.queryHistory.enabled) {
+      if (
+        settingsSnapshot.queryHistory.enabled &&
+        settingsSnapshot.queryHistory.recordFailedQueries
+      ) {
         onQueryHistoryEntry?.(
           createQueryHistoryEntry({
             connection,
@@ -275,6 +279,7 @@ export function useQueryExecution(
             status: "failure",
             durationMs: performance.now() - startedAtMs,
             errorMessage,
+            settings: settingsSnapshot.queryHistory,
           }),
         );
       }

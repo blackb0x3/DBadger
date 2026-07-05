@@ -207,11 +207,12 @@ export interface StoredConnections {
   connections: ConnectionConfig[];
 }
 
+export type AppSettingsSchemaVersion = "1.0.0";
+
 export interface AppSettings {
   workspace: {
     tabSwitchingMode: TabSwitchingMode;
     scratchpadSession: ScratchpadSession;
-    restoreSessionOnLaunch: boolean;
     restoreProjectOnLaunch: boolean;
     restoreScratchpadOnLaunch: boolean;
     confirmBeforeClosingDirtyTabs: boolean;
@@ -315,8 +316,77 @@ type PathsOf<T, P extends string = ""> = T extends object
 export type AppSettingsPath = PathsOf<AppSettings>;
 
 export interface StoredAppSettings {
-  version: 12;
-  settings: Partial<AppSettings>;
+  version: AppSettingsSchemaVersion;
+  settings: Partial<AppPreferencesSettings>;
+}
+
+export interface AppPreferencesSettings {
+  workspace: Pick<
+    AppSettings["workspace"],
+    | "tabSwitchingMode"
+    | "restoreProjectOnLaunch"
+    | "restoreScratchpadOnLaunch"
+    | "confirmBeforeClosingDirtyTabs"
+    | "confirmBeforeClosingWindow"
+    | "rememberActiveConnection"
+    | "defaultNewTabConnectionMode"
+  >;
+  editor: AppSettings["editor"];
+  results: AppSettings["results"];
+  layout: Omit<AppSettings["layout"], "toolWindows">;
+  notifications: AppSettings["notifications"];
+  appearance: AppSettings["appearance"];
+  project: Omit<AppSettings["project"], "expandedPaths">;
+  queryHistory: Omit<QueryHistorySettings, "entries">;
+  diagnostics: AppSettings["diagnostics"];
+}
+
+export interface AppSessionState {
+  version: 1;
+  workspace: {
+    scratchpadSession: ScratchpadSession;
+    activeConnectionId?: string;
+  };
+  project: {
+    expandedPaths: string[];
+  };
+  recentFiles: RecentFileEntry[];
+  recentProjects: RecentProjectEntry[];
+  activeProjectRootPath?: string;
+}
+
+export interface AppLayoutStateStore {
+  version: 1;
+  layout: {
+    toolWindows: ToolWindowLayoutState;
+  };
+}
+
+export interface QueryHistoryStore {
+  version: 1;
+  entries: QueryHistoryEntry[];
+}
+
+export interface AppVariablesStore {
+  version: 1;
+  variables: StoredVariable[];
+}
+
+export type AppSettingsExportScope =
+  | "preferences"
+  | "preferencesAndLibraries"
+  | "fullBackup";
+
+export interface AppSettingsExportPayload {
+  version: 1;
+  scope: AppSettingsExportScope;
+  exportedAt: string;
+  preferences: StoredAppSettings;
+  session?: AppSessionState;
+  layout?: AppLayoutStateStore;
+  queryHistory?: QueryHistoryStore;
+  snippets?: SnippetLibrary;
+  variables?: AppVariablesStore;
 }
 
 export interface RecentFileEntry {
@@ -461,6 +531,10 @@ export interface QueryHistoryEntry {
 
 export interface QueryHistorySettings {
   enabled: boolean;
+  recordQueryText: boolean;
+  recordResultSnapshots: boolean;
+  snapshotRowLimit: number;
+  recordFailedQueries: boolean;
   maxEntries: number;
   maxAgeDays: number;
   entries: QueryHistoryEntry[];

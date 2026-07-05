@@ -61,7 +61,9 @@ export function QueryHistorySnapshotDialog({
           <section className="flex min-h-0 flex-col">
             <h3 className="db-text-primary text-sm font-semibold">Executed Query</h3>
             <pre className="db-panel-soft db-text-secondary mt-2 min-h-0 flex-1 overflow-auto rounded-2xl border p-3 text-xs leading-5">
-              {entry.query}
+              {entry.query.trim().length > 0
+                ? entry.query
+                : "Query text was not recorded for this entry."}
             </pre>
           </section>
 
@@ -78,6 +80,12 @@ export function QueryHistorySnapshotDialog({
                   showRowNumbers={settings.results.showRowNumbers}
                   settings={settings}
                 />
+              ) : entry.status === "success" ? (
+                <div className="db-frame h-full overflow-auto p-5">
+                  <div className="db-panel-muted rounded-2xl border border-dashed p-4 text-sm db-text-muted">
+                    No result snapshot was recorded for this entry.
+                  </div>
+                </div>
               ) : (
                 <div className="db-frame h-full overflow-auto p-5">
                   <div className="db-alert-danger rounded-2xl p-4 text-sm">
