@@ -6,6 +6,7 @@ import {
   findSettingsNode,
   findSettingsNodePath,
   SETTINGS_TREE,
+  type SettingsChoiceFieldDefinition,
 } from "../lib/settingsSchema";
 
 describe("settings schema", () => {
@@ -57,10 +58,41 @@ describe("settings schema", () => {
 
     expect(neo4jField.path).toBe("results.defaultOutputFormats.neo4j");
     expect(neo4jField.options.map((option) => option.value)).toEqual([
-      "graph",
-      "json",
       "table",
+      "json",
+      "graph",
     ]);
+  });
+
+  it("orders default output format choices consistently by supported format", () => {
+    const display = findSettingsNode(SETTINGS_TREE, "results.display");
+    expect(display?.kind).toBe("page");
+
+    if (!display || display.kind !== "page") {
+      throw new Error("Expected results display page");
+    }
+
+    const outputFields = display.sections
+      .flatMap((section) => section.fields)
+      .filter(
+        (field): field is SettingsChoiceFieldDefinition =>
+          field.kind === "choice" && field.id.startsWith("results.output."),
+      );
+
+    expect(
+      Object.fromEntries(
+        outputFields.map((field) => [
+          field.id,
+          field.options.map((option) => option.value),
+        ]),
+      ),
+    ).toEqual({
+      "results.output.postgresql": ["table", "json"],
+      "results.output.sqlite": ["table", "json"],
+      "results.output.azuresql": ["table", "json"],
+      "results.output.mongodb": ["table", "json"],
+      "results.output.neo4j": ["table", "json", "graph"],
+    });
   });
 
   it("filters the tree by field text", () => {

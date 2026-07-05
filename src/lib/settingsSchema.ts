@@ -440,7 +440,7 @@ export const SETTINGS_TREE: SettingsTreeNode[] = [
             label: "MongoDB",
             path: "results.defaultOutputFormats.mongodb",
             control: "segmented",
-            options: outputFormatOptions(["json", "table"]),
+            options: outputFormatOptions(["table", "json"]),
           },
           {
             kind: "choice",
@@ -448,7 +448,7 @@ export const SETTINGS_TREE: SettingsTreeNode[] = [
             label: "Neo4j",
             path: "results.defaultOutputFormats.neo4j",
             control: "segmented",
-            options: outputFormatOptions(["graph", "json", "table"]),
+            options: outputFormatOptions(["table", "json", "graph"]),
           },
         ],
       },
