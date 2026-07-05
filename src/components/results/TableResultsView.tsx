@@ -381,11 +381,7 @@ function CellValue({
 
   if (value === null) {
     return (
-      <div
-        className={`block min-h-10 w-full px-4 py-3 text-left transition outline-none ${
-          isSelected ? "db-selection" : "db-text-muted"
-        }`}
-      >
+      <div className="block min-h-10 w-full px-4 py-3 text-left transition outline-none">
         <span className={isSelected ? "db-text-primary" : "db-text-muted"}>null</span>
       </div>
     );
@@ -393,11 +389,7 @@ function CellValue({
 
   if (typeof value === "object") {
     return (
-      <div
-        className={`block min-h-10 w-full px-4 py-3 text-left transition outline-none ${
-          isSelected ? "db-selection" : ""
-        }`}
-      >
+      <div className="block min-h-10 w-full px-4 py-3 text-left transition outline-none">
         <pre
           className={`max-w-[32rem] whitespace-pre-wrap break-words text-xs ${
             isSelected ? "db-text-primary" : "db-text-secondary"
@@ -410,11 +402,7 @@ function CellValue({
   }
 
   return (
-    <div
-      className={`block min-h-10 w-full px-4 py-3 text-left transition outline-none ${
-        isSelected ? "db-selection" : "db-text-primary"
-      }`}
-    >
+    <div className="db-text-primary block min-h-10 w-full px-4 py-3 text-left transition outline-none">
       <span>{clipboardText}</span>
     </div>
   );

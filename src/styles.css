@@ -624,6 +624,10 @@ button:disabled {
   color: var(--db-text-primary);
 }
 
+.db-results-tabs-scroll {
+  padding-bottom: 0.85rem;
+}
+
 .db-menubar-item {
   width: 100%;
   display: flex;
@@ -710,6 +714,24 @@ button:disabled {
 .db-selection {
   background: color-mix(in srgb, var(--db-info) 18%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--db-info) 56%, transparent);
+}
+
+.db-table-cell.db-selection {
+  position: relative;
+  z-index: 1;
+  box-shadow: none;
+}
+
+.db-table-cell.db-selection::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: 1px solid color-mix(in srgb, var(--db-info) 56%, transparent);
+}
+
+.db-table-cell.db-selection:hover {
+  background: color-mix(in srgb, var(--db-info) 18%, transparent);
 }
 
 .db-info-card {

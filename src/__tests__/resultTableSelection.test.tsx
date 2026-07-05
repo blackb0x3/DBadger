@@ -375,6 +375,31 @@ describe("table cell selection and copy", () => {
     ).toBe("true");
   });
 
+  it("applies selection styling to the table cell instead of the inner value block", () => {
+    mountedRoot = renderResults(
+      makeResult([{ id: 1, value: "Alpha", payload: { status: "ok" } }]),
+    );
+    const root = getMountedRoot();
+
+    const cell = root.container.querySelector<HTMLTableCellElement>(
+      'td[data-row-index="0"][data-column-key="value"]',
+    );
+
+    expect(cell).not.toBeNull();
+
+    act(() => {
+      cell?.click();
+    });
+
+    const selectedCell = root.container.querySelector<HTMLTableCellElement>(
+      'td[data-row-index="0"][data-column-key="value"]',
+    );
+    const valueBlock = selectedCell?.firstElementChild;
+
+    expect(selectedCell?.classList.contains("db-selection")).toBe(true);
+    expect(valueBlock?.classList.contains("db-selection")).toBe(false);
+  });
+
   it("copies the selected primitive cell with Ctrl+C", async () => {
     mountedRoot = renderResults(
       makeResult([{ id: 1, value: "Shipping", payload: { status: "ok" } }]),

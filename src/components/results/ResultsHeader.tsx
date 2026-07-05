@@ -49,7 +49,13 @@ export function ResultsHeader({
   return (
     <div className="db-panel-soft border-b px-4 py-3">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-auto">
+        <div
+          className={`flex min-w-0 flex-1 items-center gap-2 ${
+            shouldShowTabs
+              ? "db-results-tabs-scroll overflow-x-auto overflow-y-hidden"
+              : "overflow-hidden"
+          }`}
+        >
           <ResultsTabs
             resultSets={resultSets}
             hasLogs={hasLogs}
