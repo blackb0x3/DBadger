@@ -1,7 +1,10 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useEffectEvent, useState } from "react";
 
-import type { WindowCloseConfirmMode } from "../components/WindowCloseConfirmDialog";
+import type {
+  WindowCloseConfirmAction,
+  WindowCloseConfirmMode,
+} from "../components/WindowCloseConfirmDialog";
 import type { AppSettings, QueryTab } from "../types";
 
 interface UseWindowCloseOptions {
@@ -19,12 +22,19 @@ export function useWindowClose({
 }: UseWindowCloseOptions) {
   const [windowCloseConfirmMode, setWindowCloseConfirmMode] =
     useState<WindowCloseConfirmMode | null>(null);
+  const [windowCloseConfirmAction, setWindowCloseConfirmAction] =
+    useState<WindowCloseConfirmAction>("close");
   const [closingWindow, setClosingWindow] = useState(false);
 
-  const finishWindowClose = useCallback(async () => {
+  const finishWindowAction = useCallback(async (action: WindowCloseConfirmAction) => {
     setClosingWindow(true);
 
     try {
+      if (action === "reload") {
+        globalThis.location.reload();
+        return;
+      }
+
       await getCurrentWindow().destroy();
     } finally {
       setClosingWindow(false);
@@ -48,11 +58,16 @@ export function useWindowClose({
       }
 
       setWindowCloseConfirmMode(null);
-      await finishWindowClose();
+      await finishWindowAction(windowCloseConfirmAction);
     } finally {
       setClosingWindow(false);
     }
-  }, [finishWindowClose, persistScratchpads, saveDirtyFileTabs]);
+  }, [
+    finishWindowAction,
+    persistScratchpads,
+    saveDirtyFileTabs,
+    windowCloseConfirmAction,
+  ]);
 
   const handleWindowCloseDiscard = useCallback(async () => {
     setClosingWindow(true);
@@ -65,11 +80,11 @@ export function useWindowClose({
       }
 
       setWindowCloseConfirmMode(null);
-      await finishWindowClose();
+      await finishWindowAction(windowCloseConfirmAction);
     } finally {
       setClosingWindow(false);
     }
-  }, [finishWindowClose, persistScratchpads]);
+  }, [finishWindowAction, persistScratchpads, windowCloseConfirmAction]);
 
   const handleWindowCloseCancel = useCallback(() => {
     if (closingWindow) {
@@ -79,10 +94,14 @@ export function useWindowClose({
     setWindowCloseConfirmMode(null);
   }, [closingWindow]);
 
-  const requestControlledClose = useCallback(async () => {
+  const requestControlledWindowAction = useCallback(async (
+    action: WindowCloseConfirmAction,
+  ) => {
     if (closingWindow) {
       return;
     }
+
+    setWindowCloseConfirmAction(action);
 
     const hasDirtyFiles = dirtyFileTabs.length > 0;
 
@@ -102,18 +121,18 @@ export function useWindowClose({
       return;
     }
 
-    await finishWindowClose();
+    await finishWindowAction(action);
   }, [
     closingWindow,
     dirtyFileTabs.length,
-    finishWindowClose,
+    finishWindowAction,
     persistScratchpads,
     settings.workspace.confirmBeforeClosingDirtyTabs,
     settings.workspace.confirmBeforeClosingWindow,
   ]);
 
   const handleWindowCloseRequested = useEffectEvent(async () => {
-    await requestControlledClose();
+    await requestControlledWindowAction("close");
   });
 
   useEffect(() => {
@@ -133,13 +152,22 @@ export function useWindowClose({
 
   return {
     closingWindow,
+    windowCloseConfirmAction,
     windowCloseConfirmMode,
     handleControlledClose() {
-      void requestControlledClose();
+      void requestControlledWindowAction("close");
+    },
+    handleControlledReload() {
+      void requestControlledWindowAction("reload");
     },
     handleWindowCloseSave,
     handleWindowCloseDiscard,
     handleWindowCloseCancel,
-    requestControlledClose,
+    requestControlledClose() {
+      return requestControlledWindowAction("close");
+    },
+    requestControlledReload() {
+      return requestControlledWindowAction("reload");
+    },
   };
 }

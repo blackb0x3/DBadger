@@ -267,8 +267,10 @@ function App() {
 
   const {
     closingWindow,
+    windowCloseConfirmAction,
     windowCloseConfirmMode,
     handleControlledClose,
+    handleControlledReload,
     handleWindowCloseSave,
     handleWindowCloseDiscard,
     handleWindowCloseCancel,
@@ -973,7 +975,7 @@ function App() {
           onResultsBridgeChange: setResultsCommands,
         }}
         onOpenSettings={() => setIsSettingsOpen(true)}
-        onCloseApp={handleControlledClose}
+        onReloadApp={handleControlledReload}
         onCloseToolWindow={closeToolWindow}
         onSelectToolWindow={setActiveToolWindow}
         onSelectFloatingToolWindow={setActiveFloatingToolWindow}
@@ -1001,6 +1003,7 @@ function App() {
         isSettingsOpen={isSettingsOpen}
         queryHistorySnapshotEntry={selectedQueryHistorySnapshotEntry}
         windowCloseConfirmMode={windowCloseConfirmMode}
+        windowCloseConfirmAction={windowCloseConfirmAction}
         dirtyFileCount={dirtyFileTabs.length}
         closingWindow={closingWindow}
         onCloseAbout={() => setIsAboutOpen(false)}

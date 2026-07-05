@@ -7,6 +7,7 @@ import { SettingsPanel } from "./SettingsPanel";
 import { ToastViewport } from "./ToastViewport";
 import {
   WindowCloseConfirmDialog,
+  type WindowCloseConfirmAction,
   type WindowCloseConfirmMode,
 } from "./WindowCloseConfirmDialog";
 import type { CommandShortcutSection } from "../lib/commands/types";
@@ -32,6 +33,7 @@ interface AppDialogsProps {
   isSettingsOpen: boolean;
   queryHistorySnapshotEntry: QueryHistoryEntry | null;
   windowCloseConfirmMode: WindowCloseConfirmMode | null;
+  windowCloseConfirmAction: WindowCloseConfirmAction;
   dirtyFileCount: number;
   closingWindow: boolean;
   onCloseAbout: () => void;
@@ -65,6 +67,7 @@ export function AppDialogs({
   isSettingsOpen,
   queryHistorySnapshotEntry,
   windowCloseConfirmMode,
+  windowCloseConfirmAction,
   dirtyFileCount,
   closingWindow,
   onCloseAbout,
@@ -126,6 +129,7 @@ export function AppDialogs({
       <WindowCloseConfirmDialog
         open={windowCloseConfirmMode !== null}
         mode={windowCloseConfirmMode ?? "confirmClose"}
+        action={windowCloseConfirmAction}
         dirtyFileCount={dirtyFileCount}
         closing={closingWindow}
         onSave={onWindowCloseSave}

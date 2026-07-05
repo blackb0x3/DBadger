@@ -170,6 +170,8 @@ const secondTab: QueryTab = {
 };
 
 interface LayoutNodeOptions {
+  onOpenSettings?: Parameters<typeof AppMainLayout>[0]["onOpenSettings"];
+  onReloadApp?: Parameters<typeof AppMainLayout>[0]["onReloadApp"];
   onCreateFloatingToolWindow?: Parameters<typeof AppMainLayout>[0]["onCreateFloatingToolWindow"];
   onMoveToolWindow?: Parameters<typeof AppMainLayout>[0]["onMoveToolWindow"];
   onMoveToolWindowToFloatingModal?: Parameters<typeof AppMainLayout>[0]["onMoveToolWindowToFloatingModal"];
@@ -208,8 +210,8 @@ function layoutNode(activeQueryTab: QueryTab, options: LayoutNodeOptions = {}) {
         showRowNumbers: DEFAULT_APP_SETTINGS.results.showRowNumbers,
         settings: DEFAULT_APP_SETTINGS,
       }}
-      onOpenSettings={vi.fn()}
-      onCloseApp={vi.fn()}
+      onOpenSettings={options.onOpenSettings ?? vi.fn()}
+      onReloadApp={options.onReloadApp ?? vi.fn()}
       onCloseToolWindow={vi.fn()}
       onSelectToolWindow={vi.fn()}
       onSelectFloatingToolWindow={vi.fn()}
@@ -245,6 +247,18 @@ describe("AppMainLayout", () => {
 
     expect(view.queryByText("Orders query")).toBeNull();
     expect(view.getByText("Invoice audit")).toBeTruthy();
+  });
+
+  it("opens settings and requests reload from the header controls", () => {
+    const onOpenSettings = vi.fn();
+    const onReloadApp = vi.fn();
+    render(layoutNode(firstTab, { onOpenSettings, onReloadApp }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reload" }));
+
+    expect(onOpenSettings).toHaveBeenCalledOnce();
+    expect(onReloadApp).toHaveBeenCalledOnce();
   });
 
   it("does not show tab drag feedback before the movement threshold", () => {

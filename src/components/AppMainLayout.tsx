@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { LuRefreshCw, LuSettings } from "react-icons/lu";
 
 import { ErrorBoundary } from "./ErrorBoundary";
 import { QueryTabs } from "./QueryTabs";
@@ -40,7 +41,7 @@ interface AppMainLayoutProps {
   queryTabsProps: ComponentProps<typeof QueryTabs>;
   resultsPanelProps: ComponentProps<typeof ResultsPanel>;
   onOpenSettings: () => void;
-  onCloseApp: () => void;
+  onReloadApp: () => void;
   onCloseToolWindow: (id: ToolWindowId) => void;
   onSelectToolWindow: (side: ToolWindowSide, id: ToolWindowId) => void;
   onSelectFloatingToolWindow: (modalId: string, id: ToolWindowId) => void;
@@ -123,7 +124,7 @@ export function AppMainLayout({
   queryTabsProps,
   resultsPanelProps,
   onOpenSettings,
-  onCloseApp,
+  onReloadApp,
   onCloseToolWindow,
   onSelectToolWindow,
   onSelectFloatingToolWindow,
@@ -312,17 +313,19 @@ export function AppMainLayout({
               </div>
               <button
                 type="button"
-                className="db-text-secondary rounded-lg px-2 py-1 text-xs transition hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-text-primary)]"
+                aria-label="Settings"
+                className="db-text-secondary inline-flex h-8 w-8 items-center justify-center rounded-lg text-sm transition hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-text-primary)]"
                 onClick={onOpenSettings}
               >
-                Settings
+                <LuSettings aria-hidden="true" />
               </button>
               <button
                 type="button"
-                className="db-text-secondary rounded-lg px-2 py-1 text-xs transition hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-danger)]"
-                onClick={onCloseApp}
+                className="db-text-secondary inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs transition hover:bg-[color:var(--db-surface-hover)] hover:text-[var(--db-text-primary)]"
+                onClick={onReloadApp}
               >
-                Close
+                <LuRefreshCw aria-hidden="true" />
+                Reload
               </button>
             </>
           )}

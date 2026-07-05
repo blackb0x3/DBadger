@@ -10,6 +10,7 @@ import type { AppSettings, QueryTab } from "../types";
 const windowMocks = vi.hoisted(() => ({
   destroy: vi.fn(),
   onCloseRequested: vi.fn(),
+  reload: vi.fn(),
 }));
 
 vi.mock("@tauri-apps/api/window", () => ({
@@ -45,6 +46,7 @@ function makeSettings(workspace: Partial<AppSettings["workspace"]> = {}): AppSet
 
 describe("useWindowClose", () => {
   beforeEach(() => {
+    vi.stubGlobal("location", { reload: windowMocks.reload });
     windowMocks.destroy.mockResolvedValue(undefined);
     windowMocks.onCloseRequested.mockResolvedValue(vi.fn());
     vi.clearAllMocks();
@@ -69,6 +71,30 @@ describe("useWindowClose", () => {
     expect(result.current.windowCloseConfirmMode).toBe("unsavedChanges");
     expect(saveDirtyFileTabs).not.toHaveBeenCalled();
     expect(persistScratchpads).not.toHaveBeenCalled();
+    expect(windowMocks.destroy).not.toHaveBeenCalled();
+  });
+
+  it("prompts for unsaved changes before reloading when dirty file confirmation is enabled", async () => {
+    const saveDirtyFileTabs = vi.fn().mockResolvedValue(true);
+    const persistScratchpads = vi.fn().mockResolvedValue(true);
+    const { result } = renderHook(() =>
+      useWindowClose({
+        dirtyFileTabs: [dirtyTab],
+        settings: makeSettings({ confirmBeforeClosingDirtyTabs: true }),
+        saveDirtyFileTabs,
+        persistScratchpads,
+      }),
+    );
+
+    await act(async () => {
+      await result.current.requestControlledReload();
+    });
+
+    expect(result.current.windowCloseConfirmMode).toBe("unsavedChanges");
+    expect(result.current.windowCloseConfirmAction).toBe("reload");
+    expect(saveDirtyFileTabs).not.toHaveBeenCalled();
+    expect(persistScratchpads).not.toHaveBeenCalled();
+    expect(windowMocks.reload).not.toHaveBeenCalled();
     expect(windowMocks.destroy).not.toHaveBeenCalled();
   });
 
@@ -116,6 +142,84 @@ describe("useWindowClose", () => {
     expect(persistScratchpads).toHaveBeenCalledOnce();
     expect(windowMocks.destroy).toHaveBeenCalledOnce();
     expect(result.current.windowCloseConfirmMode).toBeNull();
+  });
+
+  it("saves dirty tabs before reloading from the unsaved-changes prompt", async () => {
+    const saveDirtyFileTabs = vi.fn().mockResolvedValue(true);
+    const persistScratchpads = vi.fn().mockResolvedValue(true);
+    const { result } = renderHook(() =>
+      useWindowClose({
+        dirtyFileTabs: [dirtyTab],
+        settings: makeSettings({ confirmBeforeClosingDirtyTabs: true }),
+        saveDirtyFileTabs,
+        persistScratchpads,
+      }),
+    );
+
+    await act(async () => {
+      await result.current.requestControlledReload();
+    });
+    await act(async () => {
+      await result.current.handleWindowCloseSave();
+    });
+
+    expect(saveDirtyFileTabs).toHaveBeenCalledOnce();
+    expect(persistScratchpads).toHaveBeenCalledOnce();
+    expect(windowMocks.reload).toHaveBeenCalledOnce();
+    expect(windowMocks.destroy).not.toHaveBeenCalled();
+    expect(result.current.windowCloseConfirmMode).toBeNull();
+  });
+
+  it("discards dirty tabs before reloading from the unsaved-changes prompt", async () => {
+    const saveDirtyFileTabs = vi.fn().mockResolvedValue(true);
+    const persistScratchpads = vi.fn().mockResolvedValue(true);
+    const { result } = renderHook(() =>
+      useWindowClose({
+        dirtyFileTabs: [dirtyTab],
+        settings: makeSettings({ confirmBeforeClosingDirtyTabs: true }),
+        saveDirtyFileTabs,
+        persistScratchpads,
+      }),
+    );
+
+    await act(async () => {
+      await result.current.requestControlledReload();
+    });
+    await act(async () => {
+      await result.current.handleWindowCloseDiscard();
+    });
+
+    expect(saveDirtyFileTabs).not.toHaveBeenCalled();
+    expect(persistScratchpads).toHaveBeenCalledOnce();
+    expect(windowMocks.reload).toHaveBeenCalledOnce();
+    expect(windowMocks.destroy).not.toHaveBeenCalled();
+    expect(result.current.windowCloseConfirmMode).toBeNull();
+  });
+
+  it("does not reload when the unsaved-changes prompt is cancelled", async () => {
+    const saveDirtyFileTabs = vi.fn().mockResolvedValue(true);
+    const persistScratchpads = vi.fn().mockResolvedValue(true);
+    const { result } = renderHook(() =>
+      useWindowClose({
+        dirtyFileTabs: [dirtyTab],
+        settings: makeSettings({ confirmBeforeClosingDirtyTabs: true }),
+        saveDirtyFileTabs,
+        persistScratchpads,
+      }),
+    );
+
+    await act(async () => {
+      await result.current.requestControlledReload();
+    });
+    act(() => {
+      result.current.handleWindowCloseCancel();
+    });
+
+    expect(result.current.windowCloseConfirmMode).toBeNull();
+    expect(saveDirtyFileTabs).not.toHaveBeenCalled();
+    expect(persistScratchpads).not.toHaveBeenCalled();
+    expect(windowMocks.reload).not.toHaveBeenCalled();
+    expect(windowMocks.destroy).not.toHaveBeenCalled();
   });
 
   it("registers the Tauri close listener and prevents the native close event", async () => {
