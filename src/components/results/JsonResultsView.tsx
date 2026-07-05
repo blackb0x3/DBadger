@@ -75,7 +75,7 @@ export function JsonResultsView({
         </div>
         <div className="min-h-0 flex-1 overflow-auto">
           {jsonViewMode === "preview" ? (
-            <JsonTree value={value} label="results" />
+            <JsonTree value={value} label="results" defaultExpandedDepth={2} />
           ) : (
             <Editor
               height="100%"

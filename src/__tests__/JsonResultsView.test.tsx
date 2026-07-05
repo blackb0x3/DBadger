@@ -26,4 +26,29 @@ describe("JsonResultsView", () => {
     expect(view.container.textContent).toContain('"Ada"');
     expect(view.container.textContent).toContain('"Grace"');
   });
+
+  it("expands the first result level and keeps nested objects collapsed", () => {
+    const view = render(
+      <JsonResultsView
+        value={[
+          {
+            _id: { oid: "recHbXrchpjxo9u2T" },
+            Sku: "GLOBAL-FAP-12X16",
+            ProductSlug: "prod-enhanced-matte-art",
+          },
+        ]}
+        editorColorScheme="dbadger-dark"
+      />,
+    );
+
+    const details = view.container.querySelectorAll("details");
+
+    expect(details).toHaveLength(3);
+    expect(details[0]?.open).toBe(true);
+    expect(details[1]?.open).toBe(true);
+    expect(details[2]?.open).toBe(false);
+    expect(view.container.textContent).toContain("results: [1]");
+    expect(view.container.textContent).toContain("0: {3}");
+    expect(view.container.textContent).toContain("_id: {1}");
+  });
 });

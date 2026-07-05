@@ -3,10 +3,16 @@ import type { JsonValue } from "../types";
 interface JsonTreeProps {
   value: JsonValue;
   depth?: number;
+  defaultExpandedDepth?: number;
   label?: string;
 }
 
-export function JsonTree({ value, depth = 0, label }: JsonTreeProps) {
+export function JsonTree({
+  value,
+  depth = 0,
+  defaultExpandedDepth = 1,
+  label,
+}: JsonTreeProps) {
   if (value === null || typeof value !== "object") {
     return (
       <div className="flex gap-2 text-sm leading-6">
@@ -18,14 +24,20 @@ export function JsonTree({ value, depth = 0, label }: JsonTreeProps) {
 
   if (Array.isArray(value)) {
     return (
-      <details open={depth < 1} className="pl-3">
+      <details open={depth < defaultExpandedDepth} className="pl-3">
         <summary className="db-text-secondary cursor-pointer text-sm">
           {label ? `${label}: ` : ""}
           [{value.length}]
         </summary>
         <div className="mt-2 space-y-2 border-l border-[color:var(--db-border-strong)] pl-4">
           {value.map((item, index) => (
-            <JsonTree key={`${label ?? "item"}-${index}`} value={item} depth={depth + 1} label={`${index}`} />
+            <JsonTree
+              key={`${label ?? "item"}-${index}`}
+              value={item}
+              depth={depth + 1}
+              defaultExpandedDepth={defaultExpandedDepth}
+              label={`${index}`}
+            />
           ))}
         </div>
       </details>
@@ -34,7 +46,7 @@ export function JsonTree({ value, depth = 0, label }: JsonTreeProps) {
 
   const entries = Object.entries(value);
   return (
-    <details open={depth < 1} className="pl-3">
+    <details open={depth < defaultExpandedDepth} className="pl-3">
       <summary className="db-text-secondary cursor-pointer text-sm">
         {label ? `${label}: ` : ""}
         {"{"}
@@ -43,7 +55,13 @@ export function JsonTree({ value, depth = 0, label }: JsonTreeProps) {
       </summary>
       <div className="mt-2 space-y-2 border-l border-[color:var(--db-border-strong)] pl-4">
         {entries.map(([key, child]) => (
-          <JsonTree key={key} value={child} depth={depth + 1} label={key} />
+          <JsonTree
+            key={key}
+            value={child}
+            depth={depth + 1}
+            defaultExpandedDepth={defaultExpandedDepth}
+            label={key}
+          />
         ))}
       </div>
     </details>
