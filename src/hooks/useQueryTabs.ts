@@ -1,8 +1,9 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import type {
   AppSettings,
   AppToast,
   ConnectionConfig,
+  EditorNavigationTarget,
   QueryHistoryEntry,
   StoredVariable,
 } from "../types";
@@ -30,6 +31,11 @@ export function useQueryTabs(
     onMissingParameters?: () => void;
   },
 ) {
+  const [pendingEditorNavigationTarget, setPendingEditorNavigationTarget] =
+    useState<EditorNavigationTarget | undefined>(undefined);
+  const clearPendingEditorNavigationTarget = useCallback(() => {
+    setPendingEditorNavigationTarget(undefined);
+  }, []);
   const lifecycle = useTabLifecycle(
     connections,
     activeConnectionId,
@@ -48,6 +54,7 @@ export function useQueryTabs(
     lifecycle.setTabs,
     lifecycle.setActiveTabId,
     callbacks,
+    setPendingEditorNavigationTarget,
   );
 
   const execution = useQueryExecution(
@@ -84,6 +91,8 @@ export function useQueryTabs(
     closeTab,
     updateTab: lifecycle.updateTab,
     updateTabResultsUi: lifecycle.updateTabResultsUi,
+    pendingEditorNavigationTarget,
+    clearPendingEditorNavigationTarget,
     openFile: fileOps.openFile,
     openFilePicker: fileOps.openFilePicker,
     saveActiveTab: fileOps.saveActiveTab,

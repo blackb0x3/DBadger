@@ -10,17 +10,19 @@ vi.mock("../lib/projectFiles", () => ({
   readProjectEntries: vi.fn(),
 }));
 
-import { readTextFile } from "@tauri-apps/plugin-fs";
+import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { readProjectEntries } from "../lib/projectFiles";
 import { useProjectSearch } from "../hooks/useProjectSearch";
 
 const mockReadTextFile = vi.mocked(readTextFile);
+const mockWriteTextFile = vi.mocked(writeTextFile);
 const mockReadProjectEntries = vi.mocked(readProjectEntries);
 
 describe("useProjectSearch", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.clearAllMocks();
+    mockWriteTextFile.mockResolvedValue(undefined);
     mockReadProjectEntries.mockResolvedValue([
       { name: "users.sql", path: "/tmp/project/users.sql", kind: "file" },
     ]);
@@ -81,5 +83,80 @@ describe("useProjectSearch", () => {
     });
 
     expect(result.current.searchState.totalMatchCount).toBe(1);
+  });
+
+  it("removes only one replaced match from the current results", async () => {
+    mockReadTextFile.mockResolvedValue("select id, id;");
+    const { result } = renderHook(() =>
+      useProjectSearch({
+        project: { rootPath: "/tmp/project", name: "project" },
+        showHiddenFiles: true,
+        fileFilterMode: "all",
+        autoRefresh: false,
+      }),
+    );
+
+    act(() => {
+      result.current.setSearchQuery("id");
+      result.current.setSearchReplacement("xx");
+    });
+
+    await act(async () => {
+      await result.current.runSearch();
+    });
+
+    const target = result.current.searchState.files[0]?.matches[0];
+    expect(target?.occurrenceIndex).toBe(0);
+
+    await act(async () => {
+      await result.current.applyReplacement(
+        "/tmp/project/users.sql",
+        target?.occurrenceIndex ?? -1,
+      );
+    });
+
+    expect(mockWriteTextFile).toHaveBeenCalledWith(
+      "/tmp/project/users.sql",
+      "select xx, id;",
+    );
+    expect(result.current.searchState.totalMatchCount).toBe(1);
+    expect(result.current.searchState.matchedFileCount).toBe(1);
+    expect(result.current.searchState.files[0]?.content).toBe(
+      "select xx, id;",
+    );
+    expect(result.current.searchState.files[0]?.matches).toHaveLength(1);
+  });
+
+  it("removes the file from results when its last match is replaced", async () => {
+    mockReadTextFile.mockResolvedValue("select users_id;");
+    const { result } = renderHook(() =>
+      useProjectSearch({
+        project: { rootPath: "/tmp/project", name: "project" },
+        showHiddenFiles: true,
+        fileFilterMode: "all",
+        autoRefresh: false,
+      }),
+    );
+
+    act(() => {
+      result.current.setSearchQuery("users_id");
+      result.current.setSearchReplacement("users.id");
+    });
+
+    await act(async () => {
+      await result.current.runSearch();
+    });
+
+    const target = result.current.searchState.files[0]?.matches[0];
+    await act(async () => {
+      await result.current.applyReplacement(
+        "/tmp/project/users.sql",
+        target?.occurrenceIndex ?? -1,
+      );
+    });
+
+    expect(result.current.searchState.files).toEqual([]);
+    expect(result.current.searchState.totalMatchCount).toBe(0);
+    expect(result.current.searchState.matchedFileCount).toBe(0);
   });
 });

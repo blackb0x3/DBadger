@@ -46,6 +46,7 @@ vi.mock("../lib/projectFiles", () => ({
 // ---------------------------------------------------------------------------
 
 import { invokeExecuteQuery } from "../lib/ipc";
+import { readQueryFile } from "../lib/projectFiles";
 import { makeStoredVariable } from "../lib/variables";
 import { useQueryTabs } from "../hooks/useQueryTabs";
 import type {
@@ -217,6 +218,7 @@ const azureSqlConnections: ConnectionConfig[] = [
 ];
 
 const noopToast = vi.fn();
+const mockReadQueryFile = vi.mocked(readQueryFile);
 
 function makeResult(): QueryExecutionResult {
   return { resultSets: [], logs: [], executionTimeMs: 1 };
@@ -308,6 +310,11 @@ describe("useQueryTabs", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockReadQueryFile.mockResolvedValue({
+      path: "/tmp/project/report.sql",
+      name: "report.sql",
+      query: "select 1;",
+    });
     container = document.createElement("div");
     document.body.appendChild(container);
   });
@@ -519,6 +526,95 @@ describe("useQueryTabs", () => {
       query: "SELECT * FROM history",
       source: { kind: "scratchpad" },
     });
+
+    act(() => root.unmount());
+  });
+
+  it("records an editor navigation target when opening a new file tab", async () => {
+    let tabs: ReturnType<typeof useQueryTabs>["tabs"] = [];
+    let activeTabId: string | undefined = undefined;
+    let pendingTarget: ReturnType<typeof useQueryTabs>["pendingEditorNavigationTarget"];
+    let openFile!: ReturnType<typeof useQueryTabs>["openFile"];
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        NO_CONNECTIONS,
+        undefined,
+        "/tmp/project",
+        settings,
+        noopToast,
+        false,
+      );
+      tabs = r.tabs;
+      activeTabId = r.activeTabId;
+      pendingTarget = r.pendingEditorNavigationTarget;
+      openFile = r.openFile;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+
+    await act(async () => {
+      await openFile("/tmp/project/report.sql", {
+        lineNumber: 7,
+        column: 12,
+      });
+    });
+
+    expect(tabs).toHaveLength(1);
+    expect(activeTabId).toBe(tabs[0]?.id);
+    expect(pendingTarget).toEqual({
+      path: "/tmp/project/report.sql",
+      lineNumber: 7,
+      column: 12,
+    });
+
+    act(() => root.unmount());
+  });
+
+  it("records an editor navigation target when reopening an existing file tab", async () => {
+    let activeTabId: string | undefined = undefined;
+    let pendingTarget: ReturnType<typeof useQueryTabs>["pendingEditorNavigationTarget"];
+    let openFile!: ReturnType<typeof useQueryTabs>["openFile"];
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        NO_CONNECTIONS,
+        undefined,
+        "/tmp/project",
+        settings,
+        noopToast,
+        false,
+      );
+      activeTabId = r.activeTabId;
+      pendingTarget = r.pendingEditorNavigationTarget;
+      openFile = r.openFile;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+
+    await act(async () => {
+      await openFile("/tmp/project/report.sql");
+    });
+    const firstActiveTabId = activeTabId;
+
+    await act(async () => {
+      await openFile("/tmp/project/report.sql", {
+        lineNumber: 9,
+        column: 3,
+      });
+    });
+
+    expect(activeTabId).toBe(firstActiveTabId);
+    expect(pendingTarget).toEqual({
+      path: "/tmp/project/report.sql",
+      lineNumber: 9,
+      column: 3,
+    });
+    expect(mockReadQueryFile).toHaveBeenCalledTimes(1);
 
     act(() => root.unmount());
   });

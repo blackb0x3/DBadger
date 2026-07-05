@@ -25,9 +25,15 @@ export interface ProjectReplacementApplyResult {
   appliedFileCount: number;
   appliedReplacementCount: number;
   appliedFiles: string[];
+  appliedFileContents: { path: string; content: string }[];
   dirtyFiles: string[];
   changedFiles: string[];
   failedFiles: { path: string; message: string }[];
+}
+
+export interface ProjectReplacementTarget {
+  path: string;
+  occurrenceIndex: number;
 }
 
 interface SearchRegexCompileSuccess {
@@ -101,27 +107,20 @@ export async function searchProjectFiles(
         continue;
       }
 
-      const replacementPreview =
-        options.replacement === undefined
-          ? undefined
-          : buildReplacementPreview(content, searchRegex, options.replacement);
-      const matches =
-        replacementPreview?.matches ??
-        findSearchMatchesWithRegex(content, searchRegex);
+      const fileResult = buildProjectSearchFileResultWithRegex({
+        rootPath,
+        path: entry.path,
+        content,
+        regex: searchRegex,
+        replacement: options.replacement,
+      });
 
-      if (matches.length === 0) {
+      if (!fileResult) {
         continue;
       }
 
-      totalMatchCount += matches.length;
-      results.push({
-        path: entry.path,
-        relativePath: toRelativeProjectPath(rootPath, entry.path),
-        content,
-        matches,
-        replacementContent: replacementPreview?.content,
-        replacementCount: replacementPreview?.replacementCount,
-      });
+      totalMatchCount += fileResult.matches.length;
+      results.push(fileResult);
     }
   }
 
@@ -154,6 +153,40 @@ export function findSearchMatches(
   return findSearchMatchesWithRegex(content, compiled.regex);
 }
 
+export function buildProjectSearchFileResult(
+  rootPath: string,
+  path: string,
+  content: string,
+  query: string,
+  options: {
+    caseSensitive?: boolean;
+    replacement?: string;
+  },
+): ProjectSearchFileResult | undefined {
+  const normalizedQuery = query.trim();
+
+  if (normalizedQuery.length === 0) {
+    return undefined;
+  }
+
+  const compiled = compileSearchRegex(
+    normalizedQuery,
+    options.caseSensitive ?? false,
+  );
+
+  if (!("regex" in compiled)) {
+    throw new Error(compiled.error);
+  }
+
+  return buildProjectSearchFileResultWithRegex({
+    rootPath,
+    path,
+    content,
+    regex: compiled.regex,
+    replacement: options.replacement,
+  });
+}
+
 export async function applyProjectReplacements(
   files: ProjectSearchFileResult[],
   options?: {
@@ -180,6 +213,7 @@ export async function applyProjectReplacements(
       appliedFileCount: 0,
       appliedReplacementCount: 0,
       appliedFiles: [],
+      appliedFileContents: [],
       dirtyFiles,
       changedFiles: [],
       failedFiles: [],
@@ -190,6 +224,7 @@ export async function applyProjectReplacements(
     appliedFileCount: 0,
     appliedReplacementCount: 0,
     appliedFiles: [],
+    appliedFileContents: [],
     dirtyFiles: [],
     changedFiles: [],
     failedFiles: [],
@@ -228,10 +263,135 @@ export async function applyProjectReplacements(
     result.appliedFileCount += 1;
     result.appliedReplacementCount += file.replacementCount ?? file.matches.length;
     result.appliedFiles.push(file.path);
+    result.appliedFileContents.push({
+      path: file.path,
+      content: replacementContent,
+    });
     options?.onFileReplaced?.(file.path, replacementContent);
   }
 
   return result;
+}
+
+export async function applyProjectReplacement(
+  files: ProjectSearchFileResult[],
+  target: ProjectReplacementTarget,
+  options?: {
+    openFiles?: OpenProjectFileSnapshot[];
+    onFileReplaced?: (path: string, content: string) => void;
+  },
+): Promise<ProjectReplacementApplyResult> {
+  const result: ProjectReplacementApplyResult = {
+    appliedFileCount: 0,
+    appliedReplacementCount: 0,
+    appliedFiles: [],
+    appliedFileContents: [],
+    dirtyFiles: [],
+    changedFiles: [],
+    failedFiles: [],
+  };
+  const file = files.find((candidate) => candidate.path === target.path);
+  const match = file?.matches.find(
+    (candidate) => candidate.occurrenceIndex === target.occurrenceIndex,
+  );
+
+  if (!file || !match) {
+    return result;
+  }
+
+  const openFile = (options?.openFiles ?? []).find(
+    (candidate) => candidate.path === file.path,
+  );
+
+  if (openFile?.dirty) {
+    return {
+      ...result,
+      dirtyFiles: [file.path],
+    };
+  }
+
+  let currentContent: string;
+
+  try {
+    currentContent = await readTextFile(file.path);
+  } catch (error) {
+    result.failedFiles.push({
+      path: file.path,
+      message: extractApplyErrorMessage(error),
+    });
+    return result;
+  }
+
+  if (currentContent !== file.content) {
+    result.changedFiles.push(file.path);
+    return result;
+  }
+
+  const replacementContent = replaceSingleMatchInContent(file.content, match);
+
+  if (replacementContent === undefined) {
+    result.failedFiles.push({
+      path: file.path,
+      message: "Unable to replace the selected match from the current preview.",
+    });
+    return result;
+  }
+
+  try {
+    await writeTextFile(file.path, replacementContent);
+  } catch (error) {
+    result.failedFiles.push({
+      path: file.path,
+      message: extractApplyErrorMessage(error),
+    });
+    return result;
+  }
+
+  result.appliedFileCount = 1;
+  result.appliedReplacementCount = 1;
+  result.appliedFiles.push(file.path);
+  result.appliedFileContents.push({
+    path: file.path,
+    content: replacementContent,
+  });
+  options?.onFileReplaced?.(file.path, replacementContent);
+
+  return result;
+}
+
+function buildProjectSearchFileResultWithRegex({
+  rootPath,
+  path,
+  content,
+  regex,
+  replacement,
+}: {
+  rootPath: string;
+  path: string;
+  content: string;
+  regex: RegExp;
+  replacement?: string;
+}): ProjectSearchFileResult | undefined {
+  const replacementPreview =
+    replacement === undefined
+      ? undefined
+      : buildReplacementPreview(content, regex, replacement);
+  const matches =
+    replacementPreview?.matches ??
+    findSearchMatchesWithRegex(content, regex);
+
+  if (matches.length === 0) {
+    return undefined;
+  }
+
+  return {
+    path,
+    relativePath: toRelativeProjectPath(rootPath, path),
+    content,
+    matches,
+    replacementContent: replacementPreview?.content,
+    replacementCount: replacementPreview?.replacementCount,
+  };
 }
 
 function findSearchMatchesWithRegex(
@@ -240,22 +400,15 @@ function findSearchMatchesWithRegex(
 ): ProjectSearchMatch[] {
   const lines = content.split(/\r?\n/);
   const matches: ProjectSearchMatch[] = [];
+  let occurrenceIndex = 0;
 
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
     const lineText = lines[lineIndex] ?? "";
-    regex.lastIndex = 0;
-
-    for (let match = regex.exec(lineText); match; match = regex.exec(lineText)) {
-      matches.push({
-        lineNumber: lineIndex + 1,
-        column: match.index + 1,
-        lineText,
-      });
-
-      if (match[0].length === 0) {
-        regex.lastIndex += 1;
-      }
-    }
+    const lineMatches = findLineMatches(lineText, lineIndex + 1, regex, {
+      occurrenceIndex,
+    });
+    occurrenceIndex += lineMatches.length;
+    matches.push(...lineMatches);
   }
 
   return matches;
@@ -272,10 +425,15 @@ function buildReplacementPreview(
 } {
   const lines = content.split(/\r?\n/);
   const matches: ProjectSearchMatch[] = [];
+  let occurrenceIndex = 0;
 
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
     const lineText = lines[lineIndex] ?? "";
-    const lineMatches = findLineMatches(lineText, lineIndex + 1, regex);
+    const lineMatches = findLineMatches(lineText, lineIndex + 1, regex, {
+      occurrenceIndex,
+      replacement,
+    });
+    occurrenceIndex += lineMatches.length;
 
     if (lineMatches.length === 0) {
       continue;
@@ -301,16 +459,34 @@ function findLineMatches(
   lineText: string,
   lineNumber: number,
   regex: RegExp,
+  options?: {
+    occurrenceIndex?: number;
+    replacement?: string;
+  },
 ): ProjectSearchMatch[] {
   const matches: ProjectSearchMatch[] = [];
+  let occurrenceIndex = options?.occurrenceIndex ?? 0;
   regex.lastIndex = 0;
 
   for (let match = regex.exec(lineText); match; match = regex.exec(lineText)) {
-    matches.push({
+    const searchMatch: ProjectSearchMatch = {
+      occurrenceIndex,
       lineNumber,
       column: match.index + 1,
       lineText,
-    });
+      matchText: match[0],
+    };
+
+    if (options?.replacement !== undefined) {
+      searchMatch.replacementText = expandReplacement(
+        options.replacement,
+        match,
+        lineText,
+      );
+    }
+
+    matches.push(searchMatch);
+    occurrenceIndex += 1;
 
     if (match[0].length === 0) {
       regex.lastIndex += 1;
@@ -344,6 +520,92 @@ function replaceLineMatches(
   const nextLineText = lineText.replace(regex, replacement);
   regex.lastIndex = 0;
   return nextLineText;
+}
+
+function replaceSingleMatchInContent(
+  content: string,
+  match: ProjectSearchMatch,
+) {
+  if (match.matchText === undefined || match.replacementText === undefined) {
+    return undefined;
+  }
+
+  const lineStarts = getLineStartOffsets(content);
+  const start = lineStarts[match.lineNumber - 1];
+
+  if (start === undefined) {
+    return undefined;
+  }
+
+  const matchStart = start + match.column - 1;
+  const matchEnd = matchStart + match.matchText.length;
+
+  if (content.slice(matchStart, matchEnd) !== match.matchText) {
+    return undefined;
+  }
+
+  return `${content.slice(0, matchStart)}${match.replacementText}${content.slice(matchEnd)}`;
+}
+
+function getLineStartOffsets(content: string) {
+  const starts = [0];
+
+  for (let index = 0; index < content.length; index += 1) {
+    if (content[index] === "\n") {
+      starts.push(index + 1);
+    }
+  }
+
+  return starts;
+}
+
+function expandReplacement(
+  replacement: string,
+  match: RegExpExecArray,
+  input: string,
+) {
+  return replacement.replace(/\$([$&`']|<([A-Za-z][A-Za-z0-9_]*)>|(\d{1,2}))/g, (
+    token,
+    operator: string,
+    groupName: string | undefined,
+    captureDigits: string | undefined,
+  ) => {
+    if (operator === "$") return "$";
+    if (operator === "&") return match[0];
+    if (operator === "`") return input.slice(0, match.index);
+    if (operator === "'") return input.slice(match.index + match[0].length);
+
+    if (groupName !== undefined) {
+      if (!match.groups || !(groupName in match.groups)) {
+        return token;
+      }
+
+      return match.groups[groupName] ?? "";
+    }
+
+    if (captureDigits === undefined) {
+      return token;
+    }
+
+    const captureCount = match.length - 1;
+    const twoDigitCapture = Number(captureDigits);
+
+    if (
+      captureDigits.length === 2 &&
+      twoDigitCapture > 0 &&
+      twoDigitCapture <= captureCount
+    ) {
+      return match[twoDigitCapture] ?? "";
+    }
+
+    const firstDigitCapture = Number(captureDigits[0]);
+
+    if (firstDigitCapture > 0 && firstDigitCapture <= captureCount) {
+      return `${match[firstDigitCapture] ?? ""}${captureDigits.slice(1)}`;
+    }
+
+    return token;
+  });
 }
 
 function compileSearchRegex(

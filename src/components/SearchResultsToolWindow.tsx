@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 
 import type { ProjectSearchState } from "../hooks/useProjectSearch";
-import type { WorkspaceProject } from "../types";
+import type { EditorNavigationTarget, WorkspaceProject } from "../types";
 
 export interface SearchResultsToolWindowProps {
   project?: WorkspaceProject;
@@ -15,8 +15,9 @@ export interface SearchResultsToolWindowProps {
   onSearch: () => void;
   onReplaceAll: () => void;
   onReplaceFile: (path: string) => void;
+  onReplaceMatch: (path: string, occurrenceIndex: number) => void;
   onCancel: () => void;
-  onOpenFile: (path: string) => void;
+  onOpenFile: (path: string, target?: Omit<EditorNavigationTarget, "path">) => void;
 }
 
 export function SearchResultsToolWindow({
@@ -31,6 +32,7 @@ export function SearchResultsToolWindow({
   onSearch,
   onReplaceAll,
   onReplaceFile,
+  onReplaceMatch,
   onCancel,
   onOpenFile,
 }: SearchResultsToolWindowProps) {
@@ -137,7 +139,7 @@ export function SearchResultsToolWindow({
               disabled={!canReplace}
               onClick={onReplaceAll}
             >
-              {searchState.applying ? "Replacing" : "Replace All"}
+              {searchState.applying ? "Replacing" : "Replace All Matches"}
             </button>
           </div>
         </div>
@@ -150,6 +152,7 @@ export function SearchResultsToolWindow({
           previewIsCurrent={previewIsCurrent}
           canReplace={canReplace}
           onReplaceFile={onReplaceFile}
+          onReplaceMatch={onReplaceMatch}
           onOpenFile={onOpenFile}
         />
       </div>
@@ -163,6 +166,7 @@ function SearchResultsBody({
   previewIsCurrent,
   canReplace,
   onReplaceFile,
+  onReplaceMatch,
   onOpenFile,
 }: {
   project: WorkspaceProject;
@@ -170,7 +174,8 @@ function SearchResultsBody({
   previewIsCurrent: boolean;
   canReplace: boolean;
   onReplaceFile: (path: string) => void;
-  onOpenFile: (path: string) => void;
+  onReplaceMatch: (path: string, occurrenceIndex: number) => void;
+  onOpenFile: (path: string, target?: Omit<EditorNavigationTarget, "path">) => void;
 }) {
   if (searchState.running) {
     return (
@@ -303,34 +308,61 @@ function SearchResultsBody({
               type="button"
               className="db-button-secondary shrink-0"
               disabled={!canReplace || (file.replacementCount ?? 0) === 0}
+              aria-label={`Replace all matches in ${file.relativePath || file.path}`}
+              title="Replace all matches in this file"
               onClick={() => onReplaceFile(file.path)}
             >
-              Replace
+              Replace File
             </button>
           </header>
           <div className="divide-y divide-[color:var(--db-border-subtle)]">
             {file.matches.map((match, index) => (
-              <button
+              <div
                 key={`${file.path}:${match.lineNumber}:${match.column}:${index}`}
-                type="button"
-                className="db-table-row hover:bg-[color:var(--db-surface-hover)] flex w-full items-start gap-3 px-3 py-2 text-left transition"
-                onClick={() => onOpenFile(file.path)}
+                className="db-table-row flex w-full items-start gap-3 px-3 py-2 text-left transition hover:bg-[color:var(--db-surface-hover)]"
               >
-                <span className="db-badge mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[10px] uppercase tracking-[0.14em]">
-                  {match.lineNumber}:{match.column}
-                </span>
-                <span className="min-w-0 flex-1 space-y-1">
-                  <span className="db-text-secondary block truncate font-mono text-xs">
-                    {match.lineText.trim() || "(blank line)"}
+                <button
+                  type="button"
+                  className="flex min-w-0 flex-1 items-start gap-3 text-left"
+                  onClick={() =>
+                    onOpenFile(file.path, {
+                      lineNumber: match.lineNumber,
+                      column: match.column,
+                    })
+                  }
+                >
+                  <span className="db-badge mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[10px] uppercase tracking-[0.14em]">
+                    {match.lineNumber}:{match.column}
                   </span>
-                  {match.replacementLineText !== undefined &&
-                  match.replacementLineText !== match.lineText ? (
-                    <span className="db-text-primary block truncate font-mono text-xs">
-                      {match.replacementLineText.trim() || "(blank line)"}
+                  <span className="min-w-0 flex-1 space-y-1">
+                    <span className="db-text-secondary block truncate font-mono text-xs">
+                      {match.lineText.trim() || "(blank line)"}
                     </span>
-                  ) : null}
-                </span>
-              </button>
+                    {match.replacementLineText !== undefined &&
+                    match.replacementLineText !== match.lineText ? (
+                      <span className="db-text-primary block truncate font-mono text-xs">
+                        {match.replacementLineText.trim() || "(blank line)"}
+                      </span>
+                    ) : null}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="db-button-secondary db-button-compact shrink-0"
+                  disabled={!canReplace || match.occurrenceIndex === undefined}
+                  aria-label={`Replace single match at ${match.lineNumber}:${match.column} in ${
+                    file.relativePath || file.path
+                  }`}
+                  title="Replace only this match"
+                  onClick={() => {
+                    if (match.occurrenceIndex !== undefined) {
+                      onReplaceMatch(file.path, match.occurrenceIndex);
+                    }
+                  }}
+                >
+                  Replace One
+                </button>
+              </div>
             ))}
           </div>
         </article>

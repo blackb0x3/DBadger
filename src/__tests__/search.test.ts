@@ -12,6 +12,7 @@ vi.mock("../lib/projectFiles", () => ({
 import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { readProjectEntries } from "../lib/projectFiles";
 import {
+  applyProjectReplacement,
   applyProjectReplacements,
   findSearchMatches,
   searchProjectFiles,
@@ -24,9 +25,27 @@ const mockReadProjectEntries = vi.mocked(readProjectEntries);
 describe("findSearchMatches", () => {
   it("finds all case-insensitive matches with 1-based positions", () => {
     expect(findSearchMatches("Alpha\nbeta alpha\nALPHA", "alpha")).toEqual([
-      { lineNumber: 1, column: 1, lineText: "Alpha" },
-      { lineNumber: 2, column: 6, lineText: "beta alpha" },
-      { lineNumber: 3, column: 1, lineText: "ALPHA" },
+      {
+        occurrenceIndex: 0,
+        lineNumber: 1,
+        column: 1,
+        lineText: "Alpha",
+        matchText: "Alpha",
+      },
+      {
+        occurrenceIndex: 1,
+        lineNumber: 2,
+        column: 6,
+        lineText: "beta alpha",
+        matchText: "alpha",
+      },
+      {
+        occurrenceIndex: 2,
+        lineNumber: 3,
+        column: 1,
+        lineText: "ALPHA",
+        matchText: "ALPHA",
+      },
     ]);
   });
 
@@ -35,12 +54,26 @@ describe("findSearchMatches", () => {
       findSearchMatches("Alpha\nbeta alpha\nALPHA", "Alpha", {
         caseSensitive: true,
       }),
-    ).toEqual([{ lineNumber: 1, column: 1, lineText: "Alpha" }]);
+    ).toEqual([
+      {
+        occurrenceIndex: 0,
+        lineNumber: 1,
+        column: 1,
+        lineText: "Alpha",
+        matchText: "Alpha",
+      },
+    ]);
   });
 
   it("matches regex patterns", () => {
     expect(findSearchMatches("aaaaab", "a+b")).toEqual([
-      { lineNumber: 1, column: 1, lineText: "aaaaab" },
+      {
+        occurrenceIndex: 0,
+        lineNumber: 1,
+        column: 1,
+        lineText: "aaaaab",
+        matchText: "aaaaab",
+      },
     ]);
   });
 
@@ -104,14 +137,18 @@ describe("searchProjectFiles", () => {
           content: "select * from orders;\n-- orders report",
           matches: [
             {
+              occurrenceIndex: 0,
               lineNumber: 1,
               column: 15,
               lineText: "select * from orders;",
+              matchText: "orders",
             },
             {
+              occurrenceIndex: 1,
               lineNumber: 2,
               column: 4,
               lineText: "-- orders report",
+              matchText: "orders",
             },
           ],
         },
@@ -206,15 +243,21 @@ describe("searchProjectFiles", () => {
         replacementCount: 2,
         matches: [
           {
+            occurrenceIndex: 0,
             lineNumber: 1,
             column: 8,
             lineText: "select users_id from users;",
+            matchText: "users_id",
+            replacementText: "users.id",
             replacementLineText: "select users.id from users;",
           },
           {
+            occurrenceIndex: 1,
             lineNumber: 2,
             column: 8,
             lineText: "select orders_id from orders;",
+            matchText: "orders_id",
+            replacementText: "orders.id",
             replacementLineText: "select orders.id from orders;",
           },
         ],
@@ -319,6 +362,120 @@ describe("searchProjectFiles", () => {
       "/tmp/project/two.sql",
       "select orders.id;",
     );
+  });
+
+  it("applies one selected replacement in a file with multiple matches", async () => {
+    mockReadProjectEntries.mockResolvedValue([
+      { name: "queries.sql", path: "/tmp/project/queries.sql", kind: "file" },
+    ]);
+    mockReadTextFile.mockResolvedValue("select users_id, orders_id;");
+
+    const summary = await searchProjectFiles("/tmp/project", "(users|orders)_id", {
+      replacement: "$1.id",
+      showHiddenFiles: true,
+      fileFilterMode: "all",
+    });
+
+    const result = await applyProjectReplacement(
+      summary.files,
+      {
+        path: "/tmp/project/queries.sql",
+        occurrenceIndex: 1,
+      },
+    );
+
+    expect(result).toMatchObject({
+      appliedFileCount: 1,
+      appliedReplacementCount: 1,
+      appliedFiles: ["/tmp/project/queries.sql"],
+      dirtyFiles: [],
+      changedFiles: [],
+      failedFiles: [],
+    });
+    expect(mockWriteTextFile).toHaveBeenCalledWith(
+      "/tmp/project/queries.sql",
+      "select users_id, orders.id;",
+    );
+  });
+
+  it("applies one selected replacement on a line with repeated matches", async () => {
+    mockReadProjectEntries.mockResolvedValue([
+      { name: "queries.sql", path: "/tmp/project/queries.sql", kind: "file" },
+    ]);
+    mockReadTextFile.mockResolvedValue("select id, id, id;");
+
+    const summary = await searchProjectFiles("/tmp/project", "id", {
+      replacement: "identifier",
+      showHiddenFiles: true,
+      fileFilterMode: "all",
+    });
+
+    await applyProjectReplacement(summary.files, {
+      path: "/tmp/project/queries.sql",
+      occurrenceIndex: 1,
+    });
+
+    expect(mockWriteTextFile).toHaveBeenCalledWith(
+      "/tmp/project/queries.sql",
+      "select id, identifier, id;",
+    );
+  });
+
+  it("blocks a selected replacement when its open file tab is dirty", async () => {
+    mockReadProjectEntries.mockResolvedValue([
+      { name: "queries.sql", path: "/tmp/project/queries.sql", kind: "file" },
+    ]);
+    mockReadTextFile.mockResolvedValue("select users_id;");
+
+    const summary = await searchProjectFiles("/tmp/project", "users_id", {
+      replacement: "users.id",
+      showHiddenFiles: true,
+      fileFilterMode: "all",
+    });
+    const result = await applyProjectReplacement(
+      summary.files,
+      {
+        path: "/tmp/project/queries.sql",
+        occurrenceIndex: 0,
+      },
+      {
+        openFiles: [{ path: "/tmp/project/queries.sql", dirty: true }],
+      },
+    );
+
+    expect(result).toMatchObject({
+      appliedFileCount: 0,
+      appliedReplacementCount: 0,
+      dirtyFiles: ["/tmp/project/queries.sql"],
+    });
+    expect(mockWriteTextFile).not.toHaveBeenCalled();
+  });
+
+  it("skips a selected replacement when the file changed after preview", async () => {
+    mockReadProjectEntries.mockResolvedValue([
+      { name: "queries.sql", path: "/tmp/project/queries.sql", kind: "file" },
+    ]);
+    mockReadTextFile.mockResolvedValueOnce("select users_id;");
+
+    const summary = await searchProjectFiles("/tmp/project", "users_id", {
+      replacement: "users.id",
+      showHiddenFiles: true,
+      fileFilterMode: "all",
+    });
+
+    mockReadTextFile.mockResolvedValueOnce("select user_id;");
+
+    const result = await applyProjectReplacement(summary.files, {
+      path: "/tmp/project/queries.sql",
+      occurrenceIndex: 0,
+    });
+
+    expect(result).toMatchObject({
+      appliedFileCount: 0,
+      appliedReplacementCount: 0,
+      changedFiles: ["/tmp/project/queries.sql"],
+    });
+    expect(mockWriteTextFile).not.toHaveBeenCalled();
   });
 
   it("blocks replacements when a targeted open file tab is dirty", async () => {

@@ -415,6 +415,12 @@ select.db-input optgroup {
   color: var(--db-text-secondary);
 }
 
+.db-button-secondary.db-button-compact {
+  padding: 0.45rem 0.75rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
 .db-button-secondary:hover:not(:disabled) {
   border-color: var(--db-border-hover);
   background: var(--db-surface-hover);

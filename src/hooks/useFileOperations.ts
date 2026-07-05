@@ -13,7 +13,12 @@ import {
   writeQueryFile,
 } from "../lib/projectFiles";
 import { logger } from "../lib/logger";
-import type { AppSettings, AppToast, QueryTab } from "../types";
+import type {
+  AppSettings,
+  AppToast,
+  EditorNavigationTarget,
+  QueryTab,
+} from "../types";
 import { extractErrorMessage } from "../types";
 
 export function useFileOperations(
@@ -29,6 +34,7 @@ export function useFileOperations(
     onFileOpened?: (file: { path: string; name: string }) => void;
     onFileSaved?: (file: { path: string; name: string }) => void;
   },
+  onEditorNavigationTarget?: (target: EditorNavigationTarget) => void,
 ) {
   const callbacksRef = useRef(callbacks);
   callbacksRef.current = callbacks;
@@ -46,14 +52,20 @@ export function useFileOperations(
     (tab: QueryTab, options?: { notifySuccess?: boolean }) => Promise<boolean>
   >(async () => false);
 
-  async function openFile(path: string) {
-    logger.info("file.open.start", { path });
+  async function openFile(
+    path: string,
+    target?: Omit<EditorNavigationTarget, "path">,
+  ) {
+    logger.info("file.open.start", { path, targetLineNumber: target?.lineNumber });
     const existingTab = tabs.find(
       (tab) => isFileQueryTab(tab) && tab.source.path === path,
     );
 
     if (existingTab) {
       setActiveTabId(existingTab.id);
+      if (target) {
+        onEditorNavigationTarget?.({ path, ...target });
+      }
       logger.info("file.open.existingTab", { path, tabId: existingTab.id });
       callbacksRef.current?.onFileOpened?.({
         path,
@@ -72,6 +84,9 @@ export function useFileOperations(
       });
       setTabs((current) => [...current, nextTab]);
       setActiveTabId(nextTab.id);
+      if (target) {
+        onEditorNavigationTarget?.({ path: file.path, ...target });
+      }
       logger.info("file.open.success", {
         path: file.path,
         tabId: nextTab.id,

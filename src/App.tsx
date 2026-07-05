@@ -45,6 +45,7 @@ import {
 import { summarizeSnippetForLog } from "./lib/snippets";
 import type {
   DatabaseKind,
+  EditorNavigationTarget,
   ToolWindowId,
   ToolWindowLayoutState,
   ToolWindowSide,
@@ -174,6 +175,8 @@ function App() {
     closeTab,
     updateTab,
     updateTabResultsUi,
+    pendingEditorNavigationTarget,
+    clearPendingEditorNavigationTarget,
     openFile,
     openFilePicker,
     saveActiveTab,
@@ -363,6 +366,7 @@ function App() {
     runSearch,
     cancelSearch,
     applyReplacements,
+    applyReplacement,
   } = useProjectSearch({
     project: activeProject,
     showHiddenFiles: settings.project.showHiddenFiles,
@@ -376,8 +380,11 @@ function App() {
     void runSearch();
   }, [runSearch]);
 
-  const handleSearchOpenFile = useCallback((path: string) => {
-    void openFile(path);
+  const handleSearchOpenFile = useCallback((
+    path: string,
+    target?: Omit<EditorNavigationTarget, "path">,
+  ) => {
+    void openFile(path, target);
   }, [openFile]);
 
   const handleCreateProjectFile = useCallback(async (
@@ -552,6 +559,9 @@ function App() {
       onReplaceFile: (path) => {
         void applyReplacements([path]);
       },
+      onReplaceMatch: (path, occurrenceIndex) => {
+        void applyReplacement(path, occurrenceIndex);
+      },
       onCancel: cancelSearch,
       onOpenFile: handleSearchOpenFile,
     },
@@ -597,6 +607,7 @@ function App() {
   }), [
     activeProject,
     applyReplacements,
+    applyReplacement,
     projectTreeState,
     openProject,
     closeProject,
@@ -947,6 +958,8 @@ function App() {
           running: isActiveTabRunning,
           editorSettings: settings.editor,
           editorColorScheme: settings.appearance.editorColorScheme,
+          pendingEditorNavigationTarget,
+          onPendingEditorNavigationTargetApplied: clearPendingEditorNavigationTarget,
           onEditorBridgeChange: setEditorCommands,
           onLoadSchema: handleLoadSchema,
         }}

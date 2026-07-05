@@ -26,6 +26,7 @@ import type {
   AppSettings,
   ConnectionConfig,
   DatabaseKind,
+  EditorNavigationTarget,
   EditorColorScheme,
   QueryTab,
   SchemaNode,
@@ -44,6 +45,8 @@ interface QueryTabsProps {
   running: boolean;
   editorSettings: AppSettings["editor"];
   editorColorScheme: EditorColorScheme;
+  pendingEditorNavigationTarget?: EditorNavigationTarget;
+  onPendingEditorNavigationTargetApplied?: () => void;
   onEditorBridgeChange?: (bridge: EditorCommandBridge | null) => void;
   onLoadSchema: (connection: ConnectionConfig, node?: SchemaNode) => Promise<SchemaNode[]>;
 }
@@ -162,6 +165,8 @@ export const QueryTabs = memo(function QueryTabs({
   running,
   editorSettings,
   editorColorScheme,
+  pendingEditorNavigationTarget,
+  onPendingEditorNavigationTargetApplied,
   onEditorBridgeChange,
   onLoadSchema,
 }: QueryTabsProps) {
@@ -175,6 +180,7 @@ export const QueryTabs = memo(function QueryTabs({
   const onRunRef = useRef(onRun);
   const renameInputRef = useRef<HTMLInputElement | null>(null);
   const viewStateCache = useRef<Map<string, editor.ICodeEditorViewState>>(new Map());
+  const appliedNavigationTargetRef = useRef<string | undefined>(undefined);
   const previousTabIdRef = useRef<string | undefined>(undefined);
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
@@ -214,6 +220,57 @@ export const QueryTabs = memo(function QueryTabs({
 
     previousTabIdRef.current = nextId;
   }, [activeTab?.id]);
+
+  const applyPendingEditorNavigationTarget = useCallback((
+    editorInstance: editor.IStandaloneCodeEditor | null =
+      editorInstanceRef.current,
+  ) => {
+    if (
+      !editorInstance ||
+      !activeTab ||
+      !isFileQueryTab(activeTab) ||
+      !pendingEditorNavigationTarget ||
+      activeTab.source.path !== pendingEditorNavigationTarget.path
+    ) {
+      return;
+    }
+
+    const targetKey = `${pendingEditorNavigationTarget.path}:${pendingEditorNavigationTarget.lineNumber}:${pendingEditorNavigationTarget.column}`;
+
+    if (appliedNavigationTargetRef.current === targetKey) {
+      return;
+    }
+
+    appliedNavigationTargetRef.current = targetKey;
+    const position = {
+      lineNumber: pendingEditorNavigationTarget.lineNumber,
+      column: pendingEditorNavigationTarget.column,
+    };
+
+    editorInstance.setPosition(position);
+    editorInstance.revealPositionInCenter(position);
+    editorInstance.focus();
+    logger.info("file.open.navigate", {
+      path: pendingEditorNavigationTarget.path,
+      lineNumber: pendingEditorNavigationTarget.lineNumber,
+      column: pendingEditorNavigationTarget.column,
+    });
+    onPendingEditorNavigationTargetApplied?.();
+  }, [
+    activeTab,
+    onPendingEditorNavigationTargetApplied,
+    pendingEditorNavigationTarget,
+  ]);
+
+  useEffect(() => {
+    if (!pendingEditorNavigationTarget) {
+      appliedNavigationTargetRef.current = undefined;
+    }
+  }, [pendingEditorNavigationTarget]);
+
+  useEffect(() => {
+    applyPendingEditorNavigationTarget();
+  }, [applyPendingEditorNavigationTarget]);
 
   useEffect(() => {
     if (!editingTabId) {
@@ -283,6 +340,7 @@ export const QueryTabs = memo(function QueryTabs({
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
       runActiveQuery();
     });
+    applyPendingEditorNavigationTarget(editor);
   };
 
   function handleRun() {

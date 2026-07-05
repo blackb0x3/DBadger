@@ -368,6 +368,12 @@ export interface WorkspaceProject {
   name: string;
 }
 
+export interface EditorNavigationTarget {
+  path: string;
+  lineNumber: number;
+  column: number;
+}
+
 export interface ScratchpadTabSnapshot {
   id: string;
   title: string;
@@ -391,9 +397,12 @@ export interface ProjectEntry {
 }
 
 export interface ProjectSearchMatch {
+  occurrenceIndex?: number;
   lineNumber: number;
   column: number;
   lineText: string;
+  matchText?: string;
+  replacementText?: string;
   replacementLineText?: string;
 }
 
