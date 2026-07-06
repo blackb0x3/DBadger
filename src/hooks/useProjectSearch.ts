@@ -201,9 +201,44 @@ export function useProjectSearch(options: {
   useEffect(() => {
     if (
       !options.autoRefresh ||
-      !options.project ||
-      state.query.trim().length === 0
+      !options.project
     ) {
+      return;
+    }
+
+    if (state.query.trim().length === 0) {
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+      setState((current) => {
+        if (
+          !current.running &&
+          !current.applying &&
+          current.submittedQuery.length === 0 &&
+          current.files.length === 0 &&
+          current.scannedFileCount === 0 &&
+          current.matchedFileCount === 0 &&
+          current.totalMatchCount === 0 &&
+          current.applyResult === undefined &&
+          current.error === undefined
+        ) {
+          return current;
+        }
+
+        return {
+          ...current,
+          submittedQuery: "",
+          submittedReplacement: current.replacement,
+          submittedCaseSensitive: current.caseSensitive,
+          running: false,
+          applying: false,
+          files: [],
+          scannedFileCount: 0,
+          matchedFileCount: 0,
+          totalMatchCount: 0,
+          applyResult: undefined,
+          error: undefined,
+        };
+      });
       return;
     }
 

@@ -57,6 +57,78 @@ describe("useProjectSearch", () => {
     expect(mockReadProjectEntries).toHaveBeenCalledTimes(1);
   });
 
+  it("clears search results when auto-refresh is enabled and find text is emptied", async () => {
+    const { result } = renderHook(() =>
+      useProjectSearch({
+        project: { rootPath: "/tmp/project", name: "project" },
+        showHiddenFiles: true,
+        fileFilterMode: "all",
+        autoRefresh: true,
+      }),
+    );
+
+    act(() => {
+      result.current.setSearchQuery("users");
+    });
+
+    await act(async () => {
+      vi.advanceTimersByTime(300);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(result.current.searchState.totalMatchCount).toBe(1);
+    expect(mockReadProjectEntries).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      result.current.setSearchQuery("");
+      await Promise.resolve();
+    });
+
+    expect(result.current.searchState.submittedQuery).toBe("");
+    expect(result.current.searchState.files).toEqual([]);
+    expect(result.current.searchState.scannedFileCount).toBe(0);
+    expect(result.current.searchState.matchedFileCount).toBe(0);
+    expect(result.current.searchState.totalMatchCount).toBe(0);
+    expect(result.current.searchState.applyResult).toBeUndefined();
+    expect(result.current.searchState.error).toBeUndefined();
+    expect(mockReadProjectEntries).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears search results for whitespace-only find text when auto-refresh is enabled", async () => {
+    const { result } = renderHook(() =>
+      useProjectSearch({
+        project: { rootPath: "/tmp/project", name: "project" },
+        showHiddenFiles: true,
+        fileFilterMode: "all",
+        autoRefresh: true,
+      }),
+    );
+
+    act(() => {
+      result.current.setSearchQuery("users");
+    });
+
+    await act(async () => {
+      vi.advanceTimersByTime(300);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(result.current.searchState.totalMatchCount).toBe(1);
+
+    await act(async () => {
+      result.current.setSearchQuery("   ");
+      await Promise.resolve();
+    });
+
+    expect(result.current.searchState.query).toBe("   ");
+    expect(result.current.searchState.submittedQuery).toBe("");
+    expect(result.current.searchState.files).toEqual([]);
+    expect(result.current.searchState.totalMatchCount).toBe(0);
+    expect(mockReadProjectEntries).toHaveBeenCalledTimes(1);
+  });
+
   it("waits for manual refresh when auto-refresh is disabled", async () => {
     const { result } = renderHook(() =>
       useProjectSearch({
@@ -83,6 +155,41 @@ describe("useProjectSearch", () => {
     });
 
     expect(result.current.searchState.totalMatchCount).toBe(1);
+  });
+
+  it("keeps previous search results when auto-refresh is disabled and find text is emptied", async () => {
+    const { result } = renderHook(() =>
+      useProjectSearch({
+        project: { rootPath: "/tmp/project", name: "project" },
+        showHiddenFiles: true,
+        fileFilterMode: "all",
+        autoRefresh: false,
+      }),
+    );
+
+    act(() => {
+      result.current.setSearchQuery("users");
+    });
+
+    await act(async () => {
+      await result.current.runSearch();
+    });
+
+    expect(result.current.searchState.totalMatchCount).toBe(1);
+
+    act(() => {
+      result.current.setSearchQuery("");
+    });
+
+    await act(async () => {
+      vi.advanceTimersByTime(300);
+      await Promise.resolve();
+    });
+
+    expect(result.current.searchState.query).toBe("");
+    expect(result.current.searchState.submittedQuery).toBe("users");
+    expect(result.current.searchState.totalMatchCount).toBe(1);
+    expect(result.current.searchState.files).toHaveLength(1);
   });
 
   it("removes only one replaced match from the current results", async () => {
