@@ -109,7 +109,7 @@ const DATABASE_SCHEMAS_TOOL_WINDOW: ToolWindowDefinition<DatabaseSchemasToolWind
   getActions: (context) => (
     <button
       type="button"
-      className="db-pill rounded-full px-2 py-0.5 text-[4.5px] transition"
+      className="db-button-secondary db-button-compact"
       onClick={context.onOpenConnectionManager}
     >
       Manage

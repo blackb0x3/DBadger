@@ -106,4 +106,21 @@ describe("SchemaBrowser", () => {
 
     expect(invalidateSchemaCache).toHaveBeenCalledWith(connection.id);
   });
+
+  it("uses shared compact button styles for refreshing connections", () => {
+    render(
+      <SchemaBrowser
+        connections={[connection]}
+        activeConnectionId={connection.id}
+        onActiveConnectionChange={vi.fn()}
+        loadChildren={vi.fn()}
+      />,
+    );
+
+    const refreshButton = screen.getByRole("button", { name: /refresh/i });
+
+    expect(refreshButton.classList.contains("db-button-secondary")).toBe(true);
+    expect(refreshButton.classList.contains("db-button-compact")).toBe(true);
+    expect(refreshButton.className).not.toContain("db-pill");
+  });
 });

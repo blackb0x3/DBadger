@@ -63,7 +63,7 @@ export function ToolWindowFrame({
             </div>
             <button
               type="button"
-              className="db-button-ghost text-xs"
+              className="db-button-ghost db-button-compact"
               onPointerDown={(event) => event.stopPropagation()}
               onClick={onClose}
             >

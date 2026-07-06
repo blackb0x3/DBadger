@@ -168,7 +168,7 @@ export function SchemaBrowser({
                   </button>
                   <button
                     type="button"
-                    className="db-pill rounded-full px-1.5 py-0.5 text-[4px] uppercase tracking-[0.08em] transition disabled:cursor-not-allowed disabled:opacity-50"
+                    className="db-button-secondary db-button-compact"
                     onClick={() => refreshConnection(connection)}
                     disabled={rootState?.loading}
                   >

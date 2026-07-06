@@ -485,6 +485,13 @@ select.db-input optgroup {
   padding: 0.4rem 0.65rem;
 }
 
+.db-button-ghost.db-button-compact {
+  min-height: 1.85rem;
+  padding: 0.35rem 0.65rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
 .db-button-icon {
   width: 2rem;
   height: 2rem;

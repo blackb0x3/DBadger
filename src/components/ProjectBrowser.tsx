@@ -118,7 +118,7 @@ export function ProjectBrowser({
           </div>
           <button
             type="button"
-            className="db-pill-accent rounded-full px-2 py-0.5 text-[4.5px] transition"
+            className="db-button-secondary db-button-compact"
             onClick={onOpenProject}
           >
             Open folder
@@ -207,14 +207,14 @@ export function ProjectBrowser({
           <div className="flex shrink-0 items-center justify-end gap-1.5">
             <button
               type="button"
-              className="db-pill rounded-full px-1.5 py-0.5 text-[4px] uppercase tracking-[0.08em] transition"
+              className="db-button-secondary db-button-compact"
               onClick={onOpenProject}
             >
               Swap
             </button>
             <button
               type="button"
-              className="db-pill rounded-full px-1.5 py-0.5 text-[4px] uppercase tracking-[0.08em] transition disabled:cursor-not-allowed disabled:opacity-50"
+              className="db-button-secondary db-button-compact"
               onClick={onRefreshProject}
               disabled={rootState?.loading}
             >
@@ -222,7 +222,7 @@ export function ProjectBrowser({
             </button>
             <button
               type="button"
-              className="db-pill-danger rounded-full px-1.5 py-0.5 text-[4px] uppercase tracking-[0.08em] transition"
+              className="db-button-danger db-button-compact"
               onClick={onCloseProject}
             >
               Close

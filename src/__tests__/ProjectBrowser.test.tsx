@@ -64,6 +64,48 @@ describe("ProjectBrowser", () => {
     expect(container.querySelector("h3")?.textContent).toBe("project");
   });
 
+  it("uses shared compact button styles for project header actions", () => {
+    renderProjectBrowser();
+
+    const swapButton = screen.getByRole("button", { name: "Swap" });
+    const syncButton = screen.getByRole("button", { name: "Sync" });
+    const closeButton = screen.getByRole("button", { name: "Close" });
+
+    expect(swapButton.classList.contains("db-button-secondary")).toBe(true);
+    expect(swapButton.classList.contains("db-button-compact")).toBe(true);
+    expect(syncButton.classList.contains("db-button-secondary")).toBe(true);
+    expect(syncButton.classList.contains("db-button-compact")).toBe(true);
+    expect(closeButton.classList.contains("db-button-danger")).toBe(true);
+    expect(closeButton.classList.contains("db-button-compact")).toBe(true);
+    expect(swapButton.className).not.toContain("db-pill");
+    expect(syncButton.className).not.toContain("db-pill");
+    expect(closeButton.className).not.toContain("db-pill");
+  });
+
+  it("uses shared compact button styles for opening a project", () => {
+    render(
+      <ProjectBrowser
+        treeState={{}}
+        onOpenProject={vi.fn()}
+        onCloseProject={vi.fn()}
+        onRefreshProject={vi.fn()}
+        onToggleNode={vi.fn()}
+        onOpenFile={vi.fn()}
+        onCreateFile={vi.fn()}
+        onCreateFolder={vi.fn()}
+        onRenameEntry={vi.fn()}
+        onDuplicateEntry={vi.fn()}
+        onDeleteEntry={vi.fn()}
+      />,
+    );
+
+    const openButton = screen.getByRole("button", { name: "Open folder" });
+
+    expect(openButton.classList.contains("db-button-secondary")).toBe(true);
+    expect(openButton.classList.contains("db-button-compact")).toBe(true);
+    expect(openButton.className).not.toContain("db-pill");
+  });
+
   it("opens context menu actions for files", () => {
     const { container } = renderProjectBrowser();
 
