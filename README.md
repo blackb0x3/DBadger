@@ -169,8 +169,7 @@ DBadger/
 │   │   └── lib.rs         # Tauri IPC command handlers
 │   ├── Cargo.toml
 │   └── tauri.conf.json
-├── scripts/
-│   └── bump-version.mjs   # Version bump utility
+├── scripts/               # Version bumping, Cargo audit, and Monaco worker checks
 └── .github/workflows/
     ├── ci.yml             # Lint, build, and test on every push and pull request
     └── release.yml        # Cross-platform dry runs and GitHub Release builds

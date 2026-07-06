@@ -2,8 +2,10 @@
 
 Date: 2026-07-04
 
-This report covers the current alpha-readiness checks completed on `main`
-through commit `392c1a2`. Version numbers remain aligned at `0.1.0` in
+This report covers the latest completed alpha-readiness checks on `main`
+through commit `392c1a2`. Later commits through `a86d66c` are not covered by
+this readiness pass and need a fresh local gate plus release dry run before any
+public alpha publication. Version numbers remain aligned at `0.1.0` in
 `package.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json`.
 
 ## Automated gates
@@ -121,6 +123,7 @@ candidates for hands-on validation before publishing a public alpha:
 ## Release boundary
 
 Alpha readiness checks stopped before version selection, version bumping,
-tagging, release workflow dispatch for `392c1a2`, or publication. Choosing the
-alpha version, running a fresh Linux/Windows release dry run, and publishing the
+tagging, release workflow dispatch for `392c1a2`, or publication. Commits after
+`392c1a2` remain outside this verified readiness evidence. Choosing the alpha
+version, running a fresh Linux/Windows release dry run, and publishing the
 release remain explicit follow-up decisions.

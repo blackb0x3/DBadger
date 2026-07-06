@@ -16,8 +16,8 @@ Top-level files and directories:
 - `src-tauri/` — Tauri/Rust backend, app config, capabilities, icons, and Rust
   tests.
 - `.github/workflows/` — CI, release, and dependency automation.
-- `scripts/` — repository maintenance scripts, including version bumping and
-  Monaco worker verification.
+- `scripts/` — repository maintenance scripts, including version bumping,
+  Monaco worker verification, and the Cargo audit wrapper.
 - `ALPHA_RELEASE_READINESS.md` — latest alpha-readiness evidence and known
   manual-smoke limitations.
 - `RELEASING.md` — release procedure. Do not version-bump, tag, or publish
@@ -151,13 +151,20 @@ patterns. For any new IPC payload:
 
 ### Preserve settings compatibility
 
-Settings currently migrate through version 12. Version 4 includes dock-scoped
-tool-window widths rather than per-tool-window widths. Version 5 adds the
-project Find + Replace auto-refresh preference. Version 6 adds diagnostics
-debug console logging settings. Later versions add Query History snapshots,
-docked Diagnostics Logs and Stored Variables defaults/state, app-scoped stored
-variables, version 11 app-scoped snippets, and version 12 floating tool-window
-modal layout state.
+Settings currently use schema version `1.0.0`. Legacy numbered settings are
+still normalized, including dock-scoped tool-window widths, project Find +
+Replace auto-refresh, diagnostics debug console logging, Query History
+snapshots, docked Diagnostics Logs and Stored Variables defaults/state,
+app-scoped stored variables and snippets, and floating tool-window modal layout
+state.
+
+Runtime settings are split across focused app-config stores:
+`settings.json` for preferences, `session.json` for session/recent/project
+state, `layout.json` for tool-window layout, `query-history.json` for history
+entries, `snippets.json` for app snippets, and `variables.json` for app
+variables. Prefer the domain-specific save helpers in `src/lib/settings.ts` and
+`src/hooks/useAppSettings.ts` rather than rewriting every store for a narrow
+state change.
 
 When changing persisted settings:
 
