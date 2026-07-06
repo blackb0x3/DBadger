@@ -6,7 +6,6 @@ import {
   invokeSetSecretVariable,
 } from "../lib/ipc";
 import { logger } from "../lib/logger";
-import type { AppSettingsSaveOptions } from "../lib/settings";
 import {
   defaultValueForVariableType,
   loadProjectVariables,
@@ -14,7 +13,6 @@ import {
   saveProjectVariables,
 } from "../lib/variables";
 import type {
-  AppSettings,
   AppToast,
   QueryTab,
   StoredVariable,
@@ -25,10 +23,7 @@ import type {
 interface UseStoredVariablesOptions {
   activeProject?: WorkspaceProject;
   appVariables: StoredVariable[];
-  transformSettings: (
-    transform: (current: AppSettings) => AppSettings,
-    options?: AppSettingsSaveOptions,
-  ) => void;
+  saveAppVariables: (variables: StoredVariable[]) => Promise<boolean>;
   pushToast: (toast: Omit<AppToast, "id">) => void;
 }
 
@@ -40,7 +35,7 @@ interface StoredVariablesTabContext {
 export function useStoredVariables({
   activeProject,
   appVariables,
-  transformSettings,
+  saveAppVariables,
   pushToast,
 }: UseStoredVariablesOptions) {
   const [projectVariables, setProjectVariables] = useState<StoredVariable[]>([]);
@@ -94,13 +89,7 @@ export function useStoredVariables({
     tabContext?: StoredVariablesTabContext,
   ) => {
     if (scope === "app") {
-      transformSettings((current) => ({
-        ...current,
-        variables: {
-          ...current.variables,
-          app: variables,
-        },
-      }), { reason: "settings" });
+      await saveAppVariables(variables);
       return;
     }
 
@@ -122,7 +111,7 @@ export function useStoredVariables({
     }
 
     setSessionVariables(variables);
-  }, [activeProject, transformSettings]);
+  }, [activeProject, saveAppVariables]);
 
   const getVariablesForScope = useCallback((
     scope: StoredVariableScope,

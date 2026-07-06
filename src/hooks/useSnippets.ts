@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 
 import type { SnippetSaveRequest, SnippetScope } from "../components/SnippetsToolWindow";
 import { logger } from "../lib/logger";
-import type { AppSettingsSaveOptions } from "../lib/settings";
 import {
   exportSnippetLibraryToFile,
   importSnippetLibraryFromFile,
@@ -14,7 +13,6 @@ import {
   updateQuerySnippet,
 } from "../lib/snippets";
 import type {
-  AppSettings,
   AppToast,
   QuerySnippet,
   WorkspaceProject,
@@ -23,17 +21,14 @@ import type {
 interface UseSnippetsOptions {
   activeProject?: WorkspaceProject;
   appSnippets: QuerySnippet[];
-  transformSettings: (
-    transform: (current: AppSettings) => AppSettings,
-    options?: AppSettingsSaveOptions,
-  ) => void;
+  saveAppSnippets: (snippets: QuerySnippet[]) => Promise<boolean>;
   pushToast: (toast: Omit<AppToast, "id">) => void;
 }
 
 export function useSnippets({
   activeProject,
   appSnippets,
-  transformSettings,
+  saveAppSnippets,
   pushToast,
 }: UseSnippetsOptions) {
   const [projectSnippets, setProjectSnippets] = useState<QuerySnippet[]>([]);
@@ -86,13 +81,7 @@ export function useSnippets({
     snippets: QuerySnippet[],
   ) => {
     if (scope === "app") {
-      transformSettings((current) => ({
-        ...current,
-        snippets: {
-          ...current.snippets,
-          app: snippets,
-        },
-      }), { reason: "snippets" });
+      await saveAppSnippets(snippets);
       return;
     }
 
@@ -102,7 +91,7 @@ export function useSnippets({
 
     await saveProjectSnippets(activeProject.rootPath, snippets);
     setProjectSnippets(snippets);
-  }, [activeProject, transformSettings]);
+  }, [activeProject, saveAppSnippets]);
 
   const getSnippetsForScope = useCallback((scope: SnippetScope) => {
     return scope === "app" ? appSnippets : projectSnippets;

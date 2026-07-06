@@ -47,6 +47,8 @@ import {
   importAppSettings,
   recordRecentFile,
   recordRecentProject,
+  removeRecentFile,
+  removeRecentProject,
 } from "./lib/settings";
 import type { SettingsActionId } from "./lib/settingsSchema";
 import { summarizeSnippetForLog } from "./lib/snippets";
@@ -96,10 +98,13 @@ function App() {
     savingSettings,
     loadSettings,
     applySettings,
-    saveSettings,
-    saveSettingsPatch,
-    handleTransformSettings,
-    handleUpdateSettings,
+    savePreferences,
+    savePreferencesTransform,
+    saveSessionTransform,
+    saveQueryHistory,
+    saveAppSnippets,
+    saveAppVariables,
+    saveToolWindowLayout,
   } = useAppSettings(pushToast);
   useLoggerSettings(settings.diagnostics.debugConsoleLogging);
   const {
@@ -132,14 +137,23 @@ function App() {
     restoreProject,
   } = useProjectWorkspace(pushToast, {
     onProjectPathChange: (path) =>
-      handleUpdateSettings({ activeProjectRootPath: path }),
+      void saveSessionTransform((current) => ({
+        ...current,
+        activeProjectRootPath: path,
+      }), { reason: "project" }),
     onExpandedPathsChange: (expandedPaths) =>
-      handleUpdateSettings({ project: { expandedPaths } }),
+      void saveSessionTransform((current) => ({
+        ...current,
+        project: {
+          ...current.project,
+          expandedPaths,
+        },
+      }), { reason: "project" }),
     onProjectOpened: (project) =>
-      handleTransformSettings((current) => recordRecentProject(current, {
+      void saveSessionTransform((current) => recordRecentProject(current, {
         path: project.rootPath,
         name: project.name,
-      })),
+      }), { reason: "project" }),
     showHiddenFiles: settings.project.showHiddenFiles,
     fileFilterMode: settings.project.fileFilterMode,
     restoreExpandedFolders: settings.project.restoreExpandedFolders,
@@ -147,22 +161,22 @@ function App() {
   });
 
   const handleQueryHistoryEntry = useCallback((entry: QueryHistoryEntry) => {
-    handleTransformSettings((current) => ({
-      ...current,
-      queryHistory: appendQueryHistoryEntry(current.queryHistory, entry),
-    }), { reason: "queryHistory" });
-  }, [handleTransformSettings]);
+    void saveQueryHistory(
+      (current) => appendQueryHistoryEntry(current, entry),
+      { reason: "queryHistory" },
+    );
+  }, [saveQueryHistory]);
 
   const storedVariables = useStoredVariables({
     activeProject,
     appVariables: settings.variables.app,
-    transformSettings: handleTransformSettings,
+    saveAppVariables,
     pushToast,
   });
   const snippets = useSnippets({
     activeProject,
     appSnippets: settings.snippets.app,
-    transformSettings: handleTransformSettings,
+    saveAppSnippets,
     pushToast,
   });
 
@@ -205,9 +219,15 @@ function App() {
     isAppDialogOpen || queryHistorySnapshotEntryId !== null,
     {
       onFileOpened: (file) =>
-        handleTransformSettings((current) => recordRecentFile(current, file)),
+        void saveSessionTransform(
+          (current) => recordRecentFile(current, file),
+          { reason: "files" },
+        ),
       onFileSaved: (file) =>
-        handleTransformSettings((current) => recordRecentFile(current, file)),
+        void saveSessionTransform(
+          (current) => recordRecentFile(current, file),
+          { reason: "files" },
+        ),
       onQueryHistoryEntry: handleQueryHistoryEntry,
       onRequestNewTab: handleRequestNewQueryTab,
     },
@@ -268,12 +288,14 @@ function App() {
   ]);
 
   const persistScratchpadsBeforeClose = useCallback(() => {
-    return saveSettingsPatch({
+    return saveSessionTransform((current) => ({
+      ...current,
       workspace: {
+        ...current.workspace,
         scratchpadSession: getScratchpadSession(),
       },
-    });
-  }, [getScratchpadSession, saveSettingsPatch]);
+    }), { reason: "workspace" });
+  }, [getScratchpadSession, saveSessionTransform]);
 
   const {
     closingWindow,
@@ -307,13 +329,9 @@ function App() {
 
   const handleToolWindowsChange = useCallback(
     (toolWindows: ToolWindowLayoutState) => {
-      handleUpdateSettings({
-        layout: {
-          toolWindows,
-        },
-      });
+      void saveToolWindowLayout(toolWindows);
     },
-    [handleUpdateSettings],
+    [saveToolWindowLayout],
   );
 
   const {
@@ -466,11 +484,8 @@ function App() {
       entryCount: settings.queryHistory.entries.length,
     });
     setQueryHistorySnapshotEntryId(null);
-    handleTransformSettings((current) => ({
-      ...current,
-      queryHistory: clearQueryHistory(current.queryHistory),
-    }));
-  }, [handleTransformSettings, settings.queryHistory.entries.length]);
+    void saveQueryHistory(clearQueryHistory, { reason: "queryHistory" });
+  }, [saveQueryHistory, settings.queryHistory.entries.length]);
 
   const handleSettingsAction = useCallback(async (
     actionId: SettingsActionId,
@@ -486,17 +501,23 @@ function App() {
           ...draftSettings,
           queryHistory: clearQueryHistory(draftSettings.queryHistory),
         };
-        await saveSettings(nextSettings, { reason: "queryHistory" });
+        await saveQueryHistory(clearQueryHistory, { reason: "queryHistory" });
         return nextSettings;
       }
       case "recentFiles.clear":
-        await saveSettings({ ...draftSettings, recentFiles: [] }, { reason: "files" });
+        await saveSessionTransform((current) => ({
+          ...current,
+          recentFiles: [],
+        }), { reason: "files" });
         return {
           ...draftSettings,
           recentFiles: [],
         };
       case "recentProjects.clear":
-        await saveSettings({ ...draftSettings, recentProjects: [] }, { reason: "project" });
+        await saveSessionTransform((current) => ({
+          ...current,
+          recentProjects: [],
+        }), { reason: "project" });
         return {
           ...draftSettings,
           recentProjects: [],
@@ -509,7 +530,13 @@ function App() {
             scratchpadSession: { tabs: [] },
           },
         };
-        await saveSettings(nextSettings, { reason: "workspace" });
+        await saveSessionTransform((current) => ({
+          ...current,
+          workspace: {
+            ...current.workspace,
+            scratchpadSession: { tabs: [] },
+          },
+        }), { reason: "workspace" });
         return nextSettings;
       }
       case "schemaCache.clear":
@@ -555,7 +582,8 @@ function App() {
     connections,
     invalidateSchemaCache,
     pushToast,
-    saveSettings,
+    saveQueryHistory,
+    saveSessionTransform,
     settings,
   ]);
 
@@ -642,9 +670,13 @@ function App() {
       onReplacementChange: setSearchReplacement,
       onCaseSensitiveChange: setSearchCaseSensitive,
       onAutoRefreshChange: (findReplaceAutoRefresh) => {
-        handleUpdateSettings({
-          project: { findReplaceAutoRefresh },
-        });
+        void savePreferencesTransform((current) => ({
+          ...current,
+          project: {
+            ...current.project,
+            findReplaceAutoRefresh,
+          },
+        }), { reason: "settings" });
       },
       onSearch: handleSearch,
       onReplaceAll: () => {
@@ -725,7 +757,7 @@ function App() {
     setSearchQuery,
     setSearchReplacement,
     setSearchCaseSensitive,
-    handleUpdateSettings,
+    savePreferencesTransform,
     handleSearch,
     cancelSearch,
     handleSearchOpenFile,
@@ -889,26 +921,30 @@ function App() {
       }
 
       if (settings.workspace.activeConnectionId !== activeConnectionId) {
-        handleUpdateSettings({
+        void saveSessionTransform((current) => ({
+          ...current,
           workspace: {
+            ...current.workspace,
             activeConnectionId,
           },
-        });
+        }), { reason: "workspace" });
       }
       return;
     }
 
     if (settings.workspace.activeConnectionId !== undefined) {
-      handleUpdateSettings({
+      void saveSessionTransform((current) => ({
+        ...current,
         workspace: {
+          ...current.workspace,
           activeConnectionId: undefined,
         },
-      });
+      }), { reason: "workspace" });
     }
   }, [
     activeConnectionId,
     connections,
-    handleUpdateSettings,
+    saveSessionTransform,
     settings.workspace.activeConnectionId,
     settings.workspace.rememberActiveConnection,
   ]);
@@ -973,10 +1009,14 @@ function App() {
       return;
     }
 
-    handleUpdateSettings({
-      layout: { editorResultsPaneRatio },
-    });
-  }, [handleUpdateSettings, settings.layout.editorResultsPaneRatio]);
+    void savePreferencesTransform((current) => ({
+      ...current,
+      layout: {
+        ...current.layout,
+        editorResultsPaneRatio,
+      },
+    }), { reason: "settings" });
+  }, [savePreferencesTransform, settings.layout.editorResultsPaneRatio]);
 
   const commandContext = useAppCommandContext({
     activeTab,
@@ -998,9 +1038,31 @@ function App() {
     saveAllTabs,
     openFile,
     openProjectAtPath,
-    saveSettingsPatch,
-    transformSettings: handleTransformSettings,
-    updateSettings: handleUpdateSettings,
+    updatePreferences: (transform) => {
+      void savePreferencesTransform(transform, { reason: "settings" });
+    },
+    removeRecentFile: (path) => {
+      void saveSessionTransform(
+        (current) => removeRecentFile(current, path),
+        { reason: "files" },
+      );
+    },
+    removeRecentProject: (path) => {
+      void saveSessionTransform(
+        (current) => removeRecentProject(current, path),
+        { reason: "project" },
+      );
+    },
+    clearRecentFiles: () =>
+      saveSessionTransform((current) => ({
+        ...current,
+        recentFiles: [],
+      }), { reason: "files" }),
+    clearRecentProjects: () =>
+      saveSessionTransform((current) => ({
+        ...current,
+        recentProjects: [],
+      }), { reason: "project" }),
     setIsConnectionManagerOpen,
     setIsSettingsOpen,
     setIsAboutOpen,
@@ -1071,13 +1133,16 @@ function App() {
             ? (value) => updateTabResultsUi(activeWorkspaceTab.tab.id, value)
             : undefined,
           onRememberDefaultOutputFormat: (databaseKind, format) =>
-            handleUpdateSettings({
+            void savePreferencesTransform((current) => ({
+              ...current,
               results: {
+                ...current.results,
                 defaultOutputFormats: {
+                  ...current.results.defaultOutputFormats,
                   [databaseKind]: format,
                 },
               },
-            }),
+            }), { reason: "settings" }),
           onCancel: activeTab ? () => void cancelQuery(activeTab.id) : undefined,
           onResultsBridgeChange: setResultsCommands,
         }}
@@ -1120,7 +1185,9 @@ function App() {
         onCloseQueryHistorySnapshot={() => setQueryHistorySnapshotEntryId(null)}
         onCloseSettings={() => setIsSettingsOpen(false)}
         onCreateNewQueryTab={handleCreateNewQueryTab}
-        onSaveSettings={saveSettings}
+        onSaveSettings={(nextSettings) =>
+          savePreferences(nextSettings, { reason: "settings" })
+        }
         onSettingsAction={handleSettingsAction}
         onSaveConnection={handleSaveConnection}
         onDeleteConnection={handleDeleteConnection}
