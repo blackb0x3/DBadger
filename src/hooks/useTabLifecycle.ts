@@ -54,6 +54,7 @@ export function useTabLifecycle(
   settings: AppSettings,
   isModalOpen: boolean,
   onRequestNewTab?: () => void,
+  onRequestCloseTab?: (tabId: string, options?: CloseTabOptions) => void,
 ) {
   const [workspaceTabs, setWorkspaceTabs] = useState<QueryWorkspaceTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string>();
@@ -269,6 +270,11 @@ export function useTabLifecycle(
 
     if (!event.shiftKey && event.key.toLowerCase() === "w" && activeTabId) {
       event.preventDefault();
+      if (onRequestCloseTab) {
+        onRequestCloseTab(activeTabId, { nextActiveTabMode: "sequence" });
+        return;
+      }
+
       void closeTab(activeTabId, { nextActiveTabMode: "sequence" });
     }
   });

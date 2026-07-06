@@ -15,6 +15,7 @@ import {
   makeFileQueryTab,
   makeQueryTab,
   restoreScratchpadTab,
+  shouldConfirmBeforeClosingQueryTab,
 } from "../lib/query";
 import type { ConnectionConfig, SchemaNode } from "../types";
 
@@ -175,6 +176,31 @@ describe("isQueryTabDirty", () => {
     });
 
     expect(isQueryTabDirty({ ...tab, query: "select 2;" })).toBe(true);
+  });
+});
+
+describe("shouldConfirmBeforeClosingQueryTab", () => {
+  it("returns true for scratchpads with query content", () => {
+    expect(shouldConfirmBeforeClosingQueryTab(makeQueryTab(0))).toBe(true);
+  });
+
+  it("returns false for blank scratchpads", () => {
+    expect(
+      shouldConfirmBeforeClosingQueryTab({ ...makeQueryTab(0), query: " \n\t " }),
+    ).toBe(false);
+  });
+
+  it("uses file dirty state for file tabs", () => {
+    const tab = makeFileQueryTab({
+      path: "/tmp/query.sql",
+      title: "query.sql",
+      query: "select 1;",
+    });
+
+    expect(shouldConfirmBeforeClosingQueryTab(tab)).toBe(false);
+    expect(
+      shouldConfirmBeforeClosingQueryTab({ ...tab, query: "select 2;" }),
+    ).toBe(true);
   });
 });
 

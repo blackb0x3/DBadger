@@ -5,6 +5,7 @@ import {
   isFileQueryTab,
   isQueryTabDirty,
   makeFileQueryTab,
+  shouldConfirmBeforeClosingQueryTab,
 } from "../lib/query";
 import {
   pickQueryFile,
@@ -327,11 +328,14 @@ export function useFileOperations(
 
     if (
       tabToClose &&
-      isQueryTabDirty(tabToClose) &&
+      shouldConfirmBeforeClosingQueryTab(tabToClose) &&
       confirmBeforeClosingDirtyTabs
     ) {
+      const closePromptSubject = isFileQueryTab(tabToClose)
+        ? tabToClose.title
+        : `scratchpad ${tabToClose.title}`;
       const closeDecision = await message(
-        `Save changes to ${tabToClose.title} before closing?`,
+        `Save changes to ${closePromptSubject} before closing?`,
         {
           title: "Unsaved changes",
           kind: "warning",

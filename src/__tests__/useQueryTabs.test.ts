@@ -45,8 +45,13 @@ vi.mock("../lib/projectFiles", () => ({
 // Imports
 // ---------------------------------------------------------------------------
 
+import { message } from "@tauri-apps/plugin-dialog";
 import { invokeExecuteQuery } from "../lib/ipc";
-import { readQueryFile } from "../lib/projectFiles";
+import {
+  promptSaveQueryFile,
+  readQueryFile,
+  writeQueryFile,
+} from "../lib/projectFiles";
 import { makeStoredVariable } from "../lib/variables";
 import { useQueryTabs } from "../hooks/useQueryTabs";
 import type {
@@ -221,7 +226,10 @@ const azureSqlConnections: ConnectionConfig[] = [
 ];
 
 const noopToast = vi.fn();
+const mockMessage = vi.mocked(message);
+const mockPromptSaveQueryFile = vi.mocked(promptSaveQueryFile);
 const mockReadQueryFile = vi.mocked(readQueryFile);
+const mockWriteQueryFile = vi.mocked(writeQueryFile);
 
 function makeResult(): QueryExecutionResult {
   return { resultSets: [], logs: [], executionTimeMs: 1 };
@@ -317,6 +325,12 @@ describe("useQueryTabs", () => {
       path: "/tmp/project/report.sql",
       name: "report.sql",
       query: "select 1;",
+    });
+    mockMessage.mockResolvedValue("Discard");
+    mockPromptSaveQueryFile.mockResolvedValue("/tmp/project/scratch.sql");
+    mockWriteQueryFile.mockResolvedValue({
+      path: "/tmp/project/scratch.sql",
+      name: "scratch.sql",
     });
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -730,6 +744,223 @@ describe("useQueryTabs", () => {
 
     expect(tabs).toHaveLength(1);
     expect(workspaceTabs.some((entry) => entry.tab.id === tabId)).toBe(false);
+
+    act(() => root.unmount());
+  });
+
+  it("Ctrl+W prompts before closing a dirty file tab", async () => {
+    const confirmSettings: AppSettings = {
+      ...settings,
+      workspace: {
+        ...settings.workspace,
+        confirmBeforeClosingDirtyTabs: true,
+      },
+    };
+    let tabs: ReturnType<typeof useQueryTabs>["tabs"] = [];
+    let openFile!: ReturnType<typeof useQueryTabs>["openFile"];
+    let updateTab!: ReturnType<typeof useQueryTabs>["updateTab"];
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        NO_CONNECTIONS,
+        undefined,
+        undefined,
+        confirmSettings,
+        noopToast,
+        false,
+      );
+      tabs = r.tabs;
+      openFile = r.openFile;
+      updateTab = r.updateTab;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+
+    await act(async () => {
+      await openFile("/tmp/project/report.sql");
+    });
+    act(() => updateTab(tabs[0]?.id ?? "", { query: "select 2;" }));
+
+    mockMessage.mockResolvedValueOnce("Cancel");
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "w",
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(mockMessage).toHaveBeenCalledWith(
+      "Save changes to report.sql before closing?",
+      expect.objectContaining({ title: "Unsaved changes" }),
+    );
+    expect(tabs).toHaveLength(1);
+
+    mockMessage.mockResolvedValueOnce("Discard");
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "w",
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(tabs).toHaveLength(0);
+
+    act(() => root.unmount());
+  });
+
+  it("closeTab prompts before discarding a non-empty scratchpad", async () => {
+    const confirmSettings: AppSettings = {
+      ...settings,
+      workspace: {
+        ...settings.workspace,
+        confirmBeforeClosingDirtyTabs: true,
+      },
+    };
+    let tabs: ReturnType<typeof useQueryTabs>["tabs"] = [];
+    let addTab!: ReturnType<typeof useQueryTabs>["addTab"];
+    let closeTab!: ReturnType<typeof useQueryTabs>["closeTab"];
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        NO_CONNECTIONS,
+        undefined,
+        undefined,
+        confirmSettings,
+        noopToast,
+        false,
+      );
+      tabs = r.tabs;
+      addTab = r.addTab;
+      closeTab = r.closeTab;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+    act(() => addTab({ title: "Scratch", query: "select 1;" }));
+
+    mockMessage.mockResolvedValueOnce("Cancel");
+    await act(async () => {
+      const closed = await closeTab(tabs[0]?.id ?? "");
+      expect(closed).toBe(false);
+    });
+
+    expect(mockMessage).toHaveBeenCalledWith(
+      "Save changes to scratchpad Scratch before closing?",
+      expect.objectContaining({ title: "Unsaved changes" }),
+    );
+    expect(tabs).toHaveLength(1);
+
+    mockMessage.mockResolvedValueOnce("Discard");
+    await act(async () => {
+      const closed = await closeTab(tabs[0]?.id ?? "");
+      expect(closed).toBe(true);
+    });
+
+    expect(tabs).toHaveLength(0);
+
+    act(() => root.unmount());
+  });
+
+  it("closeTab saves a scratchpad through Save As before closing", async () => {
+    const confirmSettings: AppSettings = {
+      ...settings,
+      workspace: {
+        ...settings.workspace,
+        confirmBeforeClosingDirtyTabs: true,
+      },
+    };
+    let tabs: ReturnType<typeof useQueryTabs>["tabs"] = [];
+    let addTab!: ReturnType<typeof useQueryTabs>["addTab"];
+    let closeTab!: ReturnType<typeof useQueryTabs>["closeTab"];
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        NO_CONNECTIONS,
+        undefined,
+        "/tmp/project",
+        confirmSettings,
+        noopToast,
+        false,
+      );
+      tabs = r.tabs;
+      addTab = r.addTab;
+      closeTab = r.closeTab;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+    act(() => addTab({ title: "Scratch", query: "select 1;" }));
+
+    mockMessage.mockResolvedValueOnce("Save");
+    await act(async () => {
+      const closed = await closeTab(tabs[0]?.id ?? "");
+      expect(closed).toBe(true);
+    });
+
+    expect(mockPromptSaveQueryFile).toHaveBeenCalledWith("/tmp/project/Scratch.sql");
+    expect(mockWriteQueryFile).toHaveBeenCalledWith(
+      "/tmp/project/scratch.sql",
+      "select 1;",
+    );
+    expect(tabs).toHaveLength(0);
+
+    act(() => root.unmount());
+  });
+
+  it("closeTab closes a blank scratchpad without prompting", async () => {
+    const confirmSettings: AppSettings = {
+      ...settings,
+      workspace: {
+        ...settings.workspace,
+        confirmBeforeClosingDirtyTabs: true,
+      },
+    };
+    let tabs: ReturnType<typeof useQueryTabs>["tabs"] = [];
+    let addTab!: ReturnType<typeof useQueryTabs>["addTab"];
+    let closeTab!: ReturnType<typeof useQueryTabs>["closeTab"];
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        NO_CONNECTIONS,
+        undefined,
+        undefined,
+        confirmSettings,
+        noopToast,
+        false,
+      );
+      tabs = r.tabs;
+      addTab = r.addTab;
+      closeTab = r.closeTab;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+    act(() => addTab({ title: "Scratch", query: " \n\t " }));
+
+    await act(async () => {
+      const closed = await closeTab(tabs[0]?.id ?? "");
+      expect(closed).toBe(true);
+    });
+
+    expect(mockMessage).not.toHaveBeenCalled();
+    expect(tabs).toHaveLength(0);
 
     act(() => root.unmount());
   });

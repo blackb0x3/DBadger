@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type {
   AppSettings,
   AppToast,
@@ -33,8 +33,17 @@ export function useQueryTabs(
 ) {
   const [pendingEditorNavigationTarget, setPendingEditorNavigationTarget] =
     useState<EditorNavigationTarget | undefined>(undefined);
+  const closeTabRequestRef = useRef<
+    (tabId: string, options?: CloseTabOptions) => void
+  >(() => undefined);
   const clearPendingEditorNavigationTarget = useCallback(() => {
     setPendingEditorNavigationTarget(undefined);
+  }, []);
+  const handleLifecycleCloseTabRequest = useCallback((
+    tabId: string,
+    options?: CloseTabOptions,
+  ) => {
+    closeTabRequestRef.current(tabId, options);
   }, []);
   const lifecycle = useTabLifecycle(
     connections,
@@ -42,6 +51,7 @@ export function useQueryTabs(
     settings,
     isModalOpen,
     callbacks?.onRequestNewTab,
+    handleLifecycleCloseTabRequest,
   );
 
   const fileOps = useFileOperations(
@@ -76,6 +86,9 @@ export function useQueryTabs(
   ) => {
     return closeTabWithConfirm(tabId, (id) => closeLifecycleTab(id, options));
   }, [closeLifecycleTab, closeTabWithConfirm]);
+  closeTabRequestRef.current = (tabId, options) => {
+    void closeTab(tabId, options);
+  };
 
   return {
     tabs: lifecycle.tabs,

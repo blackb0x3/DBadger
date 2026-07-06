@@ -255,6 +255,12 @@ export function isQueryTabDirty(tab: QueryTab) {
   return isFileQueryTab(tab) && tab.query !== (tab.savedQuery ?? "");
 }
 
+export function shouldConfirmBeforeClosingQueryTab(tab: QueryTab) {
+  return isFileQueryTab(tab)
+    ? isQueryTabDirty(tab)
+    : tab.query.trim().length > 0;
+}
+
 export function databaseLabel(kind: DatabaseKind): string {
   switch (kind) {
     case "postgresql":
