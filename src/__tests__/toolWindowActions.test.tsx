@@ -16,7 +16,7 @@ describe("tool window actions", () => {
       <>
         {TOOL_WINDOW_REGISTRY.databaseSchemas.getActions?.({
           onOpenConnectionManager,
-        } as ToolWindowRenderContext)}
+        } as unknown as ToolWindowRenderContext)}
       </>,
     );
 

@@ -68,6 +68,7 @@ function renderWindow(overrides?: Partial<Parameters<typeof SearchResultsToolWin
     onReplaceAll: vi.fn(),
     onReplaceFile: vi.fn(),
     onReplaceMatch: vi.fn(),
+    onReplaceLine: vi.fn(),
     onCancel: vi.fn(),
     onOpenFile: vi.fn(),
     ...overrides,
@@ -88,22 +89,92 @@ describe("SearchResultsToolWindow", () => {
   it("routes a match-level replacement with the selected occurrence", () => {
     const { props } = renderWindow();
 
-    const firstMatchReplaceButton = screen.getByRole("button", {
-      name: "Replace single match at 1:8 in users.sql",
+    const firstMatchChip = screen.getByRole("button", {
+      name: "Replace match at 1:8 in users.sql",
     });
-    fireEvent.click(firstMatchReplaceButton);
+    fireEvent.click(firstMatchChip);
 
     expect(props.onReplaceFile).not.toHaveBeenCalled();
+    expect(props.onReplaceLine).not.toHaveBeenCalled();
     expect(props.onReplaceMatch).toHaveBeenCalledWith(
       "/tmp/project/users.sql",
       0,
     );
   });
 
+  it("renders separate inline chips for repeated matches on the same line", () => {
+    const repeatedLineState = searchState({
+      query: "id",
+      submittedQuery: "id",
+      replacement: "xx",
+      submittedReplacement: "xx",
+      totalMatchCount: 2,
+      files: [
+        {
+          path: "/tmp/project/users.sql",
+          relativePath: "users.sql",
+          content: "select id, id;",
+          replacementContent: "select xx, xx;",
+          replacementCount: 2,
+          matches: [
+            {
+              occurrenceIndex: 0,
+              lineNumber: 1,
+              column: 8,
+              lineText: "select id, id;",
+              matchText: "id",
+              replacementText: "xx",
+              replacementLineText: "select xx, xx;",
+            },
+            {
+              occurrenceIndex: 1,
+              lineNumber: 1,
+              column: 12,
+              lineText: "select id, id;",
+              matchText: "id",
+              replacementText: "xx",
+              replacementLineText: "select xx, xx;",
+            },
+          ],
+        },
+      ],
+    });
+    const { props } = renderWindow({ searchState: repeatedLineState });
+
+    expect(screen.getByRole("button", {
+      name: "Replace match at 1:8 in users.sql",
+    })).toBeDefined();
+    const secondMatchChip = screen.getByRole("button", {
+      name: "Replace match at 1:12 in users.sql",
+    });
+    fireEvent.click(secondMatchChip);
+
+    expect(props.onReplaceMatch).toHaveBeenCalledWith(
+      "/tmp/project/users.sql",
+      1,
+    );
+  });
+
+  it("routes a line-level replacement with the selected line", () => {
+    const { props } = renderWindow();
+
+    const firstLineReplaceButton = screen.getByRole("button", {
+      name: "Replace all matches on line 1 in users.sql",
+    });
+    fireEvent.click(firstLineReplaceButton);
+
+    expect(props.onReplaceMatch).not.toHaveBeenCalled();
+    expect(props.onReplaceFile).not.toHaveBeenCalled();
+    expect(props.onReplaceLine).toHaveBeenCalledWith(
+      "/tmp/project/users.sql",
+      1,
+    );
+  });
+
   it("opens match rows with their line and column target", () => {
     const { props } = renderWindow();
 
-    fireEvent.click(screen.getByText("1:8"));
+    fireEvent.click(screen.getAllByTitle("select users_id;")[0]!);
 
     expect(props.onOpenFile).toHaveBeenCalledWith("/tmp/project/users.sql", {
       lineNumber: 1,

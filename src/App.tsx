@@ -392,6 +392,7 @@ function App() {
     cancelSearch,
     applyReplacements,
     applyReplacement,
+    applyLineReplacement,
   } = useProjectSearch({
     project: activeProject,
     showHiddenFiles: settings.project.showHiddenFiles,
@@ -688,6 +689,9 @@ function App() {
       onReplaceMatch: (path, occurrenceIndex) => {
         void applyReplacement(path, occurrenceIndex);
       },
+      onReplaceLine: (path, lineNumber) => {
+        void applyLineReplacement(path, lineNumber);
+      },
       onCancel: cancelSearch,
       onOpenFile: handleSearchOpenFile,
     },
@@ -734,6 +738,7 @@ function App() {
     activeProject,
     applyReplacements,
     applyReplacement,
+    applyLineReplacement,
     projectTreeState,
     openProject,
     closeProject,

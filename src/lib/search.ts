@@ -36,6 +36,11 @@ export interface ProjectReplacementTarget {
   occurrenceIndex: number;
 }
 
+export interface ProjectLineReplacementTarget {
+  path: string;
+  lineNumber: number;
+}
+
 interface SearchRegexCompileSuccess {
   regex: RegExp;
 }
@@ -359,6 +364,92 @@ export async function applyProjectReplacement(
   return result;
 }
 
+export async function applyProjectLineReplacement(
+  files: ProjectSearchFileResult[],
+  target: ProjectLineReplacementTarget,
+  options?: {
+    openFiles?: OpenProjectFileSnapshot[];
+    onFileReplaced?: (path: string, content: string) => void;
+  },
+): Promise<ProjectReplacementApplyResult> {
+  const result: ProjectReplacementApplyResult = {
+    appliedFileCount: 0,
+    appliedReplacementCount: 0,
+    appliedFiles: [],
+    appliedFileContents: [],
+    dirtyFiles: [],
+    changedFiles: [],
+    failedFiles: [],
+  };
+  const file = files.find((candidate) => candidate.path === target.path);
+  const lineMatches = file?.matches.filter(
+    (candidate) => candidate.lineNumber === target.lineNumber,
+  ) ?? [];
+
+  if (!file || lineMatches.length === 0) {
+    return result;
+  }
+
+  const openFile = (options?.openFiles ?? []).find(
+    (candidate) => candidate.path === file.path,
+  );
+
+  if (openFile?.dirty) {
+    return {
+      ...result,
+      dirtyFiles: [file.path],
+    };
+  }
+
+  let currentContent: string;
+
+  try {
+    currentContent = await readTextFile(file.path);
+  } catch (error) {
+    result.failedFiles.push({
+      path: file.path,
+      message: extractApplyErrorMessage(error),
+    });
+    return result;
+  }
+
+  if (currentContent !== file.content) {
+    result.changedFiles.push(file.path);
+    return result;
+  }
+
+  const replacementContent = replaceLineInContent(file.content, lineMatches);
+
+  if (replacementContent === undefined) {
+    result.failedFiles.push({
+      path: file.path,
+      message: "Unable to replace the selected line from the current preview.",
+    });
+    return result;
+  }
+
+  try {
+    await writeTextFile(file.path, replacementContent);
+  } catch (error) {
+    result.failedFiles.push({
+      path: file.path,
+      message: extractApplyErrorMessage(error),
+    });
+    return result;
+  }
+
+  result.appliedFileCount = 1;
+  result.appliedReplacementCount = lineMatches.length;
+  result.appliedFiles.push(file.path);
+  result.appliedFileContents.push({
+    path: file.path,
+    content: replacementContent,
+  });
+  options?.onFileReplaced?.(file.path, replacementContent);
+
+  return result;
+}
+
 function buildProjectSearchFileResultWithRegex({
   rootPath,
   path,
@@ -545,6 +636,40 @@ function replaceSingleMatchInContent(
   }
 
   return `${content.slice(0, matchStart)}${match.replacementText}${content.slice(matchEnd)}`;
+}
+
+function replaceLineInContent(
+  content: string,
+  lineMatches: ProjectSearchMatch[],
+) {
+  const firstMatch = lineMatches[0];
+
+  if (
+    !firstMatch ||
+    firstMatch.replacementLineText === undefined ||
+    !lineMatches.every((match) =>
+      match.lineNumber === firstMatch.lineNumber &&
+      match.lineText === firstMatch.lineText &&
+      match.replacementLineText === firstMatch.replacementLineText,
+    )
+  ) {
+    return undefined;
+  }
+
+  const lineStarts = getLineStartOffsets(content);
+  const start = lineStarts[firstMatch.lineNumber - 1];
+
+  if (start === undefined) {
+    return undefined;
+  }
+
+  const end = start + firstMatch.lineText.length;
+
+  if (content.slice(start, end) !== firstMatch.lineText) {
+    return undefined;
+  }
+
+  return `${content.slice(0, start)}${firstMatch.replacementLineText}${content.slice(end)}`;
 }
 
 function getLineStartOffsets(content: string) {

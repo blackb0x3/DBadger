@@ -1,7 +1,11 @@
 import { useEffect, useRef } from "react";
 
 import type { ProjectSearchState } from "../hooks/useProjectSearch";
-import type { EditorNavigationTarget, WorkspaceProject } from "../types";
+import type {
+  EditorNavigationTarget,
+  ProjectSearchMatch,
+  WorkspaceProject,
+} from "../types";
 
 export interface SearchResultsToolWindowProps {
   project?: WorkspaceProject;
@@ -16,6 +20,7 @@ export interface SearchResultsToolWindowProps {
   onReplaceAll: () => void;
   onReplaceFile: (path: string) => void;
   onReplaceMatch: (path: string, occurrenceIndex: number) => void;
+  onReplaceLine: (path: string, lineNumber: number) => void;
   onCancel: () => void;
   onOpenFile: (path: string, target?: Omit<EditorNavigationTarget, "path">) => void;
 }
@@ -33,6 +38,7 @@ export function SearchResultsToolWindow({
   onReplaceAll,
   onReplaceFile,
   onReplaceMatch,
+  onReplaceLine,
   onCancel,
   onOpenFile,
 }: SearchResultsToolWindowProps) {
@@ -153,6 +159,7 @@ export function SearchResultsToolWindow({
           canReplace={canReplace}
           onReplaceFile={onReplaceFile}
           onReplaceMatch={onReplaceMatch}
+          onReplaceLine={onReplaceLine}
           onOpenFile={onOpenFile}
         />
       </div>
@@ -167,6 +174,7 @@ function SearchResultsBody({
   canReplace,
   onReplaceFile,
   onReplaceMatch,
+  onReplaceLine,
   onOpenFile,
 }: {
   project: WorkspaceProject;
@@ -175,6 +183,7 @@ function SearchResultsBody({
   canReplace: boolean;
   onReplaceFile: (path: string) => void;
   onReplaceMatch: (path: string, occurrenceIndex: number) => void;
+  onReplaceLine: (path: string, lineNumber: number) => void;
   onOpenFile: (path: string, target?: Omit<EditorNavigationTarget, "path">) => void;
 }) {
   if (searchState.running) {
@@ -316,57 +325,204 @@ function SearchResultsBody({
             </button>
           </header>
           <div className="divide-y divide-[color:var(--db-border-subtle)]">
-            {file.matches.map((match, index) => (
+            {groupMatchesByLine(file.matches).map((lineGroup) => (
               <div
-                key={`${file.path}:${match.lineNumber}:${match.column}:${index}`}
-                className="db-table-row flex w-full items-start gap-3 px-3 py-2 text-left transition hover:bg-[color:var(--db-surface-hover)]"
+                key={`${file.path}:${lineGroup.lineNumber}`}
+                className="db-table-row px-3 py-2 transition hover:bg-[color:var(--db-surface-hover)]"
               >
-                <button
-                  type="button"
-                  className="flex min-w-0 flex-1 items-start gap-3 text-left"
-                  onClick={() =>
-                    onOpenFile(file.path, {
-                      lineNumber: match.lineNumber,
-                      column: match.column,
-                    })
-                  }
-                >
-                  <span className="db-badge mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[10px] uppercase tracking-[0.14em]">
-                    {match.lineNumber}:{match.column}
-                  </span>
-                  <span className="min-w-0 flex-1 space-y-1">
-                    <span className="db-text-secondary block truncate font-mono text-xs">
-                      {match.lineText.trim() || "(blank line)"}
-                    </span>
-                    {match.replacementLineText !== undefined &&
-                    match.replacementLineText !== match.lineText ? (
+                <div className="flex w-full items-start gap-3">
+                  <button
+                    type="button"
+                    className="db-badge mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[10px] uppercase tracking-[0.14em] transition hover:text-[color:var(--db-text-primary)]"
+                    onClick={() =>
+                      onOpenFile(file.path, {
+                        lineNumber: lineGroup.lineNumber,
+                        column: lineGroup.matches[0]?.column ?? 1,
+                      })
+                    }
+                  >
+                    {lineGroup.lineNumber}
+                  </button>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div
+                      className="db-text-secondary block cursor-pointer truncate font-mono text-xs"
+                      title={lineGroup.lineText}
+                      onClick={() =>
+                        onOpenFile(file.path, {
+                          lineNumber: lineGroup.lineNumber,
+                          column: lineGroup.matches[0]?.column ?? 1,
+                        })
+                      }
+                    >
+                      {renderLineTextWithMatchChips({
+                        lineGroup,
+                        fileLabel: file.relativePath || file.path,
+                        canReplace,
+                        onReplaceMatch: (occurrenceIndex) =>
+                          onReplaceMatch(file.path, occurrenceIndex),
+                      })}
+                    </div>
+                    {lineGroup.replacementLineText !== undefined &&
+                    lineGroup.replacementLineText !== lineGroup.lineText ? (
                       <span className="db-text-primary block truncate font-mono text-xs">
-                        {match.replacementLineText.trim() || "(blank line)"}
+                        {lineGroup.replacementLineText.trim() || "(blank line)"}
                       </span>
                     ) : null}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className="db-button-secondary db-button-compact shrink-0"
-                  disabled={!canReplace || match.occurrenceIndex === undefined}
-                  aria-label={`Replace single match at ${match.lineNumber}:${match.column} in ${
-                    file.relativePath || file.path
-                  }`}
-                  title="Replace only this match"
-                  onClick={() => {
-                    if (match.occurrenceIndex !== undefined) {
-                      onReplaceMatch(file.path, match.occurrenceIndex);
-                    }
-                  }}
-                >
-                  Replace One
-                </button>
+                  </div>
+                  <button
+                    type="button"
+                    className="db-button-secondary db-button-compact shrink-0"
+                    disabled={!canReplace || lineGroup.replacementLineText === undefined}
+                    aria-label={`Replace all matches on line ${lineGroup.lineNumber} in ${
+                      file.relativePath || file.path
+                    }`}
+                    title={`Replace all matches on line ${lineGroup.lineNumber}`}
+                    onClick={() => onReplaceLine(file.path, lineGroup.lineNumber)}
+                  >
+                    Replace Line {lineGroup.lineNumber}
+                  </button>
+                </div>
               </div>
             ))}
           </div>
         </article>
       ))}
     </div>
+  );
+}
+
+interface SearchMatchLineGroup {
+  lineNumber: number;
+  lineText: string;
+  replacementLineText?: string;
+  matches: ProjectSearchMatch[];
+}
+
+function groupMatchesByLine(matches: ProjectSearchMatch[]) {
+  const groups: SearchMatchLineGroup[] = [];
+  const groupsByLine = new Map<number, SearchMatchLineGroup>();
+
+  for (const match of matches) {
+    let group = groupsByLine.get(match.lineNumber);
+
+    if (!group) {
+      group = {
+        lineNumber: match.lineNumber,
+        lineText: match.lineText,
+        replacementLineText: match.replacementLineText,
+        matches: [],
+      };
+      groupsByLine.set(match.lineNumber, group);
+      groups.push(group);
+    }
+
+    group.matches.push(match);
+  }
+
+  return groups;
+}
+
+function renderLineTextWithMatchChips({
+  lineGroup,
+  fileLabel,
+  canReplace,
+  onReplaceMatch,
+}: {
+  lineGroup: SearchMatchLineGroup;
+  fileLabel: string;
+  canReplace: boolean;
+  onReplaceMatch: (occurrenceIndex: number) => void;
+}) {
+  if (lineGroup.lineText.length === 0) {
+    return lineGroup.matches.map((match, index) =>
+      renderMatchChip({
+        match,
+        index,
+        label: "match",
+        fileLabel,
+        canReplace,
+        onReplaceMatch,
+      }),
+    );
+  }
+
+  const segments = [];
+  const matches = [...lineGroup.matches].sort((left, right) =>
+    left.column - right.column ||
+    (left.occurrenceIndex ?? 0) - (right.occurrenceIndex ?? 0),
+  );
+  let cursor = 0;
+
+  for (let index = 0; index < matches.length; index += 1) {
+    const match = matches[index]!;
+    const matchText = match.matchText ?? "";
+    const start = Math.max(
+      cursor,
+      Math.min(lineGroup.lineText.length, match.column - 1),
+    );
+
+    if (start > cursor) {
+      segments.push(lineGroup.lineText.slice(cursor, start));
+    }
+
+    segments.push(
+      renderMatchChip({
+        match,
+        index,
+        label: matchText || "match",
+        fileLabel,
+        canReplace,
+        onReplaceMatch,
+      }),
+    );
+
+    cursor = matchText.length > 0
+      ? Math.min(lineGroup.lineText.length, start + matchText.length)
+      : start;
+  }
+
+  if (cursor < lineGroup.lineText.length) {
+    segments.push(lineGroup.lineText.slice(cursor));
+  }
+
+  return segments;
+}
+
+function renderMatchChip({
+  match,
+  index,
+  label,
+  fileLabel,
+  canReplace,
+  onReplaceMatch,
+}: {
+  match: ProjectSearchMatch;
+  index: number;
+  label: string;
+  fileLabel: string;
+  canReplace: boolean;
+  onReplaceMatch: (occurrenceIndex: number) => void;
+}) {
+  return (
+    <button
+      key={`${match.lineNumber}:${match.column}:${match.occurrenceIndex ?? "unknown"}`}
+      type="button"
+      className="mx-0.5 inline-flex max-w-40 items-baseline gap-1 rounded border border-[color:var(--db-accent-border)] bg-[color:var(--db-accent-soft-bg)] px-1 py-0 align-baseline text-[11px] font-semibold text-[color:var(--db-accent-text)] transition hover:bg-[color:var(--db-accent-muted-bg)] hover:text-[color:var(--db-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--db-accent-border)] disabled:opacity-45"
+      disabled={!canReplace || match.occurrenceIndex === undefined}
+      aria-label={`Replace match at ${match.lineNumber}:${match.column} in ${fileLabel}`}
+      title={`Replace match at ${match.lineNumber}:${match.column}`}
+      onClick={(event) => {
+        event.stopPropagation();
+
+        if (match.occurrenceIndex !== undefined) {
+          onReplaceMatch(match.occurrenceIndex);
+        }
+      }}
+    >
+      <span className="text-[9px] font-bold text-[color:var(--db-text-muted)]">
+        {index + 1}
+      </span>
+      <span className="min-w-0 truncate">{label}</span>
+    </button>
   );
 }

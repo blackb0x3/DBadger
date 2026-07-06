@@ -127,6 +127,43 @@ describe("useProjectSearch", () => {
     expect(result.current.searchState.files[0]?.matches).toHaveLength(1);
   });
 
+  it("removes all replaced matches on a selected line from the current results", async () => {
+    mockReadTextFile.mockResolvedValue("select id, id;\nselect id;");
+    const { result } = renderHook(() =>
+      useProjectSearch({
+        project: { rootPath: "/tmp/project", name: "project" },
+        showHiddenFiles: true,
+        fileFilterMode: "all",
+        autoRefresh: false,
+      }),
+    );
+
+    act(() => {
+      result.current.setSearchQuery("id");
+      result.current.setSearchReplacement("xx");
+    });
+
+    await act(async () => {
+      await result.current.runSearch();
+    });
+
+    await act(async () => {
+      await result.current.applyLineReplacement("/tmp/project/users.sql", 1);
+    });
+
+    expect(mockWriteTextFile).toHaveBeenCalledWith(
+      "/tmp/project/users.sql",
+      "select xx, xx;\nselect id;",
+    );
+    expect(result.current.searchState.totalMatchCount).toBe(1);
+    expect(result.current.searchState.matchedFileCount).toBe(1);
+    expect(result.current.searchState.files[0]?.content).toBe(
+      "select xx, xx;\nselect id;",
+    );
+    expect(result.current.searchState.files[0]?.matches).toHaveLength(1);
+    expect(result.current.searchState.applyResult?.appliedReplacementCount).toBe(2);
+  });
+
   it("removes the file from results when its last match is replaced", async () => {
     mockReadTextFile.mockResolvedValue("select users_id;");
     const { result } = renderHook(() =>

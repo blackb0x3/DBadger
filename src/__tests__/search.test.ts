@@ -12,6 +12,7 @@ vi.mock("../lib/projectFiles", () => ({
 import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { readProjectEntries } from "../lib/projectFiles";
 import {
+  applyProjectLineReplacement,
   applyProjectReplacement,
   applyProjectReplacements,
   findSearchMatches,
@@ -419,6 +420,94 @@ describe("searchProjectFiles", () => {
       "/tmp/project/queries.sql",
       "select id, identifier, id;",
     );
+  });
+
+  it("applies all selected line replacements without changing other lines", async () => {
+    mockReadProjectEntries.mockResolvedValue([
+      { name: "queries.sql", path: "/tmp/project/queries.sql", kind: "file" },
+    ]);
+    mockReadTextFile.mockResolvedValue("select id, id;\nselect id;");
+
+    const summary = await searchProjectFiles("/tmp/project", "id", {
+      replacement: "identifier",
+      showHiddenFiles: true,
+      fileFilterMode: "all",
+    });
+
+    const result = await applyProjectLineReplacement(summary.files, {
+      path: "/tmp/project/queries.sql",
+      lineNumber: 1,
+    });
+
+    expect(result).toMatchObject({
+      appliedFileCount: 1,
+      appliedReplacementCount: 2,
+      appliedFiles: ["/tmp/project/queries.sql"],
+      dirtyFiles: [],
+      changedFiles: [],
+      failedFiles: [],
+    });
+    expect(mockWriteTextFile).toHaveBeenCalledWith(
+      "/tmp/project/queries.sql",
+      "select identifier, identifier;\nselect id;",
+    );
+  });
+
+  it("blocks a selected line replacement when its open file tab is dirty", async () => {
+    mockReadProjectEntries.mockResolvedValue([
+      { name: "queries.sql", path: "/tmp/project/queries.sql", kind: "file" },
+    ]);
+    mockReadTextFile.mockResolvedValue("select id, id;");
+
+    const summary = await searchProjectFiles("/tmp/project", "id", {
+      replacement: "identifier",
+      showHiddenFiles: true,
+      fileFilterMode: "all",
+    });
+    const result = await applyProjectLineReplacement(
+      summary.files,
+      {
+        path: "/tmp/project/queries.sql",
+        lineNumber: 1,
+      },
+      {
+        openFiles: [{ path: "/tmp/project/queries.sql", dirty: true }],
+      },
+    );
+
+    expect(result).toMatchObject({
+      appliedFileCount: 0,
+      appliedReplacementCount: 0,
+      dirtyFiles: ["/tmp/project/queries.sql"],
+    });
+    expect(mockWriteTextFile).not.toHaveBeenCalled();
+  });
+
+  it("skips a selected line replacement when the file changed after preview", async () => {
+    mockReadProjectEntries.mockResolvedValue([
+      { name: "queries.sql", path: "/tmp/project/queries.sql", kind: "file" },
+    ]);
+    mockReadTextFile.mockResolvedValueOnce("select id, id;");
+
+    const summary = await searchProjectFiles("/tmp/project", "id", {
+      replacement: "identifier",
+      showHiddenFiles: true,
+      fileFilterMode: "all",
+    });
+
+    mockReadTextFile.mockResolvedValueOnce("select user_id, id;");
+
+    const result = await applyProjectLineReplacement(summary.files, {
+      path: "/tmp/project/queries.sql",
+      lineNumber: 1,
+    });
+
+    expect(result).toMatchObject({
+      appliedFileCount: 0,
+      appliedReplacementCount: 0,
+      changedFiles: ["/tmp/project/queries.sql"],
+    });
+    expect(mockWriteTextFile).not.toHaveBeenCalled();
   });
 
   it("blocks a selected replacement when its open file tab is dirty", async () => {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
+  applyProjectLineReplacement,
   applyProjectReplacement,
   applyProjectReplacements,
   buildProjectSearchFileResult,
@@ -399,6 +400,107 @@ export function useProjectSearch(options: {
     state.submittedReplacement,
   ]);
 
+  const applyLineReplacement = useCallback(async (
+    path: string,
+    lineNumber: number,
+  ) => {
+    if (state.running || state.applying) {
+      return;
+    }
+
+    if (
+      state.query.trim() !== state.submittedQuery ||
+      state.replacement !== state.submittedReplacement ||
+      state.caseSensitive !== state.submittedCaseSensitive
+    ) {
+      setState((current) => ({
+        ...current,
+        error: "Run Find before replacing with the current values.",
+      }));
+      return;
+    }
+
+    if (!state.files.some((file) =>
+      file.path === path &&
+      file.matches.some((match) => match.lineNumber === lineNumber),
+    )) {
+      return;
+    }
+
+    setState((current) => ({
+      ...current,
+      applying: true,
+      applyResult: undefined,
+      error: undefined,
+    }));
+
+    try {
+      const applyResult = await applyProjectLineReplacement(
+        state.files,
+        { path, lineNumber },
+        {
+          openFiles: options.openFiles,
+          onFileReplaced: options.onFileReplaced,
+        },
+      );
+      const appliedContent = applyResult.appliedFileContents.find(
+        (file) => file.path === path,
+      );
+      const nextFiles = state.files.flatMap((file) => {
+        if (!appliedContent || file.path !== path || !options.project) {
+          return [file];
+        }
+
+        const nextFile = buildProjectSearchFileResult(
+          options.project.rootPath,
+          file.path,
+          appliedContent.content,
+          state.submittedQuery,
+          {
+            caseSensitive: state.submittedCaseSensitive,
+            replacement: state.submittedReplacement,
+          },
+        );
+
+        return nextFile ? [nextFile] : [];
+      });
+      const nextTotalMatchCount = nextFiles.reduce(
+        (total, file) => total + file.matches.length,
+        0,
+      );
+
+      setState((current) => ({
+        ...current,
+        applying: false,
+        files: nextFiles,
+        matchedFileCount: nextFiles.length,
+        totalMatchCount: nextTotalMatchCount,
+        applyResult,
+        error: undefined,
+      }));
+    } catch (error) {
+      setState((current) => ({
+        ...current,
+        applying: false,
+        applyResult: undefined,
+        error: extractErrorMessage(error),
+      }));
+    }
+  }, [
+    options.onFileReplaced,
+    options.openFiles,
+    options.project,
+    state.applying,
+    state.caseSensitive,
+    state.files,
+    state.query,
+    state.replacement,
+    state.running,
+    state.submittedCaseSensitive,
+    state.submittedQuery,
+    state.submittedReplacement,
+  ]);
+
   return {
     searchState: state,
     setSearchQuery: setQuery,
@@ -409,5 +511,6 @@ export function useProjectSearch(options: {
     cancelSearch,
     applyReplacements,
     applyReplacement,
+    applyLineReplacement,
   };
 }
