@@ -122,6 +122,9 @@ describe("fetchCompletionEntities — PostgreSQL (target database filter)", () =
     expect(labels).toContain("orders");
     expect(labels).toContain("active_users");
     expect(labels).toContain("id");
+    expect(entities.find((e) => e.label === "id")?.qualifier).toBe(
+      "public.users",
+    );
     // "other" database should not have been traversed
     expect(labels).not.toContain("other");
   });
@@ -201,6 +204,9 @@ describe("fetchCompletionEntities — MongoDB", () => {
     expect(
       entities.find((entity) => entity.label === "customer.email")?.parentLabel,
     ).toBe("orders");
+    expect(
+      entities.find((entity) => entity.label === "customer.email")?.qualifier,
+    ).toBe("orders");
   });
 });
 
@@ -233,6 +239,8 @@ describe("fetchCompletionEntities — Neo4j (leaf nodes at root level)", () => {
     expect(labels).toContain("KNOWS");
     expect(labels).toContain("name");
     expect(labels).toContain("since");
+    expect(entities.find((e) => e.label === "name")?.qualifier).toBe("Person");
+    expect(entities.find((e) => e.label === "since")?.qualifier).toBe("KNOWS");
   });
 });
 

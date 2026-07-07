@@ -10,6 +10,7 @@ export interface CompletionEntity {
   detail: string;
   path: string[];
   parentLabel?: string;
+  qualifier?: string;
   meta?: Record<string, string> | null;
 }
 
@@ -211,8 +212,28 @@ function toCompletionEntity(node: SchemaNode): CompletionEntity {
     path: node.path,
     parentLabel:
       node.path.length >= 2 ? node.path[node.path.length - 2] : undefined,
+    qualifier: completionQualifier(node),
     meta: node.meta,
   };
+}
+
+function completionQualifier(node: SchemaNode): string | undefined {
+  if (node.path.length < 2) {
+    return undefined;
+  }
+
+  if (node.kind === "column") {
+    const ownerPath = node.path.slice(0, -1);
+    return ownerPath.length >= 2
+      ? ownerPath.slice(-2).join(".")
+      : ownerPath[0];
+  }
+
+  if (node.kind === "field" || node.kind === "property") {
+    return node.path[node.path.length - 2];
+  }
+
+  return undefined;
 }
 
 function completionDetail(node: SchemaNode): string {

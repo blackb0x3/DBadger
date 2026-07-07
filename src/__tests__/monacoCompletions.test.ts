@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import type { CompletionEntity } from "../lib/completions";
 import {
+  buildCompletionSuggestionLabel,
   buildMonacoThemeData,
   filterCypherCompletionEntities,
   filterSqlCompletionEntities,
   getQualifiedCompletionParent,
+  getSqlCompletionContext,
 } from "../lib/monaco";
 import { APP_THEME_ATTRIBUTE } from "../lib/appearance";
 
@@ -13,14 +15,28 @@ function entity(
   label: string,
   kind: CompletionEntity["kind"],
   parentLabel?: string,
+  qualifier?: string,
+  path?: string[],
 ): CompletionEntity {
   return {
     label,
     kind,
     detail: kind,
-    path: parentLabel ? [parentLabel, label] : [label],
+    path: path ?? (parentLabel ? [parentLabel, label] : [label]),
     parentLabel,
+    qualifier,
   };
+}
+
+function labelsForSqlContext(
+  entities: CompletionEntity[],
+  sqlPrefix: string,
+  sqlDocument = sqlPrefix,
+): string[] {
+  return filterSqlCompletionEntities(
+    entities,
+    getSqlCompletionContext(sqlPrefix, sqlDocument),
+  ).map((item) => item.label);
 }
 
 describe("Monaco completion helpers", () => {
@@ -114,6 +130,127 @@ describe("Monaco completion helpers", () => {
     ).toEqual(["id"]);
   });
 
+  it("resolves SQL table aliases for qualified column completions", () => {
+    const entities = [
+      entity("Orders", "table"),
+      entity("Id", "column", "Orders"),
+      entity("Created", "column", "Orders"),
+      entity("Email", "column", "Customers"),
+    ];
+
+    expect(
+      labelsForSqlContext(
+        entities,
+        "SELECT TOP 1 o.Id FROM Orders o ORDER BY o.",
+      ),
+    ).toEqual(["Id", "Created"]);
+  });
+
+  it("falls back to all SQL columns for unresolved aliases typed before FROM", () => {
+    const entities = [
+      entity("Orders", "table"),
+      entity("Id", "column", "Orders", "dbo.Orders"),
+      entity("Created", "column", "Orders", "dbo.Orders"),
+      entity("Email", "column", "Customers", "dbo.Customers"),
+    ];
+
+    expect(labelsForSqlContext(entities, "SELECT TOP 1 o.")).toEqual([
+      "Id",
+      "Created",
+      "Email",
+    ]);
+  });
+
+  it("resolves SQL aliases declared after the completion cursor", () => {
+    const entities = [
+      entity("Orders", "table"),
+      entity("Id", "column", "Orders"),
+      entity("Created", "column", "Orders"),
+      entity("Email", "column", "Customers"),
+    ];
+
+    expect(
+      labelsForSqlContext(
+        entities,
+        "SELECT TOP 1 o.",
+        "SELECT TOP 1 o. FROM Orders o ORDER BY o.Created DESC",
+      ),
+    ).toEqual(["Id", "Created"]);
+  });
+
+  it("resolves independent SQL join aliases", () => {
+    const entities = [
+      entity("Orders", "table"),
+      entity("CustomerId", "column", "Orders"),
+      entity("Customers", "table"),
+      entity("Id", "column", "Customers"),
+      entity("Name", "column", "Customers"),
+    ];
+
+    expect(
+      labelsForSqlContext(
+        entities,
+        "SELECT * FROM Orders o JOIN Customers c ON c.Id = o.CustomerId WHERE c.",
+      ),
+    ).toEqual(["Id", "Name"]);
+  });
+
+  it("uses multipart SQL alias sources to prefer schema-qualified matches", () => {
+    const entities = [
+      entity("Id", "column", "Orders", "public.Orders", [
+        "app",
+        "public",
+        "Orders",
+        "Id",
+      ]),
+      entity("Id", "column", "Orders", "dbo.Orders", [
+        "app",
+        "dbo",
+        "Orders",
+        "Id",
+      ]),
+      entity("Created", "column", "Orders", "dbo.Orders", [
+        "app",
+        "dbo",
+        "Orders",
+        "Created",
+      ]),
+    ];
+
+    expect(
+      labelsForSqlContext(entities, "SELECT * FROM dbo.Orders AS o WHERE o."),
+    ).toEqual(["Id", "Created"]);
+  });
+
+  it("does not treat SQL clause keywords as table aliases", () => {
+    const entities = [
+      entity("Id", "column", "Orders"),
+      entity("Created", "column", "Orders"),
+    ];
+
+    expect(
+      labelsForSqlContext(entities, "SELECT * FROM Orders ORDER."),
+    ).toEqual([]);
+  });
+
+  it("uses explicit CTE column lists for SQL alias completions", () => {
+    expect(
+      labelsForSqlContext(
+        [],
+        "WITH recent (Id, Created) AS (SELECT Id, Created FROM Orders) SELECT * FROM recent r WHERE r.",
+      ),
+    ).toEqual(["Id", "Created"]);
+  });
+
+  it("infers simple CTE columns for SQL alias completions", () => {
+    expect(
+      labelsForSqlContext(
+        [],
+        "WITH recent AS (SELECT o.Id AS OrderId FROM Orders o) SELECT * FROM recent r WHERE r.",
+      ),
+    ).toEqual(["OrderId"]);
+  });
+
   it("keeps SQL object and standalone column suggestions outside qualified contexts", () => {
     const entities = [
       entity("Orders", "table"),
@@ -136,5 +273,22 @@ describe("Monaco completion helpers", () => {
     expect(
       filterCypherCompletionEntities(entities, "n").map((item) => item.label),
     ).toEqual(["name"]);
+  });
+
+  it("builds structured labels for qualified field suggestions", () => {
+    expect(
+      buildCompletionSuggestionLabel(
+        entity("id", "column", "Orders", "public.Orders"),
+      ),
+    ).toEqual({
+      label: "id",
+      description: "public.Orders",
+    });
+  });
+
+  it("keeps unqualified suggestion labels as plain strings", () => {
+    expect(buildCompletionSuggestionLabel(entity("Orders", "table"))).toBe(
+      "Orders",
+    );
   });
 });
