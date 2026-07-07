@@ -2,7 +2,7 @@ import Editor, { type BeforeMount, type OnMount } from "@monaco-editor/react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import type { editor } from "monaco-editor";
 import type { IconType } from "react-icons";
-import { LuFileCode, LuNotebookTabs, LuX } from "react-icons/lu";
+import { LuFileCode, LuNotebookTabs, LuPlus, LuX } from "react-icons/lu";
 import { SiMongodb, SiMysql, SiNeo4J, SiPostgresql, SiSqlite } from "react-icons/si";
 import { VscAzure } from "react-icons/vsc";
 import { useCompletionPrewarm } from "../hooks/useCompletionPrewarm";
@@ -483,12 +483,12 @@ export const QueryTabs = memo(function QueryTabs({
           </div>
           <button
             type="button"
-            className="db-tab shrink-0"
+            className="db-tab db-tab-add shrink-0"
             onClick={onAddTab}
             aria-label="New tab"
             title="New tab"
           >
-            +
+            <LuPlus className="h-5 w-5" aria-hidden="true" focusable="false" />
           </button>
           <span className="db-text-muted hidden shrink-0 text-[10px] uppercase tracking-[0.16em] xl:inline">
             {activeTab

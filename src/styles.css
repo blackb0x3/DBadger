@@ -624,6 +624,13 @@ button:disabled {
   color: var(--db-text-primary);
 }
 
+.db-tab-add {
+  width: 2.25rem;
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0;
+}
+
 .db-tab-active,
 .db-menubar-tab-active {
   border-color: color-mix(in srgb, var(--db-accent) 24%, transparent);
