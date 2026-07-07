@@ -28,11 +28,12 @@ Rust `log` facade through `tauri-plugin-log` and are written to stdout and the
 app log directory.
 
 Logs must not include passwords, client secrets, tokens, private keys, full
-MongoDB connection strings, full Neo4j URIs, raw query text, file contents,
-replacement text, or other credential/content payloads. Prefer safe connection
-metadata such as connection id/name/kind, endpoint, database, auth mode, row
-limit, query length, result-set count, row counts, elapsed time, selected format,
-command id, and tool-window id/side/modal id/width/position/size.
+MySQL/MariaDB connection URLs, full MongoDB connection strings, full Neo4j URIs,
+raw query text, file contents, replacement text, or other credential/content
+payloads. Prefer safe connection metadata such as connection id/name/kind,
+endpoint, database, auth mode, row limit, query length, result-set count, row
+counts, elapsed time, selected format, command id, and tool-window
+id/side/modal id/width/position/size.
 
 ## Dependency advisories
 

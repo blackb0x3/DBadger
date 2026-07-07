@@ -16,6 +16,7 @@ A desktop query workbench for SQL, document, and graph databases. DBadger lets y
 | Database    | Engine             | Query language | Notes                                           |
 |-------------|--------------------|-----------------|-------------------------------------------------|
 | PostgreSQL  | sqlx               | SQL             | SSL support                                     |
+| MySQL / MariaDB | sqlx           | SQL             | SSL mode support                               |
 | SQLite      | sqlx               | SQL             | File-based; open any `.db` / `.sqlite` file     |
 | MongoDB     | mongodb            | JSON commands   | Extended JSON command documents                  |
 | Neo4j       | neo4rs             | Cypher          | Graph result visualisation included             |
@@ -165,7 +166,7 @@ DBadger/
 │   └── lib/               # Shared utilities, command registry, IPC wrappers
 ├── src-tauri/
 │   ├── src/
-│   │   ├── database/      # Per-engine adapters (PostgreSQL, SQLite, MongoDB, Neo4j, Azure SQL)
+│   │   ├── database/      # Per-engine adapters (PostgreSQL, MySQL/MariaDB, SQLite, MongoDB, Neo4j, Azure SQL)
 │   │   └── lib.rs         # Tauri IPC command handlers
 │   ├── Cargo.toml
 │   └── tauri.conf.json

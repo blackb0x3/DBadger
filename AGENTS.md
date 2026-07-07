@@ -93,7 +93,7 @@ Backend layout:
   types:
   - `mod.rs` for adapter selection, shared adapter traits/helpers, and
     cross-engine connection-pool invalidation.
-  - `sql.rs` for SQL/shared SQLite/PostgreSQL behavior.
+  - `sql.rs` for SQL/shared PostgreSQL, MySQL/MariaDB, and SQLite behavior.
   - `azure_sql.rs` for Azure SQL / SQL Server behavior.
   - `mongo.rs` for MongoDB behavior.
   - `neo4j.rs` for Neo4j behavior.
@@ -186,7 +186,8 @@ do not replace this with broad hidden-file access without a security review.
 
 Connection storage is separate from settings in the app config
 `dbadger/connections.json` store (`src/lib/connections.ts`, version 1). Preserve
-legacy Azure SQL connection normalization when changing connection shapes.
+legacy Azure SQL connection normalization and MySQL SSL mode defaults when
+changing connection shapes.
 
 ### Preserve tool-window layout semantics
 

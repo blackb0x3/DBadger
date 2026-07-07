@@ -2,7 +2,7 @@
 
 DBadger query tabs use the native query language for most engines:
 
-- PostgreSQL, SQLite, and Azure SQL use SQL.
+- PostgreSQL, MySQL/MariaDB, SQLite, and Azure SQL use SQL.
 - Neo4j uses Cypher.
 - MongoDB uses DBadger JSON command documents described below.
 
@@ -31,7 +31,21 @@ Rules:
   become numbers, booleans become booleans, JSON variables become JSON objects or
   arrays, and null variables become null.
 
-Example:
+SQL tabs use named placeholders in query text. DBadger rewrites them to the
+driver's bind-marker syntax before execution:
+
+| Engine | Placeholder in editor | Driver bind markers |
+|--------|-----------------------|---------------------|
+| PostgreSQL | `:name` | `$1`, `$2`, ... |
+| MySQL / MariaDB | `:name` | `?`, one bind per occurrence |
+| SQLite | `:name` | `?1`, `?2`, ... |
+| Azure SQL | `@name` | `@P1`, `@P2`, ... |
+
+Repeated PostgreSQL, SQLite, and Azure SQL placeholder names reuse the same
+bound value. MySQL/MariaDB receives a separate positional bind for each
+occurrence because the driver marker is positional-only.
+
+MongoDB example:
 
 ```json
 {

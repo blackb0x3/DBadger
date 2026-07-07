@@ -3,8 +3,8 @@
 Date: 2026-07-04
 
 This report covers the latest completed alpha-readiness checks on `main`
-through commit `392c1a2`. Later commits through `a86d66c` are not covered by
-this readiness pass and need a fresh local gate plus release dry run before any
+through commit `392c1a2`. Commits after `392c1a2` are not covered by this
+readiness pass and need a fresh local gate plus release dry run before any
 public alpha publication. Version numbers remain aligned at `0.1.0` in
 `package.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json`.
 
