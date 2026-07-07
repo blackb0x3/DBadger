@@ -47,6 +47,7 @@ export interface AppCommandContext {
   recentProjects: RecentProjectEntry[];
   settings: AppSettings;
   isQueryRunning: boolean;
+  canRunQuery: boolean;
   editor: EditorCommandBridge | null;
   results: ResultsCommandBridge | null;
   toolWindows: Record<ToolWindowId, ToolWindowCommandState>;

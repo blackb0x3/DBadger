@@ -163,6 +163,14 @@ const settings: AppSettings = {
   activeProjectRootPath: undefined,
 };
 
+const activeNewTabSettings: AppSettings = {
+  ...settings,
+  workspace: {
+    ...settings.workspace,
+    defaultNewTabConnectionMode: "active",
+  },
+};
+
 /** Stable empty connections array — reused across tests to avoid reference churn. */
 const NO_CONNECTIONS: ConnectionConfig[] = [];
 
@@ -1087,13 +1095,6 @@ describe("useQueryTabs", () => {
   });
 
   it("runQuery uses the latest workspace when called from a stale handler", async () => {
-    const activeConnectionSettings: AppSettings = {
-      ...settings,
-      workspace: {
-        ...settings.workspace,
-        defaultNewTabConnectionMode: "active",
-      },
-    };
     vi.mocked(invokeExecuteQuery).mockResolvedValue(makeTableResult(1));
 
     let activeTabId: string | undefined = undefined;
@@ -1106,7 +1107,7 @@ describe("useQueryTabs", () => {
         postgresConnections,
         "conn-1",
         undefined,
-        activeConnectionSettings,
+        activeNewTabSettings,
         noopToast,
         false,
       );
@@ -1132,12 +1133,53 @@ describe("useQueryTabs", () => {
     expect(invokeExecuteQuery).toHaveBeenCalledWith(
       postgresConnections[0],
       "SELECT 1",
-      activeConnectionSettings.results.rowLimit,
+      activeNewTabSettings.results.rowLimit,
       tabId,
       undefined,
     );
     expect(activeWorkspaceTab?.execution.result).toEqual(makeTableResult(1));
     expect(activeWorkspaceTab?.resultsUi.activeViewId).toBe("result-1");
+
+    act(() => root.unmount());
+  });
+
+  it("runQuery blocks a tab with no connection even when an active connection exists", async () => {
+    vi.mocked(invokeExecuteQuery).mockResolvedValue(makeTableResult(1));
+
+    let activeWorkspaceTab: QueryWorkspaceTab | undefined;
+    let activeTabId: string | undefined = undefined;
+    let addTab!: () => void;
+    let runQuery!: (tabId: string, q: string) => Promise<void>;
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        postgresConnections,
+        "conn-1",
+        undefined,
+        settings,
+        noopToast,
+        false,
+      );
+      activeWorkspaceTab = r.activeWorkspaceTab;
+      activeTabId = r.activeTabId;
+      addTab = r.addTab;
+      runQuery = r.runQuery;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+
+    act(() => addTab());
+
+    await act(async () => {
+      await runQuery(activeTabId ?? "", "SELECT 1");
+    });
+
+    expect(invokeExecuteQuery).not.toHaveBeenCalled();
+    expect(activeWorkspaceTab?.execution.error).toBe(
+      "Select a connection before running a query.",
+    );
 
     act(() => root.unmount());
   });
@@ -1154,7 +1196,7 @@ describe("useQueryTabs", () => {
         postgresConnections,
         "conn-1",
         undefined,
-        settings,
+        activeNewTabSettings,
         noopToast,
         false,
         undefined,
@@ -1205,7 +1247,7 @@ describe("useQueryTabs", () => {
         sqliteConnections,
         "sqlite-1",
         undefined,
-        settings,
+        activeNewTabSettings,
         noopToast,
         false,
         undefined,
@@ -1256,7 +1298,7 @@ describe("useQueryTabs", () => {
         postgresConnections,
         "conn-1",
         undefined,
-        settings,
+        activeNewTabSettings,
         noopToast,
         false,
         undefined,
@@ -1302,7 +1344,7 @@ describe("useQueryTabs", () => {
         azureSqlConnections,
         "azure-1",
         undefined,
-        settings,
+        activeNewTabSettings,
         noopToast,
         false,
         undefined,
@@ -1353,7 +1395,7 @@ describe("useQueryTabs", () => {
         azureSqlConnections,
         "azure-1",
         undefined,
-        settings,
+        activeNewTabSettings,
         noopToast,
         false,
         undefined,
@@ -1403,7 +1445,7 @@ describe("useQueryTabs", () => {
         azureSqlConnections,
         "azure-1",
         undefined,
-        settings,
+        activeNewTabSettings,
         noopToast,
         false,
         undefined,
@@ -1451,7 +1493,7 @@ describe("useQueryTabs", () => {
         postgresConnections,
         "conn-1",
         undefined,
-        settings,
+        activeNewTabSettings,
         noopToast,
         false,
       );
@@ -1493,7 +1535,7 @@ describe("useQueryTabs", () => {
         postgresConnections,
         "conn-1",
         undefined,
-        settings,
+        activeNewTabSettings,
         noopToast,
         false,
         { onQueryHistoryEntry },
@@ -1544,9 +1586,9 @@ describe("useQueryTabs", () => {
         "conn-1",
         undefined,
         {
-          ...settings,
+          ...activeNewTabSettings,
           queryHistory: {
-            ...settings.queryHistory,
+            ...activeNewTabSettings.queryHistory,
             enabled: false,
           },
         },
@@ -1590,7 +1632,7 @@ describe("useQueryTabs", () => {
         postgresConnections,
         "conn-1",
         undefined,
-        settings,
+        activeNewTabSettings,
         noopToast,
         false,
         { onQueryHistoryEntry },
@@ -1646,7 +1688,7 @@ describe("useQueryTabs", () => {
         postgresConnections,
         "conn-1",
         undefined,
-        settings,
+        activeNewTabSettings,
         noopToast,
         false,
       );
@@ -1708,7 +1750,7 @@ describe("useQueryTabs", () => {
         postgresConnections,
         "conn-1",
         undefined,
-        settings,
+        activeNewTabSettings,
         noopToast,
         false,
       );
@@ -1778,7 +1820,7 @@ describe("useQueryTabs", () => {
         postgresConnections,
         "conn-1",
         undefined,
-        settings,
+        activeNewTabSettings,
         noopToast,
         false,
       );
@@ -1834,7 +1876,7 @@ describe("useQueryTabs", () => {
         postgresConnections,
         "conn-1",
         undefined,
-        settings,
+        activeNewTabSettings,
         noopToast,
         false,
       );
@@ -1884,7 +1926,7 @@ describe("useQueryTabs", () => {
         postgresConnections,
         "conn-1",
         undefined,
-        settings,
+        activeNewTabSettings,
         noopToast,
         false,
       );

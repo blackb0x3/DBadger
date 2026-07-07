@@ -175,12 +175,12 @@ export function useAppCommandContext({
   }, [activeTabId, closeTab]);
 
   const handleRunActiveQuery = useCallback(() => {
-    if (!activeTab) {
+    if (!activeTab?.connectionId || isQueryRunning) {
       return;
     }
 
     void runQuery(activeTab.id, activeTab.query);
-  }, [activeTab, runQuery]);
+  }, [activeTab, isQueryRunning, runQuery]);
 
   const handleCancelActiveQuery = useCallback(() => {
     if (!activeTab) {
@@ -267,6 +267,7 @@ export function useAppCommandContext({
     recentProjects: settings.recentProjects,
     settings,
     isQueryRunning,
+    canRunQuery: Boolean(activeTab?.connectionId) && !isQueryRunning,
     editor: editorCommands,
     results: resultsCommands,
     toolWindows: {

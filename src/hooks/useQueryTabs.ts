@@ -70,7 +70,6 @@ export function useQueryTabs(
   const execution = useQueryExecution(
     lifecycle.workspaceTabs,
     connections,
-    activeConnectionId,
     settings,
     pushToast,
     lifecycle.setWorkspaceTabs,

@@ -21,7 +21,6 @@ import { extractErrorMessage } from "../types";
 export function useQueryExecution(
   workspaceTabs: QueryWorkspaceTab[],
   connections: ConnectionConfig[],
-  activeConnectionId: string | undefined,
   settings: AppSettings,
   pushToast: (toast: Omit<AppToast, "id">) => void,
   setWorkspaceTabs: React.Dispatch<React.SetStateAction<QueryWorkspaceTab[]>>,
@@ -36,13 +35,11 @@ export function useQueryExecution(
   const executionSequenceRef = useRef(0);
   const workspaceTabsRef = useRef(workspaceTabs);
   const connectionsRef = useRef(connections);
-  const activeConnectionIdRef = useRef(activeConnectionId);
   const settingsRef = useRef(settings);
   const variablesRef = useRef(variables);
 
   workspaceTabsRef.current = workspaceTabs;
   connectionsRef.current = connections;
-  activeConnectionIdRef.current = activeConnectionId;
   settingsRef.current = settings;
   variablesRef.current = variables;
 
@@ -60,7 +57,7 @@ export function useQueryExecution(
     const { tab } = workspaceTab;
     const settingsSnapshot = settingsRef.current;
     const connection = connectionsRef.current.find(
-      (entry) => entry.id === (tab.connectionId ?? activeConnectionIdRef.current),
+      (entry) => entry.id === tab.connectionId,
     );
 
     if (!connection) {

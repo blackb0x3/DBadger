@@ -521,16 +521,24 @@ const APP_COMMAND_DEFINITIONS: AppCommandDefinition[] = [
     id: "run.query",
     label: "Run Query",
     shortcut: "Ctrl+Enter",
-    isEnabled: (context) => Boolean(context.activeTab) && !context.isQueryRunning,
+    isEnabled: (context) => context.canRunQuery,
     run: (context) => {
+      if (!context.canRunQuery) {
+        return;
+      }
+
       context.actions.run.runActiveQuery();
     },
   },
   {
     id: "run.selectionOrQuery",
     label: "Run Selection or Current Query",
-    isEnabled: (context) => Boolean(context.activeTab) && !context.isQueryRunning,
+    isEnabled: (context) => context.canRunQuery,
     run: (context) => {
+      if (!context.canRunQuery) {
+        return;
+      }
+
       if (context.editor) {
         context.editor.runSelectionOrQuery();
         return;

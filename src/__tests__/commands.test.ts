@@ -37,6 +37,7 @@ function makeCommandContext(
     recentProjects: [],
     settings: DEFAULT_APP_SETTINGS,
     isQueryRunning: false,
+    canRunQuery: false,
     editor: null,
     results: null,
     toolWindows: {
@@ -415,6 +416,7 @@ describe("command registry", () => {
       activeTab: makeQueryTab(),
       activeTabId: "tab-1",
       tabs: [makeQueryTab()],
+      canRunQuery: true,
       editor,
       actions: {
         ...makeCommandContext().actions,
@@ -429,6 +431,64 @@ describe("command registry", () => {
 
     expect(editor.runSelectionOrQuery).toHaveBeenCalledTimes(1);
     expect(runActiveQuery).not.toHaveBeenCalled();
+  });
+
+  it("disables and ignores run commands when the active tab has no connection", async () => {
+    const editor = makeEditorBridge({
+      runSelectionOrQuery: vi.fn(),
+    });
+    const runActiveQuery = vi.fn();
+    const context = makeCommandContext({
+      activeTab: makeQueryTab(),
+      activeTabId: "tab-1",
+      tabs: [makeQueryTab()],
+      canRunQuery: false,
+      editor,
+      actions: {
+        ...makeCommandContext().actions,
+        run: {
+          runActiveQuery,
+          cancelActiveQuery: vi.fn(),
+        },
+      },
+    });
+    const menu = buildAppMenuModel(context);
+
+    expect(findMenuEntry(menu, "run.query")).toMatchObject({
+      kind: "action",
+      disabled: true,
+    });
+    expect(findMenuEntry(menu, "run.selectionOrQuery")).toMatchObject({
+      kind: "action",
+      disabled: true,
+    });
+
+    await runAppCommand("run.query", context);
+    await runAppCommand("run.selectionOrQuery", context);
+
+    expect(runActiveQuery).not.toHaveBeenCalled();
+    expect(editor.runSelectionOrQuery).not.toHaveBeenCalled();
+  });
+
+  it("enables run commands when the active tab has a connection", () => {
+    const tab = makeQueryTab({ connectionId: "conn-1" });
+    const menu = buildAppMenuModel(
+      makeCommandContext({
+        activeTab: tab,
+        activeTabId: tab.id,
+        tabs: [tab],
+        canRunQuery: true,
+      }),
+    );
+
+    expect(findMenuEntry(menu, "run.query")).toMatchObject({
+      kind: "action",
+      disabled: false,
+    });
+    expect(findMenuEntry(menu, "run.selectionOrQuery")).toMatchObject({
+      kind: "action",
+      disabled: false,
+    });
   });
 
   it("enables selection-only edit commands only when the editor has a selection", () => {

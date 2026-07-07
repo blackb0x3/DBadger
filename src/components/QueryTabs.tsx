@@ -178,6 +178,7 @@ export const QueryTabs = memo(function QueryTabs({
   const activeTabRef = useRef<QueryTab | undefined>(activeTab);
   const editorInstanceRef = useRef<editor.IStandaloneCodeEditor | null>(null);
   const onRunRef = useRef(onRun);
+  const runningRef = useRef(running);
   const renameInputRef = useRef<HTMLInputElement | null>(null);
   const viewStateCache = useRef<Map<string, editor.ICodeEditorViewState>>(new Map());
   const appliedNavigationTargetRef = useRef<string | undefined>(undefined);
@@ -189,6 +190,7 @@ export const QueryTabs = memo(function QueryTabs({
     ? `${activeTab.id}:${activeConnection?.id ?? "none"}`
     : "no-active-tab";
   const activeLanguage = getLanguageForQueryTab(activeTab, connections);
+  const canRunActiveQuery = Boolean(activeTab?.connectionId) && !running;
 
   useEffect(() => {
     activeTabRef.current = activeTab;
@@ -197,6 +199,10 @@ export const QueryTabs = memo(function QueryTabs({
   useEffect(() => {
     onRunRef.current = onRun;
   }, [onRun]);
+
+  useEffect(() => {
+    runningRef.current = running;
+  }, [running]);
 
   useEffect(() => {
     const editorInstance = editorInstanceRef.current;
@@ -290,7 +296,7 @@ export const QueryTabs = memo(function QueryTabs({
 
   const runActiveQuery = useCallback(() => {
     const tab = activeTabRef.current;
-    if (!tab) {
+    if (!tab?.connectionId || runningRef.current) {
       return;
     }
 
@@ -313,9 +319,9 @@ export const QueryTabs = memo(function QueryTabs({
         getEditor: () => editorInstanceRef.current,
         getQuery: () => activeTabRef.current?.query,
         onRun: (query) => {
-          const tabId = activeTabRef.current?.id;
-          if (tabId) {
-            onRunRef.current(tabId, query);
+          const tab = activeTabRef.current;
+          if (tab?.connectionId && !runningRef.current) {
+            onRunRef.current(tab.id, query);
           }
         },
       }),
@@ -506,7 +512,7 @@ export const QueryTabs = memo(function QueryTabs({
             <button
               type="button"
               className="db-button-primary shrink-0"
-              disabled={!activeTab || !activeTab.connectionId}
+              disabled={!canRunActiveQuery}
               onClick={handleRun}
             >
               Run query
