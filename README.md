@@ -186,6 +186,12 @@ GitHub Actions `workflow_dispatch`; tag pushes still publish GitHub Releases.
 
 ---
 
+## License
+
+DBadger is licensed under the [MIT License](LICENSE).
+
+---
+
 ## Recommended IDE setup
 
 [VS Code](https://code.visualstudio.com/) with the following extensions:
