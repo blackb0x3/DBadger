@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SnippetsToolWindow } from "../components/SnippetsToolWindow";
@@ -73,7 +73,7 @@ describe("SnippetsToolWindow", () => {
     );
   });
 
-  it("edits and deletes snippets", () => {
+  it("edits snippets", () => {
     const { props } = renderWindow();
 
     fireEvent.click(screen.getByTitle("Edit snippet"));
@@ -89,9 +89,32 @@ describe("SnippetsToolWindow", () => {
         name: "List active users",
       }),
     );
+  });
+
+  it("confirms before deleting snippets", async () => {
+    const { props } = renderWindow();
 
     fireEvent.click(screen.getByTitle("Delete snippet"));
-    expect(props.onDeleteSnippet).toHaveBeenCalledWith("app", props.appSnippets[0]);
+
+    expect(
+      screen.getByRole("dialog", { name: "Remove snippet permanently?" }),
+    ).toBeTruthy();
+    expect(screen.getByText(/Remove "List users" permanently/)).toBeTruthy();
+    expect(props.onDeleteSnippet).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(props.onDeleteSnippet).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTitle("Delete snippet"));
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+
+    await waitFor(() =>
+      expect(props.onDeleteSnippet).toHaveBeenCalledWith(
+        "app",
+        props.appSnippets[0],
+      ),
+    );
   });
 
   it("filters and groups visible snippets", () => {

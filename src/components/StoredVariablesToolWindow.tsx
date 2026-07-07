@@ -15,6 +15,7 @@ import {
   resolveActiveVariables,
 } from "../lib/variables";
 import { extractErrorMessage } from "../types";
+import { DestructiveConfirmDialog } from "./DestructiveConfirmDialog";
 import type {
   AppToast,
   DatabaseKind,
@@ -83,6 +84,9 @@ export function StoredVariablesToolWindow({
   const [defaultCreateScope, setDefaultCreateScope] =
     useState<StoredVariableScope>("session");
   const [editor, setEditor] = useState<EditorState | null>(null);
+  const [variablePendingDelete, setVariablePendingDelete] =
+    useState<StoredVariable | null>(null);
+  const [deletingVariable, setDeletingVariable] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const tabVariables = useMemo(() => activeTab?.variables ?? [], [activeTab]);
@@ -185,15 +189,23 @@ export function StoredVariablesToolWindow({
     }
   }
 
-  async function deleteVariable(variable: StoredVariable) {
+  async function confirmDeleteVariable() {
+    if (!variablePendingDelete) {
+      return;
+    }
+
+    setDeletingVariable(true);
     try {
-      await onDeleteVariable(variable);
+      await onDeleteVariable(variablePendingDelete);
     } catch (deleteError) {
       onNotify({
         tone: "error",
         title: "Could not delete variable",
         message: extractErrorMessage(deleteError),
       });
+    } finally {
+      setDeletingVariable(false);
+      setVariablePendingDelete(null);
     }
   }
 
@@ -217,7 +229,7 @@ export function StoredVariablesToolWindow({
   const createDisabled = createScope === "project" && !projectAvailable;
 
   return (
-    <section className="flex h-full min-h-0 flex-col">
+    <section className="relative flex h-full min-h-0 flex-col">
       <div className="border-b border-[color:var(--db-border-strong)] px-3 py-3">
         <div className="db-tab-strip flex-wrap">
           {VIEW_SCOPES.map((scope) => (
@@ -264,7 +276,7 @@ export function StoredVariablesToolWindow({
             variables={scopedVariables}
             onEdit={openEdit}
             onDelete={(variable) => {
-              void deleteVariable(variable);
+              setVariablePendingDelete(variable);
             }}
           />
         )}
@@ -432,6 +444,21 @@ export function StoredVariablesToolWindow({
           </div>
         </div>
       ) : null}
+
+      <DestructiveConfirmDialog
+        open={variablePendingDelete !== null}
+        title="Remove parameter permanently?"
+        message={
+          variablePendingDelete
+            ? `Remove "${variablePendingDelete.name}" permanently? This cannot be undone.`
+            : ""
+        }
+        confirming={deletingVariable}
+        onCancel={() => setVariablePendingDelete(null)}
+        onConfirm={() => {
+          void confirmDeleteVariable();
+        }}
+      />
     </section>
   );
 }

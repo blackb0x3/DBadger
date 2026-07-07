@@ -12,6 +12,7 @@ import {
   SUPPORTED_SNIPPET_DATABASE_KINDS,
   filterSnippets,
 } from "../lib/snippets";
+import { DestructiveConfirmDialog } from "./DestructiveConfirmDialog";
 import type {
   AppToast,
   DatabaseKind,
@@ -61,6 +62,11 @@ interface EditorState {
   description: string;
 }
 
+interface PendingSnippetDelete {
+  scope: SnippetScope;
+  snippet: QuerySnippet;
+}
+
 export function SnippetsToolWindow({
   appSnippets,
   projectSnippets,
@@ -82,6 +88,9 @@ export function SnippetsToolWindow({
   const [tagFilter, setTagFilter] = useState("all");
   const [defaultCreateScope, setDefaultCreateScope] = useState<SnippetScope>("app");
   const [editor, setEditor] = useState<EditorState | null>(null);
+  const [snippetPendingDelete, setSnippetPendingDelete] =
+    useState<PendingSnippetDelete | null>(null);
+  const [deletingSnippet, setDeletingSnippet] = useState(false);
   const [editorError, setEditorError] = useState<string | null>(null);
 
   const scopedSnippets = useMemo<ScopedSnippet[]>(() => [
@@ -190,15 +199,26 @@ export function SnippetsToolWindow({
     }
   }
 
-  async function deleteSnippet(scope: SnippetScope, snippet: QuerySnippet) {
+  async function confirmDeleteSnippet() {
+    if (!snippetPendingDelete) {
+      return;
+    }
+
+    setDeletingSnippet(true);
     try {
-      await onDeleteSnippet(scope, snippet);
+      await onDeleteSnippet(
+        snippetPendingDelete.scope,
+        snippetPendingDelete.snippet,
+      );
     } catch (error) {
       onNotify({
         tone: "error",
         title: "Could not delete snippet",
         message: error instanceof Error ? error.message : "Delete failed.",
       });
+    } finally {
+      setDeletingSnippet(false);
+      setSnippetPendingDelete(null);
     }
   }
 
@@ -339,7 +359,7 @@ export function SnippetsToolWindow({
                     onCreateQueryTab={() => onCreateQueryTab(entry.scope, entry.snippet)}
                     onEdit={() => openEdit(entry.scope, entry.snippet)}
                     onDelete={() => {
-                      void deleteSnippet(entry.scope, entry.snippet);
+                      setSnippetPendingDelete(entry);
                     }}
                   />
                 ))}
@@ -363,6 +383,21 @@ export function SnippetsToolWindow({
           }}
         />
       ) : null}
+
+      <DestructiveConfirmDialog
+        open={snippetPendingDelete !== null}
+        title="Remove snippet permanently?"
+        message={
+          snippetPendingDelete
+            ? `Remove "${snippetPendingDelete.snippet.name}" permanently? This cannot be undone.`
+            : ""
+        }
+        confirming={deletingSnippet}
+        onCancel={() => setSnippetPendingDelete(null)}
+        onConfirm={() => {
+          void confirmDeleteSnippet();
+        }}
+      />
     </section>
   );
 }

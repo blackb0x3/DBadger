@@ -4,6 +4,20 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { StoredVariablesToolWindow } from "../components/StoredVariablesToolWindow";
+import type { StoredVariable } from "../types";
+
+function variable(overrides?: Partial<StoredVariable>): StoredVariable {
+  return {
+    id: "variable-1",
+    name: "account_id",
+    scope: "app",
+    type: "string",
+    isSecret: false,
+    value: "acct_123",
+    updatedAt: "2026-07-03T00:00:00.000Z",
+    ...overrides,
+  } as StoredVariable;
+}
 
 function renderWindow(
   overrides?: Partial<Parameters<typeof StoredVariablesToolWindow>[0]>,
@@ -61,6 +75,31 @@ describe("StoredVariablesToolWindow", () => {
         isSecret: true,
         secretValue: "super-secret",
       }),
+    );
+  });
+
+  it("confirms before deleting variables", async () => {
+    const appVariable = variable();
+    const { props } = renderWindow({ appVariables: [appVariable] });
+
+    fireEvent.click(screen.getByRole("button", { name: "App" }));
+    fireEvent.click(screen.getByTitle("Delete variable"));
+
+    expect(
+      screen.getByRole("dialog", { name: "Remove parameter permanently?" }),
+    ).toBeTruthy();
+    expect(screen.getByText(/Remove "account_id" permanently/)).toBeTruthy();
+    expect(props.onDeleteVariable).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(props.onDeleteVariable).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTitle("Delete variable"));
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+
+    await waitFor(() =>
+      expect(props.onDeleteVariable).toHaveBeenCalledWith(appVariable),
     );
   });
 });
