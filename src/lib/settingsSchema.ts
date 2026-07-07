@@ -428,6 +428,14 @@ export const SETTINGS_TREE: SettingsTreeNode[] = [
           },
           {
             kind: "choice",
+            id: "results.output.mysql",
+            label: "MySQL / MariaDB",
+            path: "results.defaultOutputFormats.mysql",
+            control: "segmented",
+            options: outputFormatOptions(["table", "json"]),
+          },
+          {
+            kind: "choice",
             id: "results.output.azuresql",
             label: "Azure SQL",
             path: "results.defaultOutputFormats.azuresql",

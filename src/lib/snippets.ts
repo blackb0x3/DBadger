@@ -7,6 +7,7 @@ import type { DatabaseKind, QuerySnippet, SnippetLibrary } from "../types";
 export const PROJECT_SNIPPETS_FILE_NAME = ".dbadgersnippets";
 export const SUPPORTED_SNIPPET_DATABASE_KINDS: DatabaseKind[] = [
   "postgresql",
+  "mysql",
   "sqlite",
   "mongodb",
   "neo4j",

@@ -89,6 +89,7 @@ describe("settings schema", () => {
     ).toEqual({
       "results.output.postgresql": ["table", "json"],
       "results.output.sqlite": ["table", "json"],
+      "results.output.mysql": ["table", "json"],
       "results.output.azuresql": ["table", "json"],
       "results.output.mongodb": ["table", "json"],
       "results.output.neo4j": ["table", "json", "graph"],

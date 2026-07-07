@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import type { IconType } from "react-icons";
-import { SiMongodb, SiNeo4J, SiPostgresql, SiSqlite } from "react-icons/si";
+import { SiMongodb, SiMysql, SiNeo4J, SiPostgresql, SiSqlite } from "react-icons/si";
 import { VscAzure } from "react-icons/vsc";
 
 import {
@@ -18,6 +18,7 @@ interface NewQueryTabDialogProps {
 
 const databaseIcons: Record<DatabaseKind, IconType> = {
   postgresql: SiPostgresql,
+  mysql: SiMysql,
   sqlite: SiSqlite,
   mongodb: SiMongodb,
   neo4j: SiNeo4J,

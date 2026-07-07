@@ -41,6 +41,34 @@ describe("loadConnections", () => {
     expect(result[0]?.name).toBe("Test");
   });
 
+  it("normalizes MySQL SSL mode to preferred when missing", async () => {
+    mockExists.mockResolvedValue(true);
+    mockReadTextFile.mockResolvedValue(
+      JSON.stringify({
+        version: 1,
+        connections: [
+          {
+            id: "mysql-1",
+            name: "Local MySQL",
+            kind: "mysql",
+            host: "localhost",
+            port: 3306,
+            database: "app",
+            username: "root",
+            password: "secret",
+          },
+        ],
+      }),
+    );
+
+    const result = await loadConnections();
+
+    expect(result[0]).toMatchObject({
+      kind: "mysql",
+      sslMode: "preferred",
+    });
+  });
+
   it("returns empty array when version is missing", async () => {
     mockExists.mockResolvedValue(true);
     mockReadTextFile.mockResolvedValue(

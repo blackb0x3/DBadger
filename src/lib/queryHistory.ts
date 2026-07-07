@@ -38,7 +38,7 @@ const SECRET_KEY_PATTERN =
   /((?:password|passwd|pwd|token|access[_-]?token|refresh[_-]?token|secret|client[_-]?secret|private[_-]?key|api[_-]?key)\s*[:=]\s*)(`[^`]*`|'[^']*'|"[^"]*"|[^\s,;})\]]+)/gi;
 const JSON_SECRET_KEY_PATTERN =
   /((?:"(?:password|passwd|pwd|token|access[_-]?token|refresh[_-]?token|secret|client[_-]?secret|private[_-]?key|api[_-]?key)"|'(?:password|passwd|pwd|token|access[_-]?token|refresh[_-]?token|secret|client[_-]?secret|private[_-]?key|api[_-]?key)')\s*:\s*)(`[^`]*`|'[^']*'|"[^"]*"|[^\s,;})\]]+)/gi;
-const URL_PATTERN = /\b(?:[a-z][a-z0-9+.-]*:\/\/|mongodb(?:\+srv)?:\/\/|neo4j(?:\+s)?:\/\/)[^\s'"`]+/gi;
+const URL_PATTERN = /\b(?:[a-z][a-z0-9+.-]*:\/\/|mongodb(?:\+srv)?:\/\/|mysql:\/\/|mariadb:\/\/|neo4j(?:\+s)?:\/\/)[^\s'"`]+/gi;
 const SINGLE_LINE_COMMENT_PATTERN = /--.*$/gm;
 const HASH_COMMENT_PATTERN = /#.*$/gm;
 const BLOCK_COMMENT_PATTERN = /\/\*[\s\S]*?\*\//g;
@@ -277,6 +277,7 @@ function normalizeEntry(value: unknown): QueryHistoryEntry[] {
 
   const connectionKind =
     value.connectionKind === "postgresql" ||
+    value.connectionKind === "mysql" ||
     value.connectionKind === "sqlite" ||
     value.connectionKind === "mongodb" ||
     value.connectionKind === "neo4j" ||

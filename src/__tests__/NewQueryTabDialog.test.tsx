@@ -52,8 +52,9 @@ describe("NewQueryTabDialog", () => {
     expect(screen.getByRole("button", { name: /MongoDB/ })).toBeTruthy();
     expect(screen.getByText("2 saved connections")).toBeTruthy();
     expect(screen.getByText("Analytics Mongo")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /MySQL \/ MariaDB/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /SQLite/ })).toBeTruthy();
-    expect(screen.getAllByText("No saved connection")).toHaveLength(3);
+    expect(screen.getAllByText("No saved connection")).toHaveLength(4);
   });
 
   it("selecting a type calls creation with that database kind", () => {

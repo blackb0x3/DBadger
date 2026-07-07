@@ -80,6 +80,14 @@ export function redactConnectionMetadata(connection: ConnectionConfig): LogPaylo
         database: connection.database,
         ssl: connection.ssl,
       };
+    case "mysql":
+      return {
+        ...base,
+        host: connection.host,
+        port: connection.port,
+        database: connection.database,
+        sslMode: connection.sslMode,
+      };
     case "sqlite":
       return base;
     case "mongodb":
@@ -218,7 +226,7 @@ function shouldRedactKey(key: string | undefined, value: unknown) {
 }
 
 function looksLikeDatabaseUrl(value: string) {
-  return /^(mongodb(\+srv)?:\/\/|neo4j(\+s|\+ssc)?:\/\/|bolt(\+s|\+ssc)?:\/\/)/i.test(
+  return /^(mongodb(\+srv)?:\/\/|mysql:\/\/|mariadb:\/\/|neo4j(\+s|\+ssc)?:\/\/|bolt(\+s|\+ssc)?:\/\/)/i.test(
     value,
   );
 }

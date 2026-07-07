@@ -21,9 +21,9 @@ use self::sql::{invalidate_sql_pool, SqlAdapter, SqlDialect};
 pub(crate) use types::safe_connection_metadata;
 pub use types::{
     AzureSqlAuth, AzureSqlSchemaVisibility, CommandError, ConnectionConfig, ConnectionTestResult,
-    GraphResultData, GraphResultEdge, GraphResultNode, QueryExecutionResult, QueryLogEntry,
-    QueryParameterValue, QueryParameters, QueryResultSet, QueryResultSetData, ResultSummary,
-    SchemaNode, SchemaNodeKind, SqlResultColumn,
+    GraphResultData, GraphResultEdge, GraphResultNode, MySqlSslMode, QueryExecutionResult,
+    QueryLogEntry, QueryParameterValue, QueryParameters, QueryResultSet, QueryResultSetData,
+    ResultSummary, SchemaNode, SchemaNodeKind, SqlResultColumn,
 };
 
 // ---------------------------------------------------------------------------
@@ -68,6 +68,27 @@ pub fn adapter_for(connection: ConnectionConfig) -> Box<dyn DatabaseAdapter> {
                 ssl,
             },
             dialect: SqlDialect::PostgreSql,
+        }),
+        ConnectionConfig::MySql {
+            id,
+            host,
+            port,
+            database,
+            username,
+            password,
+            ssl_mode,
+            ..
+        } => Box::new(SqlAdapter {
+            id,
+            data: sql::SqlConnectionData::MySql {
+                host,
+                port,
+                database,
+                username,
+                password,
+                ssl_mode,
+            },
+            dialect: SqlDialect::MySql,
         }),
         ConnectionConfig::Sqlite { id, file_path, .. } => Box::new(SqlAdapter {
             id,

@@ -208,7 +208,7 @@ export function ConnectionManager({
                       setSelectedId("new");
                     }}
                   >
-                    {(["postgresql", "sqlite", "mongodb", "neo4j", "azuresql"] as const).map((kind) => (
+                    {(["postgresql", "mysql", "sqlite", "mongodb", "neo4j", "azuresql"] as const).map((kind) => (
                       <option key={kind} value={kind}>
                         {databaseLabel(kind)}
                       </option>

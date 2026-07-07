@@ -55,6 +55,55 @@ export function ConnectionFields({
           </div>
         </>
       );
+    case "mysql":
+      return (
+        <>
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+            <Field label="Host">
+              <input className="db-input" value={draft.host} onChange={(event) => onChange({ ...draft, host: event.currentTarget.value })} />
+            </Field>
+            <Field label="Port">
+              <input
+                className="db-input"
+                type="number"
+                value={draft.port}
+                onChange={(event) => onChange({ ...draft, port: Number(event.currentTarget.value) || 3306 })}
+              />
+            </Field>
+            <Field label="Database">
+              <input className="db-input" value={draft.database} onChange={(event) => onChange({ ...draft, database: event.currentTarget.value })} />
+            </Field>
+            <Field label="SSL mode">
+              <select
+                className="db-input"
+                value={draft.sslMode}
+                onChange={(event) =>
+                  onChange({
+                    ...draft,
+                    sslMode:
+                      event.currentTarget.value === "disabled" ||
+                      event.currentTarget.value === "required"
+                        ? event.currentTarget.value
+                        : "preferred",
+                  })
+                }
+              >
+                <option value="disabled">Disabled</option>
+                <option value="preferred">Preferred</option>
+                <option value="required">Required</option>
+              </select>
+            </Field>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <Field label="Username">
+              <input className="db-input" value={draft.username} onChange={(event) => onChange({ ...draft, username: event.currentTarget.value })} />
+            </Field>
+            <Field label="Password">
+              <input className="db-input" type="password" value={draft.password} onChange={(event) => onChange({ ...draft, password: event.currentTarget.value })} />
+            </Field>
+          </div>
+        </>
+      );
     case "sqlite":
       return (
         <Field label="SQLite file path">
@@ -236,14 +285,14 @@ export function DatabaseKindSelect({
         className="db-input"
         value={value}
         onChange={(event) => {
-          const valid: DatabaseKind[] = ["postgresql", "sqlite", "mongodb", "neo4j", "azuresql"];
+          const valid: DatabaseKind[] = ["postgresql", "mysql", "sqlite", "mongodb", "neo4j", "azuresql"];
           const kind = valid.includes(event.currentTarget.value as DatabaseKind)
             ? (event.currentTarget.value as DatabaseKind)
             : "postgresql";
           onChange(kind);
         }}
       >
-        {(["postgresql", "sqlite", "mongodb", "neo4j", "azuresql"] as DatabaseKind[]).map((kind) => (
+        {(["postgresql", "mysql", "sqlite", "mongodb", "neo4j", "azuresql"] as DatabaseKind[]).map((kind) => (
           <option key={kind} value={kind}>
             {databaseLabel(kind)}
           </option>

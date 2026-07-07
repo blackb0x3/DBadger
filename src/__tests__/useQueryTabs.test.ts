@@ -99,6 +99,7 @@ const settings: AppSettings = {
     rememberLastOutputFormat: false,
     defaultOutputFormats: {
       postgresql: "table",
+      mysql: "table",
       sqlite: "table",
       mongodb: "json",
       neo4j: "json",

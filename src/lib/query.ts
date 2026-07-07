@@ -40,6 +40,7 @@ LIMIT 25`;
 
 export const SUPPORTED_DATABASE_KINDS: DatabaseKind[] = [
   "postgresql",
+  "mysql",
   "sqlite",
   "mongodb",
   "neo4j",
@@ -265,6 +266,8 @@ export function databaseLabel(kind: DatabaseKind): string {
   switch (kind) {
     case "postgresql":
       return "PostgreSQL";
+    case "mysql":
+      return "MySQL / MariaDB";
     case "sqlite":
       return "SQLite";
     case "mongodb":

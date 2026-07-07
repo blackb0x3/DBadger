@@ -69,6 +69,7 @@ const MAX_RECENT_ITEMS = 10;
 
 const DEFAULT_RESULT_OUTPUT_FORMATS: Record<DatabaseKind, QueryResultOutputFormat> = {
   postgresql: "table",
+  mysql: "table",
   sqlite: "table",
   mongodb: "json",
   neo4j: "graph",
@@ -882,6 +883,8 @@ export function getAppSettingValue(
       return settings.results.rememberLastOutputFormat;
     case "results.defaultOutputFormats.postgresql":
       return settings.results.defaultOutputFormats.postgresql;
+    case "results.defaultOutputFormats.mysql":
+      return settings.results.defaultOutputFormats.mysql;
     case "results.defaultOutputFormats.sqlite":
       return settings.results.defaultOutputFormats.sqlite;
     case "results.defaultOutputFormats.mongodb":
@@ -1147,6 +1150,8 @@ export function setAppSettingValue(
       };
     case "results.defaultOutputFormats.postgresql":
       return withDefaultOutputFormat(settings, "postgresql", value);
+    case "results.defaultOutputFormats.mysql":
+      return withDefaultOutputFormat(settings, "mysql", value);
     case "results.defaultOutputFormats.sqlite":
       return withDefaultOutputFormat(settings, "sqlite", value);
     case "results.defaultOutputFormats.mongodb":
@@ -1671,6 +1676,10 @@ function normalizeDefaultOutputFormats(
     postgresql: normalizeResultOutputFormat(
       input.postgresql,
       DEFAULT_RESULT_OUTPUT_FORMATS.postgresql,
+    ),
+    mysql: normalizeResultOutputFormat(
+      input.mysql,
+      DEFAULT_RESULT_OUTPUT_FORMATS.mysql,
     ),
     sqlite: normalizeResultOutputFormat(
       input.sqlite,

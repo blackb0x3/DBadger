@@ -137,6 +137,17 @@ describe("logger", () => {
       password: "pw",
       database: "neo4j",
     };
+    const mysqlConnection: ConnectionConfig = {
+      id: "mysql-1",
+      name: "MySQL",
+      kind: "mysql",
+      host: "localhost",
+      port: 3306,
+      database: "app",
+      username: "root",
+      password: "pw",
+      sslMode: "preferred",
+    };
 
     expect(redactConnectionMetadata(mongoConnection)).toEqual({
       connectionId: "mongo-1",
@@ -151,6 +162,15 @@ describe("logger", () => {
       databaseKind: "neo4j",
       database: "neo4j",
       hasUri: true,
+    });
+    expect(redactConnectionMetadata(mysqlConnection)).toEqual({
+      connectionId: "mysql-1",
+      connectionName: "MySQL",
+      databaseKind: "mysql",
+      host: "localhost",
+      port: 3306,
+      database: "app",
+      sslMode: "preferred",
     });
   });
 });

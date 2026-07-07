@@ -8,6 +8,7 @@ export type JsonValue =
 
 export type DatabaseKind =
   | "postgresql"
+  | "mysql"
   | "sqlite"
   | "mongodb"
   | "neo4j"
@@ -74,6 +75,18 @@ export interface PostgreSqlConnection extends BaseConnection {
   ssl: boolean;
 }
 
+export type MySqlSslMode = "disabled" | "preferred" | "required";
+
+export interface MySqlConnection extends BaseConnection {
+  kind: "mysql";
+  host: string;
+  port: number;
+  database: string;
+  username: string;
+  password: string;
+  sslMode: MySqlSslMode;
+}
+
 export interface SqliteConnection extends BaseConnection {
   kind: "sqlite";
   filePath: string;
@@ -126,6 +139,7 @@ export type AzureSqlAuth =
 
 export type ConnectionConfig =
   | PostgreSqlConnection
+  | MySqlConnection
   | SqliteConnection
   | MongoDbConnection
   | Neo4jConnection

@@ -6,7 +6,12 @@ import {
   writeTextFile,
 } from "@tauri-apps/plugin-fs";
 
-import type { AzureSqlAuth, ConnectionConfig, StoredConnections } from "../types";
+import type {
+  AzureSqlAuth,
+  ConnectionConfig,
+  MySqlSslMode,
+  StoredConnections,
+} from "../types";
 
 const CONNECTIONS_DIR = "dbadger";
 const CONNECTIONS_FILE = `${CONNECTIONS_DIR}/connections.json`;
@@ -79,6 +84,13 @@ function isValidStoredConnections(data: unknown): data is StoredConnections {
 }
 
 function normalizeConnection(connection: ConnectionConfig): ConnectionConfig {
+  if (connection.kind === "mysql") {
+    return {
+      ...connection,
+      sslMode: normalizeMySqlSslMode(connection.sslMode),
+    };
+  }
+
   if (connection.kind !== "azuresql") {
     return connection;
   }
@@ -118,6 +130,10 @@ function normalizeConnection(connection: ConnectionConfig): ConnectionConfig {
       legacyConnection.schemaVisibility === "all" ? "all" : "dboOnly",
     auth: normalizeAzureSqlAuth(legacyConnection),
   };
+}
+
+function normalizeMySqlSslMode(value: unknown): MySqlSslMode {
+  return value === "disabled" || value === "required" ? value : "preferred";
 }
 
 function normalizeAzureSqlAuth(connection: {

@@ -128,6 +128,34 @@ describe("query variable helpers", () => {
     expect(result.query).toBe("SELECT ?1 AS id, ?1 AS parent_id, ?2 AS name");
   });
 
+  it("resolves MySQL named variables as repeated positional parameters", async () => {
+    const result = await resolveQueryVariables({
+      query: "SELECT :id AS id, :id AS parent_id, :name AS name",
+      databaseKind: "mysql",
+      appVariables: [
+        variable("id", "app", 42),
+        variable("name", "app", "Ada"),
+      ],
+      projectVariables: [],
+      tabVariables: [],
+      sessionVariables: [],
+    });
+
+    expect(result.detected).toEqual([
+      { name: "id", mode: "positional", ordinal: 1 },
+      { name: "id", mode: "positional", ordinal: 2 },
+      { name: "name", mode: "positional", ordinal: 3 },
+    ]);
+    expect(result.parameters).toEqual({
+      positional: [
+        { type: "integer", value: 42 },
+        { type: "integer", value: 42 },
+        { type: "string", value: "Ada" },
+      ],
+    });
+    expect(result.query).toBe("SELECT ? AS id, ? AS parent_id, ? AS name");
+  });
+
   it("ignores SQLite non-code named-variable-like text", () => {
     expect(
       detectQueryParameters(

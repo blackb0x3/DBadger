@@ -552,6 +552,10 @@ const PARAMETER_DIALECTS: Record<DatabaseKind, ParameterDialect> = {
     detect: detectPostgreSqlParameters,
     rewrite: rewritePostgreSqlParameters,
   },
+  mysql: {
+    detect: detectMySqlParameters,
+    rewrite: rewriteMySqlParameters,
+  },
   sqlite: {
     detect: detectSqliteParameters,
     rewrite: rewriteSqliteParameters,
@@ -635,6 +639,41 @@ function rewritePostgreSqlParameters(
   parameters: DetectedParameter[],
 ): string {
   return rewriteNamedSqlParameters(query, parameters, (index) => `$${index}`);
+}
+
+function detectMySqlParameters(query: string): DetectedParameter[] {
+  return scanNamedSqlParameterOccurrences(query)
+    .filter((occurrence) => occurrence.kind === "named")
+    .map((occurrence, index) => ({
+      name: occurrence.name,
+      mode: "positional",
+      ordinal: index + 1,
+    }));
+}
+
+function rewriteMySqlParameters(
+  query: string,
+  parameters: DetectedParameter[],
+): string {
+  if (parameters.length === 0) {
+    return query;
+  }
+
+  const occurrences = scanNamedSqlParameterOccurrences(query);
+  let rewritten = "";
+  let lastIndex = 0;
+
+  for (const occurrence of occurrences) {
+    if (occurrence.kind !== "named") {
+      continue;
+    }
+
+    rewritten += query.slice(lastIndex, occurrence.start);
+    rewritten += "?";
+    lastIndex = occurrence.end;
+  }
+
+  return rewritten + query.slice(lastIndex);
 }
 
 function detectSqliteParameters(query: string): DetectedParameter[] {

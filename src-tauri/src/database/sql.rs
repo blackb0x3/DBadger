@@ -13,12 +13,13 @@ static SQL_POOL_CACHE: std::sync::LazyLock<Mutex<HashMap<String, AnyPool>>> =
 use super::{
     build_columns, bundle_execution_result, extract_result_labels, init_sql_drivers,
     query_log_entry, sanitize_sql_identifier, schema_node, schema_node_with_meta,
-    split_sql_statements, table_result_set, DatabaseAdapter, QueryExecutionResult,
+    split_sql_statements, table_result_set, DatabaseAdapter, MySqlSslMode, QueryExecutionResult,
     QueryParameterValue, QueryParameters, SchemaNode, SchemaNodeKind, SqlResultColumn,
 };
 
 pub(crate) enum SqlDialect {
     PostgreSql,
+    MySql,
     Sqlite,
 }
 
@@ -30,6 +31,14 @@ pub(crate) enum SqlConnectionData {
         username: String,
         password: String,
         ssl: bool,
+    },
+    MySql {
+        host: String,
+        port: u16,
+        database: String,
+        username: String,
+        password: String,
+        ssl_mode: MySqlSslMode,
     },
     Sqlite {
         file_path: String,
@@ -53,6 +62,7 @@ impl DatabaseAdapter for SqlAdapter {
     async fn fetch_schema(&self, node: Option<SchemaNode>) -> Result<Vec<SchemaNode>> {
         match self.dialect {
             SqlDialect::PostgreSql => self.fetch_postgres_schema(node).await,
+            SqlDialect::MySql => self.fetch_mysql_schema(node).await,
             SqlDialect::Sqlite => self.fetch_sqlite_schema(node).await,
         }
     }
@@ -193,6 +203,7 @@ impl SqlAdapter {
     fn label(&self) -> &'static str {
         match self.dialect {
             SqlDialect::PostgreSql => "PostgreSQL",
+            SqlDialect::MySql => "MySQL / MariaDB",
             SqlDialect::Sqlite => "SQLite",
         }
     }
@@ -230,6 +241,21 @@ impl SqlAdapter {
                 port,
                 utf8_percent_encode(database_override.unwrap_or(database), NON_ALPHANUMERIC),
                 if *ssl { "require" } else { "disable" }
+            ),
+            SqlConnectionData::MySql {
+                host,
+                port,
+                database,
+                username,
+                password,
+                ssl_mode,
+            } => mysql_url(
+                host,
+                *port,
+                database_override.unwrap_or(database),
+                username,
+                password,
+                *ssl_mode,
             ),
             SqlConnectionData::Sqlite { file_path } => sqlite_url(file_path),
         };
@@ -388,6 +414,122 @@ impl SqlAdapter {
                                 object_name.clone(),
                                 name.clone(),
                             ],
+                            Some(data_type),
+                            Some(is_nullable == "YES"),
+                        ))
+                    })
+                    .collect::<Result<Vec<_>>>()
+            }
+            Some(_) => Ok(vec![]),
+        }
+    }
+
+    async fn fetch_mysql_schema(&self, node: Option<SchemaNode>) -> Result<Vec<SchemaNode>> {
+        match node {
+            None => {
+                let pool = self.connect_sql(None).await?;
+                let rows: Vec<sqlx::any::AnyRow> = sqlx::query(
+                    "SELECT schema_name AS schema_name
+                     FROM information_schema.schemata
+                     WHERE schema_name NOT IN ('information_schema', 'mysql', 'performance_schema', 'sys')
+                     ORDER BY schema_name",
+                )
+                .fetch_all(&pool)
+                .await?;
+
+                rows.into_iter()
+                    .map(|row: sqlx::any::AnyRow| {
+                        let database_name: String = row.try_get("schema_name").context(
+                            "Failed to decode 'schema_name' column from MySQL schemata.",
+                        )?;
+                        Ok(schema_node(
+                            SchemaNodeKind::Database,
+                            &database_name,
+                            vec![database_name.clone()],
+                            false,
+                        ))
+                    })
+                    .collect::<Result<Vec<_>>>()
+            }
+            Some(node) if node.kind == SchemaNodeKind::Database => {
+                let database_name = node
+                    .path
+                    .first()
+                    .context("Missing database node path for MySQL schema fetch.")?;
+                let pool = self.connect_sql(Some(database_name)).await?;
+                let rows: Vec<sqlx::any::AnyRow> = sqlx::query(
+                    "SELECT table_name AS name,
+                            CASE WHEN table_type = 'VIEW' THEN 'view' ELSE 'table' END AS kind
+                     FROM information_schema.tables
+                     WHERE table_schema = ?
+                     UNION ALL
+                     SELECT routine_name AS name,
+                            CASE WHEN routine_type = 'PROCEDURE' THEN 'procedure' ELSE 'function' END AS kind
+                     FROM information_schema.routines
+                     WHERE routine_schema = ?
+                     ORDER BY kind, name",
+                )
+                .bind(database_name)
+                .bind(database_name)
+                .fetch_all(&pool)
+                .await?;
+
+                rows.into_iter()
+                    .map(|row: sqlx::any::AnyRow| {
+                        let name: String = row
+                            .try_get("name")
+                            .context("Failed to decode 'name' column from MySQL object list.")?;
+                        let kind_str: String = row
+                            .try_get("kind")
+                            .context("Failed to decode 'kind' column from MySQL object list.")?;
+                        let kind = SchemaNodeKind::from(kind_str.as_str());
+                        let leaf = !matches!(kind, SchemaNodeKind::Table | SchemaNodeKind::View);
+                        Ok(schema_node(
+                            kind,
+                            &name,
+                            vec![database_name.clone(), name.clone()],
+                            leaf,
+                        ))
+                    })
+                    .collect::<Result<Vec<_>>>()
+            }
+            Some(node) if matches!(node.kind, SchemaNodeKind::Table | SchemaNodeKind::View) => {
+                let database_name = node
+                    .path
+                    .first()
+                    .context("Missing database name in MySQL object node path.")?;
+                let object_name = node
+                    .path
+                    .get(1)
+                    .context("Missing object name in MySQL object node path.")?;
+                let pool = self.connect_sql(Some(database_name)).await?;
+                let rows: Vec<sqlx::any::AnyRow> = sqlx::query(
+                    "SELECT column_name AS column_name,
+                            column_type AS data_type,
+                            is_nullable AS is_nullable
+                     FROM information_schema.columns
+                     WHERE table_schema = ? AND table_name = ?
+                     ORDER BY ordinal_position",
+                )
+                .bind(database_name)
+                .bind(object_name)
+                .fetch_all(&pool)
+                .await?;
+
+                rows.into_iter()
+                    .map(|row: sqlx::any::AnyRow| {
+                        let name: String = row
+                            .try_get("column_name")
+                            .context("Failed to decode 'column_name' column from MySQL columns.")?;
+                        let data_type: String = row
+                            .try_get("data_type")
+                            .context("Failed to decode 'data_type' column from MySQL columns.")?;
+                        let is_nullable: String = row
+                            .try_get("is_nullable")
+                            .context("Failed to decode 'is_nullable' column from MySQL columns.")?;
+                        Ok(column_schema_node(
+                            &name,
+                            vec![database_name.clone(), object_name.clone(), name.clone()],
                             Some(data_type),
                             Some(is_nullable == "YES"),
                         ))
@@ -649,6 +791,33 @@ fn sqlite_url(file_path: &str) -> String {
     }
 }
 
+fn mysql_url(
+    host: &str,
+    port: u16,
+    database: &str,
+    username: &str,
+    password: &str,
+    ssl_mode: MySqlSslMode,
+) -> String {
+    format!(
+        "mysql://{}:{}@{}:{}/{}?ssl-mode={}",
+        utf8_percent_encode(username, NON_ALPHANUMERIC),
+        utf8_percent_encode(password, NON_ALPHANUMERIC),
+        host,
+        port,
+        utf8_percent_encode(database, NON_ALPHANUMERIC),
+        mysql_ssl_mode_query_value(ssl_mode),
+    )
+}
+
+fn mysql_ssl_mode_query_value(ssl_mode: MySqlSslMode) -> &'static str {
+    match ssl_mode {
+        MySqlSslMode::Disabled => "DISABLED",
+        MySqlSslMode::Preferred => "PREFERRED",
+        MySqlSslMode::Required => "REQUIRED",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{build_columns, QueryResultSetData};
@@ -676,6 +845,37 @@ mod tests {
         assert_eq!(
             sqlite_url("relative/db.sqlite"),
             "sqlite:///relative/db.sqlite"
+        );
+    }
+
+    #[test]
+    fn mysql_url_encodes_credentials_database_and_ssl_mode() {
+        assert_eq!(
+            mysql_url(
+                "localhost",
+                3306,
+                "app db",
+                "user@example",
+                "p@ss/word",
+                MySqlSslMode::Required,
+            ),
+            "mysql://user%40example:p%40ss%2Fword@localhost:3306/app%20db?ssl-mode=REQUIRED",
+        );
+    }
+
+    #[test]
+    fn mysql_ssl_mode_query_values_match_sqlx_options() {
+        assert_eq!(
+            mysql_ssl_mode_query_value(MySqlSslMode::Disabled),
+            "DISABLED"
+        );
+        assert_eq!(
+            mysql_ssl_mode_query_value(MySqlSslMode::Preferred),
+            "PREFERRED"
+        );
+        assert_eq!(
+            mysql_ssl_mode_query_value(MySqlSslMode::Required),
+            "REQUIRED"
         );
     }
 

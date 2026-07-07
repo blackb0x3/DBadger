@@ -227,12 +227,16 @@ function completionDetail(node: SchemaNode): string {
 }
 
 /**
- * For connections with a specific target database (PostgreSQL, Azure SQL),
+ * For connections with a specific target database (PostgreSQL, MySQL, Azure SQL),
  * filter root-level nodes to only that database to avoid fetching schemas
  * and tables from every database on the server.
  */
 function getTargetDatabase(connection: ConnectionConfig): string | undefined {
-  if (connection.kind === "postgresql" || connection.kind === "azuresql") {
+  if (
+    connection.kind === "postgresql" ||
+    connection.kind === "mysql" ||
+    connection.kind === "azuresql"
+  ) {
     return connection.database;
   }
   return undefined;

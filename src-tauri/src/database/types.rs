@@ -21,6 +21,18 @@ pub enum ConnectionConfig {
         password: String,
         ssl: bool,
     },
+    #[serde(rename = "mysql", rename_all = "camelCase")]
+    MySql {
+        id: String,
+        name: String,
+        host: String,
+        port: u16,
+        database: String,
+        username: String,
+        password: String,
+        #[serde(default = "default_mysql_ssl_mode")]
+        ssl_mode: MySqlSslMode,
+    },
     #[serde(rename = "sqlite", rename_all = "camelCase")]
     Sqlite {
         id: String,
@@ -86,6 +98,21 @@ pub(crate) fn safe_connection_metadata(connection: &ConnectionConfig) -> SafeCon
             database: Some(database.clone()),
             auth_mode: None,
         },
+        ConnectionConfig::MySql {
+            id,
+            name,
+            host,
+            port,
+            database,
+            ..
+        } => SafeConnectionMetadata {
+            id: id.clone(),
+            name: name.clone(),
+            kind: "mysql",
+            endpoint: Some(format!("{host}:{port}")),
+            database: Some(database.clone()),
+            auth_mode: None,
+        },
         ConnectionConfig::Sqlite { id, name, .. } => SafeConnectionMetadata {
             id: id.clone(),
             name: name.clone(),
@@ -133,6 +160,19 @@ pub(crate) fn safe_connection_metadata(connection: &ConnectionConfig) -> SafeCon
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum MySqlSslMode {
+    Disabled,
+    #[default]
+    Preferred,
+    Required,
+}
+
+pub(crate) fn default_mysql_ssl_mode() -> MySqlSslMode {
+    MySqlSslMode::Preferred
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum AzureSqlSchemaVisibility {
@@ -178,7 +218,7 @@ pub(crate) fn default_azure_sql_schema_visibility() -> AzureSqlSchemaVisibility 
 mod tests {
     use super::{
         safe_connection_metadata, AzureSqlAuth, AzureSqlSchemaVisibility, ConnectionConfig,
-        QueryParameterValue, QueryParameters, SafeConnectionMetadata,
+        MySqlSslMode, QueryParameterValue, QueryParameters, SafeConnectionMetadata,
     };
     use serde_json::json;
 
@@ -234,6 +274,35 @@ mod tests {
         assert!(!rendered.contains("secret"));
         assert!(!rendered.contains("tenant"));
         assert!(!rendered.contains("client"));
+    }
+
+    #[test]
+    fn redaction_reports_mysql_endpoint_without_credentials() {
+        let metadata = safe_connection_metadata(&ConnectionConfig::MySql {
+            id: "mysql-1".to_string(),
+            name: "MySQL".to_string(),
+            host: "db.example.com".to_string(),
+            port: 3306,
+            database: "app".to_string(),
+            username: "user".to_string(),
+            password: "secret".to_string(),
+            ssl_mode: MySqlSslMode::Preferred,
+        });
+
+        assert_eq!(
+            metadata,
+            SafeConnectionMetadata {
+                id: "mysql-1".to_string(),
+                name: "MySQL".to_string(),
+                kind: "mysql",
+                endpoint: Some("db.example.com:3306".to_string()),
+                database: Some("app".to_string()),
+                auth_mode: None,
+            }
+        );
+        let rendered = format!("{metadata:?}");
+        assert!(!rendered.contains("secret"));
+        assert!(!rendered.contains("user"));
     }
 
     #[test]

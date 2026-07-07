@@ -3,7 +3,7 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 import type { editor } from "monaco-editor";
 import type { IconType } from "react-icons";
 import { LuFileCode, LuNotebookTabs, LuX } from "react-icons/lu";
-import { SiMongodb, SiNeo4J, SiPostgresql, SiSqlite } from "react-icons/si";
+import { SiMongodb, SiMysql, SiNeo4J, SiPostgresql, SiSqlite } from "react-icons/si";
 import { VscAzure } from "react-icons/vsc";
 import { useCompletionPrewarm } from "../hooks/useCompletionPrewarm";
 
@@ -60,6 +60,7 @@ interface CompletionPrewarmStatusProps {
 
 const databaseIcons: Record<DatabaseKind, IconType> = {
   postgresql: SiPostgresql,
+  mysql: SiMysql,
   sqlite: SiSqlite,
   mongodb: SiMongodb,
   neo4j: SiNeo4J,

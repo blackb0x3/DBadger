@@ -23,6 +23,18 @@ export function makeDraft(
         password: "",
         ssl: false,
       };
+    case "mysql":
+      return {
+        id,
+        name,
+        kind,
+        host: "localhost",
+        port: 3306,
+        database: "",
+        username: "root",
+        password: "",
+        sslMode: "preferred",
+      };
     case "sqlite":
       return {
         id,
@@ -89,7 +101,7 @@ export function makeAzureSqlAuth(mode: AzureSqlAuth["mode"]): AzureSqlAuth {
 }
 
 export function parseDatabaseKind(value: string): DatabaseKind {
-  const valid: DatabaseKind[] = ["postgresql", "sqlite", "mongodb", "neo4j", "azuresql"];
+  const valid: DatabaseKind[] = ["postgresql", "mysql", "sqlite", "mongodb", "neo4j", "azuresql"];
   return valid.includes(value as DatabaseKind) ? (value as DatabaseKind) : "postgresql";
 }
 
