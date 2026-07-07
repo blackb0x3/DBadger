@@ -313,11 +313,11 @@ export function AppMainLayout({
               </div>
               <button
                 type="button"
-                aria-label="Settings"
-                className="db-button-icon text-sm"
+                className="db-button-ghost text-xs"
                 onClick={onOpenSettings}
               >
                 <LuSettings aria-hidden="true" />
+                Settings
               </button>
               <button
                 type="button"
