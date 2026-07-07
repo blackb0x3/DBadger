@@ -344,8 +344,9 @@ export function StoredVariablesToolWindow({
                   </select>
                 </label>
               </div>
-              <label className="flex items-center gap-2 text-xs">
+              <label className="flex items-start gap-2 text-xs">
                 <input
+                  className="mt-0.5"
                   type="checkbox"
                   checked={editor.isSecret}
                   onChange={(event) =>
@@ -356,7 +357,15 @@ export function StoredVariablesToolWindow({
                     })
                   }
                 />
-                <span className="db-text-secondary">Store value in keychain</span>
+                <span className="grid gap-0.5">
+                  <span className="db-text-secondary">
+                    Treat as a secret on this machine
+                  </span>
+                  <span className="db-text-muted">
+                    Stores the value in the OS keychain and keeps it out of
+                    settings and project files.
+                  </span>
+                </span>
               </label>
               <label className="grid gap-1 text-xs">
                 <span className="db-text-secondary">
