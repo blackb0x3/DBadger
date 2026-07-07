@@ -5,6 +5,7 @@ import {
   invokeAllowProjectMetadataFiles,
   invokeExecuteQuery,
   invokeFetchSchema,
+  invokeSetSecretVariable,
 } from "../lib/ipc";
 import {
   resetLoggerForTests,
@@ -163,6 +164,34 @@ describe("invokeExecuteQuery IPC validation", () => {
       queryLength: 27,
       rowLimit: 50,
     });
+  });
+
+  it("logs command error codes for structured invoke failures", async () => {
+    setLoggerSink((entry) => logEntries.push(entry));
+    mockInvoke.mockRejectedValue({
+      code: "keychain",
+      message: "Secret Service is unavailable.",
+    });
+
+    await expect(
+      invokeSetSecretVariable("dbadger.variable.app.secret-1", "secret-value"),
+    ).rejects.toEqual({
+      code: "keychain",
+      message: "Secret Service is unavailable.",
+    });
+
+    expect(logEntries).toHaveLength(1);
+    expect(logEntries[0]).toMatchObject({
+      level: "warn",
+      event: "ipc.invoke.failed",
+      payload: {
+        commandName: "set_secret_variable",
+        errorName: "CommandError",
+        errorCode: "keychain",
+      },
+    });
+    expect(JSON.stringify(logEntries)).not.toContain("secret-value");
+    expect(JSON.stringify(logEntries)).not.toContain("secret-1");
   });
 
   it("rejects malformed query parameter payloads before invoke", async () => {

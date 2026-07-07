@@ -327,10 +327,28 @@ async function withInvokeLogging<T>(
     logger.warn("ipc.invoke.failed", {
       commandName,
       elapsedMs: Date.now() - startedAt,
-      errorName: error instanceof Error ? error.name : typeof error,
+      ...summarizeInvokeError(error),
     });
     throw error;
   }
+}
+
+function summarizeInvokeError(error: unknown): LogPayload {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    typeof (error as Record<string, unknown>).code === "string"
+  ) {
+    return {
+      errorName: "CommandError",
+      errorCode: (error as Record<string, string>).code,
+    };
+  }
+
+  return {
+    errorName: error instanceof Error ? error.name : typeof error,
+  };
 }
 
 function countQueryParameters(parameters: QueryParameters | undefined) {

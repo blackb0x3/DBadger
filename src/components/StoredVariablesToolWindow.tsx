@@ -14,6 +14,7 @@ import {
   parseVariableEditorValue,
   resolveActiveVariables,
 } from "../lib/variables";
+import { extractErrorMessage } from "../types";
 import type {
   AppToast,
   DatabaseKind,
@@ -180,7 +181,7 @@ export function StoredVariablesToolWindow({
       setEditor(null);
       setError(null);
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : String(saveError));
+      setError(extractErrorMessage(saveError));
     }
   }
 
@@ -191,7 +192,7 @@ export function StoredVariablesToolWindow({
       onNotify({
         tone: "error",
         title: "Could not delete variable",
-        message: deleteError instanceof Error ? deleteError.message : "Delete failed.",
+        message: extractErrorMessage(deleteError),
       });
     }
   }
@@ -207,7 +208,7 @@ export function StoredVariablesToolWindow({
       onNotify({
         tone: "error",
         title: "Could not create variables",
-        message: createError instanceof Error ? createError.message : "Create failed.",
+        message: extractErrorMessage(createError),
       });
     }
   }
