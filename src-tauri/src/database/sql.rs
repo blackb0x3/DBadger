@@ -799,10 +799,19 @@ fn mysql_url(
     password: &str,
     ssl_mode: MySqlSslMode,
 ) -> String {
+    let credentials = if password.is_empty() {
+        utf8_percent_encode(username, NON_ALPHANUMERIC).to_string()
+    } else {
+        format!(
+            "{}:{}",
+            utf8_percent_encode(username, NON_ALPHANUMERIC),
+            utf8_percent_encode(password, NON_ALPHANUMERIC),
+        )
+    };
+
     format!(
-        "mysql://{}:{}@{}:{}/{}?ssl-mode={}",
-        utf8_percent_encode(username, NON_ALPHANUMERIC),
-        utf8_percent_encode(password, NON_ALPHANUMERIC),
+        "mysql://{}@{}:{}/{}?ssl-mode={}",
+        credentials,
         host,
         port,
         utf8_percent_encode(database, NON_ALPHANUMERIC),
@@ -860,6 +869,21 @@ mod tests {
                 MySqlSslMode::Required,
             ),
             "mysql://user%40example:p%40ss%2Fword@localhost:3306/app%20db?ssl-mode=REQUIRED",
+        );
+    }
+
+    #[test]
+    fn mysql_url_omits_empty_password() {
+        assert_eq!(
+            mysql_url(
+                "mysql-rfam-public.ebi.ac.uk",
+                4497,
+                "Rfam",
+                "rfamro",
+                "",
+                MySqlSslMode::Preferred,
+            ),
+            "mysql://rfamro@mysql-rfam-public.ebi.ac.uk:4497/Rfam?ssl-mode=PREFERRED",
         );
     }
 
