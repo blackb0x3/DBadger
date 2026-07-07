@@ -63,11 +63,30 @@ export function ToolWindowFrame({
             </div>
             <button
               type="button"
-              className="db-button-ghost db-button-compact"
+              aria-label="Hide"
+              className="db-button-ghost db-button-icon"
               onPointerDown={(event) => event.stopPropagation()}
               onClick={onClose}
+              title="Hide"
             >
-              Hide
+              <svg
+                aria-hidden="true"
+                fill="none"
+                height="16"
+                style={{ flexShrink: 0 }}
+                viewBox="0 0 16 16"
+                width="16"
+              >
+                <line
+                  stroke="currentColor"
+                  strokeLinecap="round"
+                  strokeWidth="2"
+                  x1="2"
+                  x2="14"
+                  y1="8"
+                  y2="8"
+                />
+              </svg>
             </button>
           </div>
         </div>

@@ -28,7 +28,7 @@ describe("ToolWindowFrame", () => {
     expect(content?.classList.contains("overflow-y-auto")).toBe(true);
   });
 
-  it("uses the shared compact ghost button style for hiding tool windows", () => {
+  it("uses the shared icon ghost button style for hiding tool windows", () => {
     const { container } = render(
       <ToolWindowFrame
         side="left"
@@ -46,6 +46,14 @@ describe("ToolWindowFrame", () => {
     const hideButton = within(container).getByRole("button", { name: "Hide" });
 
     expect(hideButton.classList.contains("db-button-ghost")).toBe(true);
-    expect(hideButton.classList.contains("db-button-compact")).toBe(true);
+    expect(hideButton.classList.contains("db-button-icon")).toBe(true);
+    expect(hideButton.textContent).not.toContain("Hide");
+    expect(hideButton.querySelector("svg")?.getAttribute("viewBox")).toBe("0 0 16 16");
+    expect(hideButton.querySelector("svg")?.getAttribute("width")).toBe("16");
+    expect(hideButton.querySelector("svg")?.style.flexShrink).toBe("0");
+    expect(hideButton.querySelector("line")?.getAttribute("x1")).toBe("2");
+    expect(hideButton.querySelector("line")?.getAttribute("x2")).toBe("14");
+    expect(hideButton.querySelector("line")?.getAttribute("y1")).toBe("8");
+    expect(hideButton.querySelector("line")?.getAttribute("y2")).toBe("8");
   });
 });
