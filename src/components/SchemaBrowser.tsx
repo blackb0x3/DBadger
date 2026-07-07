@@ -13,6 +13,7 @@ import {
   type ConnectionConfig,
   type SchemaNode,
 } from "../types";
+import { DatabaseIconBadge } from "./DatabaseIconBadge";
 
 export interface SchemaBrowserProps {
   connections: ConnectionConfig[];
@@ -157,6 +158,10 @@ export function SchemaBrowser({
                     <span className="db-text-muted w-3 text-[11px]">
                       {rootState?.expanded ? "▾" : "▸"}
                     </span>
+                    <DatabaseIconBadge
+                      kind={connection.kind}
+                      className="db-badge inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full p-0"
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="db-text-primary truncate text-[13px] font-medium">
                         {connection.name}

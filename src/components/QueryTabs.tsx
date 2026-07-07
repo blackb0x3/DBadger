@@ -1,10 +1,7 @@
 import Editor, { type BeforeMount, type OnMount } from "@monaco-editor/react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import type { editor } from "monaco-editor";
-import type { IconType } from "react-icons";
 import { LuFileCode, LuNotebookTabs, LuPlus, LuX } from "react-icons/lu";
-import { SiMongodb, SiMysql, SiNeo4J, SiPostgresql, SiSqlite } from "react-icons/si";
-import { VscAzure } from "react-icons/vsc";
 import { useCompletionPrewarm } from "../hooks/useCompletionPrewarm";
 
 import { getMonacoThemeName } from "../lib/appearance";
@@ -16,16 +13,15 @@ import type { EditorCommandBridge } from "../lib/commands/types";
 import { configureMonaco } from "../lib/monaco";
 import { logger, redactConnectionMetadata } from "../lib/logger";
 import {
-  databaseLabel,
   getDatabaseKindForQueryTab,
   getLanguageForQueryTab,
   isFileQueryTab,
   isQueryTabDirty,
 } from "../lib/query";
+import { DatabaseIconBadge } from "./DatabaseIconBadge";
 import type {
   AppSettings,
   ConnectionConfig,
-  DatabaseKind,
   EditorNavigationTarget,
   EditorColorScheme,
   QueryTab,
@@ -56,31 +52,6 @@ interface CompletionPrewarmStatusProps {
   activeConnection?: ConnectionConfig;
   contextKey: string;
   onLoadSchema: (connection: ConnectionConfig, node?: SchemaNode) => Promise<SchemaNode[]>;
-}
-
-const databaseIcons: Record<DatabaseKind, IconType> = {
-  postgresql: SiPostgresql,
-  mysql: SiMysql,
-  sqlite: SiSqlite,
-  mongodb: SiMongodb,
-  neo4j: SiNeo4J,
-  azuresql: VscAzure,
-};
-
-function DatabaseIconBadge({ kind }: { kind: DatabaseKind }) {
-  const Icon = databaseIcons[kind];
-  const label = databaseLabel(kind);
-
-  return (
-    <span
-      className="db-badge hidden h-6 w-6 shrink-0 items-center justify-center rounded-full p-0 md:inline-flex"
-      role="img"
-      aria-label={label}
-      title={label}
-    >
-      <Icon className="h-3.5 w-3.5" aria-hidden="true" focusable="false" />
-    </span>
-  );
 }
 
 function SourceIconBadge({ kind }: { kind: QueryTab["source"]["kind"] }) {

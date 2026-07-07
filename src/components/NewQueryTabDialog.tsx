@@ -1,13 +1,11 @@
 import { useEffect } from "react";
-import type { IconType } from "react-icons";
-import { SiMongodb, SiMysql, SiNeo4J, SiPostgresql, SiSqlite } from "react-icons/si";
-import { VscAzure } from "react-icons/vsc";
 
 import {
   databaseLabel,
   SUPPORTED_DATABASE_KINDS,
 } from "../lib/query";
 import type { ConnectionConfig, DatabaseKind } from "../types";
+import { DatabaseIconBadge } from "./DatabaseIconBadge";
 
 interface NewQueryTabDialogProps {
   open: boolean;
@@ -15,15 +13,6 @@ interface NewQueryTabDialogProps {
   onSelectDatabaseKind: (kind: DatabaseKind) => void;
   onClose: () => void;
 }
-
-const databaseIcons: Record<DatabaseKind, IconType> = {
-  postgresql: SiPostgresql,
-  mysql: SiMysql,
-  sqlite: SiSqlite,
-  mongodb: SiMongodb,
-  neo4j: SiNeo4J,
-  azuresql: VscAzure,
-};
 
 export function NewQueryTabDialog({
   open,
@@ -83,7 +72,6 @@ export function NewQueryTabDialog({
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
           {SUPPORTED_DATABASE_KINDS.map((kind) => {
             const matches = connections.filter((connection) => connection.kind === kind);
-            const Icon = databaseIcons[kind];
 
             return (
               <button
@@ -92,12 +80,12 @@ export function NewQueryTabDialog({
                 className="db-choice-card flex min-h-24 items-start gap-3 rounded-lg p-4 text-left transition hover:text-[var(--db-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--db-accent)]"
                 onClick={() => onSelectDatabaseKind(kind)}
               >
-                <span
+                <DatabaseIconBadge
+                  kind={kind}
                   className="db-badge flex h-10 w-10 shrink-0 items-center justify-center rounded-full p-0"
-                  aria-hidden="true"
-                >
-                  <Icon className="h-5 w-5" focusable="false" />
-                </span>
+                  iconClassName="h-5 w-5"
+                  decorative
+                />
                 <span className="min-w-0">
                   <span className="db-text-primary block text-sm font-semibold">
                     {databaseLabel(kind)}

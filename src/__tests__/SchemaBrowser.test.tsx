@@ -40,6 +40,19 @@ describe("SchemaBrowser", () => {
     cleanup();
   });
 
+  it("renders a database kind icon for each connection row", () => {
+    render(
+      <SchemaBrowser
+        connections={[connection]}
+        activeConnectionId={connection.id}
+        onActiveConnectionChange={vi.fn()}
+        loadChildren={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("img", { name: "PostgreSQL" })).toBeTruthy();
+  });
+
   it("renders expanded schema nodes as a connector tree with field type labels", async () => {
     const loadChildren = vi.fn(
       async (_connection: ConnectionConfig, node?: SchemaNode): Promise<SchemaNode[]> => {
