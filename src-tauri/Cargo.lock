@@ -1181,6 +1181,7 @@ dependencies = [
  "tiberius",
  "tokio",
  "tokio-util",
+ "webkit2gtk",
 ]
 
 [[package]]

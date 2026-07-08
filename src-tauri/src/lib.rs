@@ -4,6 +4,7 @@ use keyring::Entry;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
+use tauri::{Manager, WebviewWindow};
 use tauri_plugin_fs::FsExt;
 use tauri_plugin_log::{Target, TargetKind};
 use tokio::task::AbortHandle;
@@ -270,6 +271,14 @@ pub fn run() {
     log::info!("dbadger backend starting");
 
     tauri::Builder::default()
+        .setup(|app| {
+            #[cfg(target_os = "linux")]
+            if let Some(main_window) = app.get_webview_window("main") {
+                disable_linux_webkit_hardware_acceleration(&main_window)?;
+            }
+
+            Ok(())
+        })
         .plugin(
             tauri_plugin_log::Builder::default()
                 .targets([
@@ -297,6 +306,17 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(target_os = "linux")]
+fn disable_linux_webkit_hardware_acceleration(webview_window: &WebviewWindow) -> tauri::Result<()> {
+    webview_window.with_webview(|webview| {
+        use webkit2gtk::{HardwareAccelerationPolicy, SettingsExt, WebViewExt};
+
+        if let Some(settings) = webview.inner().settings() {
+            settings.set_hardware_acceleration_policy(HardwareAccelerationPolicy::Never);
+        }
+    })
 }
 
 #[cfg(test)]
