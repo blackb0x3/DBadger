@@ -134,6 +134,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          key: ${{ matrix.platform }}
 
       - name: Install Linux system dependencies
         if: startsWith(matrix.platform, 'linux')
