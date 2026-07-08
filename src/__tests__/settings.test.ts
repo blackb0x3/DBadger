@@ -167,7 +167,7 @@ describe("loadAppSettings", () => {
             connectionName: "Local",
             connectionKind: "postgresql",
             query: "select 1;",
-            executedAt: "2026-07-01T00:00:00.000Z",
+            executedAt: new Date().toISOString(),
             status: "success",
             durationMs: 5,
             resultSetCount: 1,

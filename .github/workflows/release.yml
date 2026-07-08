@@ -163,8 +163,16 @@ jobs:
           $store.Close()
           Remove-Item $certPath
 
+      - name: Patch Linux AppImage GTK hook
+        if: matrix.platform == 'linux'
+        run: node scripts/patch-appimage-gtk-hook.mjs --patch-cache
+
       - name: Build Tauri application
         run: npm run tauri -- build --ci --config '{"build":{"beforeBuildCommand":""}}' -- --locked
+
+      - name: Verify Linux AppImage GTK hook
+        if: matrix.platform == 'linux'
+        run: node scripts/patch-appimage-gtk-hook.mjs --verify-appimage src-tauri/target/release/bundle/appimage/*.AppImage
 
       - name: Upload Linux artifacts
         if: matrix.platform == 'linux'
