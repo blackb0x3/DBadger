@@ -223,11 +223,15 @@ function App() {
           (current) => recordRecentFile(current, file),
           { reason: "files" },
         ),
-      onFileSaved: (file) =>
+      onFileSaved: (file) => {
         void saveSessionTransform(
           (current) => recordRecentFile(current, file),
           { reason: "files" },
-        ),
+        );
+        if (activeProject) {
+          refreshProject();
+        }
+      },
       onQueryHistoryEntry: handleQueryHistoryEntry,
       onRequestNewTab: handleRequestNewQueryTab,
     },

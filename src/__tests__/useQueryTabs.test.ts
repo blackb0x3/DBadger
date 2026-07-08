@@ -896,6 +896,7 @@ describe("useQueryTabs", () => {
     let tabs: ReturnType<typeof useQueryTabs>["tabs"] = [];
     let addTab!: ReturnType<typeof useQueryTabs>["addTab"];
     let closeTab!: ReturnType<typeof useQueryTabs>["closeTab"];
+    const onFileSaved = vi.fn();
 
     const Wrapper = () => {
       const r = useQueryTabs(
@@ -905,6 +906,7 @@ describe("useQueryTabs", () => {
         confirmSettings,
         noopToast,
         false,
+        { onFileSaved },
       );
       tabs = r.tabs;
       addTab = r.addTab;
@@ -926,6 +928,13 @@ describe("useQueryTabs", () => {
     expect(mockWriteQueryFile).toHaveBeenCalledWith(
       "/tmp/project/scratch.sql",
       "select 1;",
+    );
+    expect(onFileSaved).toHaveBeenCalledWith({
+      path: "/tmp/project/scratch.sql",
+      name: "scratch.sql",
+    });
+    expect(onFileSaved.mock.invocationCallOrder[0]).toBeGreaterThan(
+      mockWriteQueryFile.mock.invocationCallOrder[0] ?? 0,
     );
     expect(tabs).toHaveLength(0);
 
