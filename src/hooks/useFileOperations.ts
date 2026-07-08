@@ -2,6 +2,7 @@ import { useCallback, useRef } from "react";
 import { join } from "@tauri-apps/api/path";
 import { message } from "@tauri-apps/plugin-dialog";
 import {
+  getDefaultQueryFileExtensionForQueryTab,
   isFileQueryTab,
   isQueryTabDirty,
   makeFileQueryTab,
@@ -236,7 +237,7 @@ export function useFileOperations(
         : projectRootPath
           ? await join(
               projectRootPath,
-              `${sanitizeFileName(tab.title || "query")}.sql`,
+              `${sanitizeFileName(tab.title || "query")}.${getDefaultQueryFileExtensionForQueryTab(tab)}`,
             )
           : undefined;
       const selectedPath = await promptSaveQueryFile(defaultPath);

@@ -941,6 +941,189 @@ describe("useQueryTabs", () => {
     act(() => root.unmount());
   });
 
+  it("uses a JSON default extension when saving a MongoDB scratchpad", async () => {
+    let addTab!: ReturnType<typeof useQueryTabs>["addTab"];
+    let saveActiveTabAs!: ReturnType<typeof useQueryTabs>["saveActiveTabAs"];
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        NO_CONNECTIONS,
+        undefined,
+        "/tmp/project",
+        settings,
+        noopToast,
+        false,
+      );
+      addTab = r.addTab;
+      saveActiveTabAs = r.saveActiveTabAs;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+    act(() => addTab({ title: "Movie Lookup", databaseKind: "mongodb" }));
+
+    await act(async () => {
+      await saveActiveTabAs();
+    });
+
+    expect(mockPromptSaveQueryFile).toHaveBeenCalledWith(
+      "/tmp/project/Movie Lookup.json",
+    );
+
+    act(() => root.unmount());
+  });
+
+  it("uses a Cypher default extension when saving a Neo4j scratchpad", async () => {
+    let addTab!: ReturnType<typeof useQueryTabs>["addTab"];
+    let saveActiveTabAs!: ReturnType<typeof useQueryTabs>["saveActiveTabAs"];
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        NO_CONNECTIONS,
+        undefined,
+        "/tmp/project",
+        settings,
+        noopToast,
+        false,
+      );
+      addTab = r.addTab;
+      saveActiveTabAs = r.saveActiveTabAs;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+    act(() => addTab({ title: "Related Nodes", databaseKind: "neo4j" }));
+
+    await act(async () => {
+      await saveActiveTabAs();
+    });
+
+    expect(mockPromptSaveQueryFile).toHaveBeenCalledWith(
+      "/tmp/project/Related Nodes.cypher",
+    );
+
+    act(() => root.unmount());
+  });
+
+  it("keeps a SQL default extension when saving a SQL scratchpad with JSON content", async () => {
+    let addTab!: ReturnType<typeof useQueryTabs>["addTab"];
+    let saveActiveTabAs!: ReturnType<typeof useQueryTabs>["saveActiveTabAs"];
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        NO_CONNECTIONS,
+        undefined,
+        "/tmp/project",
+        settings,
+        noopToast,
+        false,
+      );
+      addTab = r.addTab;
+      saveActiveTabAs = r.saveActiveTabAs;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+    act(() =>
+      addTab({
+        title: "Orders",
+        databaseKind: "postgresql",
+        query: '{ "looks": "json" }',
+      }),
+    );
+
+    await act(async () => {
+      await saveActiveTabAs();
+    });
+
+    expect(mockPromptSaveQueryFile).toHaveBeenCalledWith("/tmp/project/Orders.sql");
+
+    act(() => root.unmount());
+  });
+
+  it("uses a JSON default extension for untyped JSON scratchpad content", async () => {
+    let addTab!: ReturnType<typeof useQueryTabs>["addTab"];
+    let saveActiveTabAs!: ReturnType<typeof useQueryTabs>["saveActiveTabAs"];
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        NO_CONNECTIONS,
+        undefined,
+        "/tmp/project",
+        settings,
+        noopToast,
+        false,
+      );
+      addTab = r.addTab;
+      saveActiveTabAs = r.saveActiveTabAs;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() =>
+      root.render(createElement(Wrapper)),
+    );
+    act(() =>
+      addTab({
+        title: "Untyped Json",
+        query: '{ "operation": "find", "filter": {} }',
+      }),
+    );
+
+    await act(async () => {
+      await saveActiveTabAs();
+    });
+
+    expect(mockPromptSaveQueryFile).toHaveBeenCalledWith(
+      "/tmp/project/Untyped Json.json",
+    );
+
+    act(() => root.unmount());
+  });
+
+  it("preserves the current path as the Save As default for file tabs", async () => {
+    mockReadQueryFile.mockResolvedValueOnce({
+      path: "/tmp/project/report.cypher",
+      name: "report.cypher",
+      query: "MATCH (n) RETURN n",
+    });
+    let openFile!: ReturnType<typeof useQueryTabs>["openFile"];
+    let saveActiveTabAs!: ReturnType<typeof useQueryTabs>["saveActiveTabAs"];
+
+    const Wrapper = () => {
+      const r = useQueryTabs(
+        NO_CONNECTIONS,
+        undefined,
+        "/tmp/project",
+        settings,
+        noopToast,
+        false,
+      );
+      openFile = r.openFile;
+      saveActiveTabAs = r.saveActiveTabAs;
+      return null;
+    };
+
+    const root = createRoot(container);
+    act(() => root.render(createElement(Wrapper)));
+
+    await act(async () => {
+      await openFile("/tmp/project/report.cypher");
+    });
+    await act(async () => {
+      await saveActiveTabAs();
+    });
+
+    expect(mockPromptSaveQueryFile).toHaveBeenCalledWith(
+      "/tmp/project/report.cypher",
+    );
+
+    act(() => root.unmount());
+  });
+
   it("closeTab closes a blank scratchpad without prompting", async () => {
     const confirmSettings: AppSettings = {
       ...settings,

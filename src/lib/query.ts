@@ -164,6 +164,22 @@ export function getDefaultQueryForQueryTab(
   return getDefaultQueryForDatabaseKind(getDatabaseKindForQueryTab(tab, connections));
 }
 
+export function getDefaultQueryFileExtensionForQueryTab(tab: QueryTab) {
+  switch (tab.databaseKind) {
+    case "mongodb":
+      return "json";
+    case "neo4j":
+      return "cypher";
+    case "postgresql":
+    case "mysql":
+    case "sqlite":
+    case "azuresql":
+      return "sql";
+    default:
+      return isJsonBlock(tab.query) ? "json" : "sql";
+  }
+}
+
 export function makeQueryTab(
   tabCount: number,
   connection?: ConnectionConfig,
@@ -281,6 +297,21 @@ export function databaseLabel(kind: DatabaseKind): string {
 
 export function isDatabaseKind(value: unknown): value is DatabaseKind {
   return SUPPORTED_DATABASE_KINDS.includes(value as DatabaseKind);
+}
+
+function isJsonBlock(query: string) {
+  const trimmed = query.trim();
+
+  if (!trimmed) {
+    return false;
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    return parsed !== null && typeof parsed === "object";
+  } catch {
+    return false;
+  }
 }
 
 function chooseMongoDatabaseNode(
