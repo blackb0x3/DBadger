@@ -20,7 +20,7 @@ permissions:
 jobs:
   validate-versions:
     name: Validate version consistency
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
         with:
@@ -66,7 +66,7 @@ jobs:
   supply-chain-checks:
     name: Supply-chain checks
     needs: validate-versions
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
 
@@ -97,7 +97,7 @@ jobs:
       matrix:
         include:
           - platform: linux
-            runs-on: ubuntu-latest
+            runs-on: ubuntu-26.04
           - platform: windows
             runs-on: windows-latest
     runs-on: ${{ matrix.runs-on }}
@@ -199,7 +199,7 @@ jobs:
     name: Create GitHub Release
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: write
     steps:
