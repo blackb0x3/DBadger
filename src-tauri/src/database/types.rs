@@ -88,7 +88,6 @@ pub(crate) fn safe_connection_metadata(connection: &ConnectionConfig) -> SafeCon
             host,
             port,
             database,
-            ssl: _,
             ..
         } => SafeConnectionMetadata {
             id: id.clone(),
