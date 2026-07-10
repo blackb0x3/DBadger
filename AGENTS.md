@@ -355,6 +355,10 @@ Use:
 npm run version:bump <new-version>
 ```
 
+This command updates the app version records, commits changed version files when
+needed, pushes `main`, creates `v<new-version>`, and pushes the tag. Do not run
+it unless the user explicitly asks to create a public release.
+
 App settings schema versions are separate from the app release version. When
 the persisted settings schema changes, update the schema semver with:
 

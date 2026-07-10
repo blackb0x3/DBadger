@@ -21,6 +21,7 @@ afterEach(async () => {
 describe("bump-version script", () => {
   it("updates only DBadger app version records in app-version mode", async () => {
     const root = await createFixtureRoot();
+    await initFixtureGit(root);
 
     await execScript(root, ["0.2.0"]);
 
@@ -51,6 +52,8 @@ describe("bump-version script", () => {
     expect(await readFixture(root, "README.md")).toContain(
       "version-0.2.0--alpha-blue",
     );
+    expect(await git(root, ["tag", "--list", "v0.2.0"])).toBe("v0.2.0");
+    expect(await git(root, ["rev-parse", "--verify", "origin/main"])).not.toBe("");
   });
 
   it("updates only settings schema records in settings-schema mode", async () => {
@@ -85,6 +88,31 @@ async function execScript(root: string, args: string[]) {
   return execFileAsync("node", [SCRIPT_PATH, "--root", root, ...args], {
     cwd: process.cwd(),
   });
+}
+
+async function git(root: string, args: string[]) {
+  const { stdout } = await execFileAsync("git", args, {
+    cwd: root,
+  });
+  return stdout.trim();
+}
+
+async function initFixtureGit(root: string) {
+  const remote = await mkdtemp(join(tmpdir(), "dbadger-version-remote-"));
+  tempRoots.push(remote);
+
+  await execFileAsync("git", ["init", "--bare", remote]);
+  await execFileAsync("git", ["init", "-b", "main"], { cwd: root });
+  await execFileAsync("git", ["config", "user.email", "dbadger@example.test"], {
+    cwd: root,
+  });
+  await execFileAsync("git", ["config", "user.name", "DBadger Test"], {
+    cwd: root,
+  });
+  await execFileAsync("git", ["remote", "add", "origin", remote], { cwd: root });
+  await execFileAsync("git", ["add", "."], { cwd: root });
+  await execFileAsync("git", ["commit", "-m", "initial"], { cwd: root });
+  await execFileAsync("git", ["push", "origin", "main"], { cwd: root });
 }
 
 async function createFixtureRoot() {

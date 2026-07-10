@@ -154,7 +154,7 @@ npm run tauri dev    # start the desktop app with hot reload
 | `cd src-tauri && cargo test`     | Rust unit tests                    |
 | `cd src-tauri && cargo fmt --check` | Rust formatting check           |
 | `cd src-tauri && cargo clippy --all-targets -- -D warnings` | Rust linting |
-| `npm run version:bump <version>` | Sync app release version records |
+| `npm run version:bump <version>` | Sync app release version records, commit, push, and tag |
 | `npm run version:bump:settings <version>` | Sync app settings schema version records |
 
 ### Project layout

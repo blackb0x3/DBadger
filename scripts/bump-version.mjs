@@ -13,6 +13,7 @@
 import { readFileSync, writeFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { execFileSync } from 'child_process';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = resolve(__dirname, '..');
@@ -103,6 +104,10 @@ See https://semver.org for the full specification.`);
 }
 
 function bumpAppVersion(root, newVersion, dryRun) {
+  const tagName = `v${newVersion}`;
+  ensureGitAvailable(root);
+  ensureTagDoesNotExist(root, tagName);
+
   const changes = [];
 
   const pkgPath = resolve(root, 'package.json');
@@ -189,7 +194,12 @@ function bumpAppVersion(root, newVersion, dryRun) {
   }
 
   writeChanges(changes, newVersion, dryRun, 'App version');
-  printReleaseNextSteps(newVersion);
+  if (dryRun) {
+    printReleaseNextSteps(newVersion);
+    return;
+  }
+
+  commitPushAndTagRelease(root, newVersion, tagName, changes);
 }
 
 function bumpSettingsSchemaVersion(root, newVersion, dryRun) {
@@ -265,10 +275,12 @@ function writeChanges(changes, newVersion, dryRun, summaryLabel) {
 
 function printReleaseNextSteps(newVersion) {
   console.log('');
-  console.log('Next steps:');
-  console.log(`  git commit -am "chore: release v${newVersion}"`);
+  console.log('Release steps:');
+  console.log(`  git add ${releaseFileList().join(' ')}`);
+  console.log(`  git commit -m "chore: release v${newVersion}"`);
+  console.log(`  git push origin HEAD:main`);
   console.log(`  git tag v${newVersion}`);
-  console.log(`  git push origin main --tags`);
+  console.log(`  git push origin v${newVersion}`);
 }
 
 function readJson(filePath) {
@@ -289,6 +301,78 @@ function writeText(filePath, content) {
   } catch (err) {
     fail(`Error writing ${filePath}: ${err.message}`);
   }
+}
+
+function ensureGitAvailable(root) {
+  try {
+    runGit(root, ['rev-parse', '--is-inside-work-tree']);
+  } catch {
+    fail('Error: app-version release mode must run inside a Git worktree.');
+  }
+}
+
+function ensureTagDoesNotExist(root, tagName) {
+  const existingTag = runGit(root, ['tag', '--list', tagName]).trim();
+  if (existingTag) {
+    fail(`Error: Git tag ${tagName} already exists.`);
+  }
+
+  const remoteTag = runGit(root, [
+    'ls-remote',
+    '--tags',
+    'origin',
+    `refs/tags/${tagName}`,
+  ]).trim();
+  if (remoteTag) {
+    fail(`Error: Git tag ${tagName} already exists on origin.`);
+  }
+}
+
+function commitPushAndTagRelease(root, newVersion, tagName, changes) {
+  const files = changes.map((change) => relativeToRoot(root, change.path));
+  runGit(root, ['add', ...files]);
+
+  const stagedChanges = runGit(root, ['diff', '--cached', '--name-only']).trim();
+  if (stagedChanges) {
+    runGit(root, ['commit', '-m', `chore: release ${tagName}`], {
+      stdio: 'inherit',
+    });
+  } else {
+    console.log('');
+    console.log('No version file changes to commit.');
+  }
+
+  runGit(root, ['push', 'origin', 'HEAD:main'], { stdio: 'inherit' });
+  runGit(root, ['tag', tagName]);
+  runGit(root, ['push', 'origin', tagName], { stdio: 'inherit' });
+
+  console.log('');
+  console.log(`Release ${tagName} pushed.`);
+}
+
+function runGit(root, args, options = {}) {
+  return execFileSync('git', args, {
+    cwd: root,
+    encoding: 'utf8',
+    stdio: options.stdio ?? ['ignore', 'pipe', 'pipe'],
+  });
+}
+
+function relativeToRoot(root, filePath) {
+  return filePath.startsWith(`${root}/`)
+    ? filePath.slice(root.length + 1)
+    : filePath;
+}
+
+function releaseFileList() {
+  return [
+    'package.json',
+    'package-lock.json',
+    'src-tauri/Cargo.toml',
+    'src-tauri/tauri.conf.json',
+    'src-tauri/Cargo.lock',
+    'README.md',
+  ];
 }
 
 function fail(message) {

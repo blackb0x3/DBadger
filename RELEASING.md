@@ -21,14 +21,16 @@ See https://semver.org for the full specification.
    cargo test --locked --manifest-path src-tauri/Cargo.toml
    ```
 
-2. **Bump the version**
+2. **Run the release version command**
 
    ```sh
    npm run version:bump <new-version>
    # e.g. npm run version:bump 0.2.0
    ```
 
-   This updates the app version records that must stay in sync:
+   This validates the target semver, updates the app version records that must
+   stay in sync, commits changed version files when needed, pushes `main`, tags
+   `v<new-version>`, and pushes the tag. The synced records are:
    `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`,
    `src-tauri/tauri.conf.json`, the DBadger package entry in
    `src-tauri/Cargo.lock` when present, and the README version badge.
@@ -41,32 +43,12 @@ See https://semver.org for the full specification.
    # e.g. npm run version:bump:settings 1.1.0
    ```
 
-3. **Commit the version bump**
-
-   ```sh
-   git commit -am "chore: release v<new-version>"
-   # e.g. git commit -am "chore: release v0.2.0"
-   ```
-
-4. **Tag the release**
-
-   ```sh
-   git tag v<new-version>
-   # e.g. git tag v0.2.0
-   ```
-
-5. **Push to GitHub**
-
-   ```sh
-   git push origin main --tags
-   ```
+3. **Monitor the release workflow**
 
    Pushing the tag triggers the `release` workflow in GitHub Actions. The same
    workflow can also be run manually with `workflow_dispatch` for a Linux and
    Windows artifact dry run; manual runs build and upload artifacts but do not
    create a GitHub Release.
-
-6. **Monitor the release workflow**
 
    Open the repository on GitHub and navigate to **Actions → Release** to
    watch the workflow progress. The workflow:
@@ -78,7 +60,7 @@ See https://semver.org for the full specification.
    - Creates a GitHub Release with auto-generated release notes and attaches
      Linux and Windows artifacts.
 
-7. **Verify the GitHub Release**
+4. **Verify the GitHub Release**
 
    Once the workflow completes, open **Releases** on GitHub and confirm:
    - The release is listed as a pre-release named `DBadger v<new-version> (Alpha)`.
