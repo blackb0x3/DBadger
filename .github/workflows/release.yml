@@ -257,12 +257,13 @@ jobs:
         shell: bash
         run: |
           TAG="${{ github.ref_name }}"
-          PREV_TAG=$(git tag --sort=-version:refname | grep -v "^${TAG}$" | head -1)
+          PREV_TAG=$(git tag --sort=-version:refname | grep -v "^${TAG}$" | head -1 || true)
           RANGE="${PREV_TAG:+${PREV_TAG}..HEAD}"
+          RANGE="${RANGE:-HEAD}"
 
-          FEATS=$(git log ${RANGE} --pretty=format:"%s" --no-merges | grep "^feat" || true)
-          FIXES=$(git log ${RANGE} --pretty=format:"%s" --no-merges | grep "^fix"  || true)
-          CHORES=$(git log ${RANGE} --pretty=format:"%s" --no-merges | grep "^chore" || true)
+          FEATS=$(git log "${RANGE}" --pretty=format:"%s" --no-merges | grep "^feat" || true)
+          FIXES=$(git log "${RANGE}" --pretty=format:"%s" --no-merges | grep "^fix"  || true)
+          CHORES=$(git log "${RANGE}" --pretty=format:"%s" --no-merges | grep "^chore" || true)
 
           > changelog.md
 
