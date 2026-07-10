@@ -205,9 +205,23 @@ export async function loadAppSettings(): Promise<AppSettings> {
     baseDir: BaseDirectory.AppConfig,
   });
   const parsed: unknown = JSON.parse(raw);
+  const storedVersion = getStoredSettingsVersion(parsed);
   const normalized = await normalizeStoredSettingsWithSplitStores(parsed);
+
+  if (shouldPersistSettingsMigration(storedVersion)) {
+    logger.info("settings.migration.start", {
+      fromVersion: storedVersion,
+      toVersion: CURRENT_SETTINGS_VERSION,
+    });
+    await writeAllSettingsStores(normalized);
+    logger.info("settings.migration.success", {
+      fromVersion: storedVersion,
+      toVersion: CURRENT_SETTINGS_VERSION,
+    });
+  }
+
   logger.info("settings.load.success", {
-    version: getStoredSettingsVersion(parsed),
+    version: storedVersion,
     debugConsoleLogging: normalized.diagnostics.debugConsoleLogging,
   });
   return normalized;
@@ -1419,18 +1433,23 @@ function normalizeStoredSettings(data: unknown): AppSettings {
   }
 
   const obj = data as Record<string, unknown>;
-  if (obj.version === CURRENT_SETTINGS_VERSION && isRecord(obj.settings)) {
-    return normalizeAppSettings(obj.settings as AppSettingsInput);
-  }
-
   if (typeof obj.version === "string") {
     const version = parseSemver(obj.version);
-    if (version && version.major > 1) {
+    const currentVersion = parseSemver(CURRENT_SETTINGS_VERSION);
+
+    if (
+      version &&
+      currentVersion &&
+      version.major > currentVersion.major
+    ) {
       throw new Error(
         `Settings schema ${obj.version} is newer than this DBadger build can read.`,
       );
     }
-    return DEFAULT_APP_SETTINGS;
+
+    if (version && isRecord(obj.settings)) {
+      return normalizeAppSettings(obj.settings as AppSettingsInput);
+    }
   }
 
   return DEFAULT_APP_SETTINGS;
@@ -1447,6 +1466,37 @@ function parseSemver(value: string) {
     minor: Number(match[2]),
     patch: Number(match[3]),
   };
+}
+
+function shouldPersistSettingsMigration(
+  storedVersion: number | string | undefined,
+): storedVersion is string {
+  if (typeof storedVersion !== "string" || storedVersion === CURRENT_SETTINGS_VERSION) {
+    return false;
+  }
+
+  const version = parseSemver(storedVersion);
+  const currentVersion = parseSemver(CURRENT_SETTINGS_VERSION);
+  return Boolean(
+    version &&
+    currentVersion &&
+    compareSemver(version, currentVersion) < 0,
+  );
+}
+
+function compareSemver(
+  left: { major: number; minor: number; patch: number },
+  right: { major: number; minor: number; patch: number },
+) {
+  if (left.major !== right.major) {
+    return left.major - right.major;
+  }
+
+  if (left.minor !== right.minor) {
+    return left.minor - right.minor;
+  }
+
+  return left.patch - right.patch;
 }
 
 function settingsSaveReasonPayload(options: AppSettingsSaveOptions | undefined) {

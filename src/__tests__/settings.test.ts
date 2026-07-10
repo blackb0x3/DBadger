@@ -52,6 +52,7 @@ const VARIABLES_FILE = "dbadger/variables.json";
 describe("loadAppSettings", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetLoggerForTests();
   });
 
   it("writes split-store defaults when settings do not exist", async () => {
@@ -216,6 +217,7 @@ describe("loadAppSettings", () => {
     expect(result.queryHistory.entries).toHaveLength(1);
     expect(result.snippets.app).toEqual([snippet]);
     expect(result.variables.app).toEqual([variable]);
+    expect(writtenPaths()).toEqual([]);
   });
 
   it("uses defaults for missing optional stores", async () => {
@@ -238,6 +240,75 @@ describe("loadAppSettings", () => {
     expect(result.queryHistory.entries).toEqual([]);
     expect(result.snippets.app).toEqual([]);
     expect(result.variables.app).toEqual([]);
+    expect(writtenPaths()).toEqual([]);
+  });
+
+  it("does not rewrite current readable settings during load", async () => {
+    mockStores({
+      [SETTINGS_FILE]: {
+        version: "1.0.0",
+        settings: {
+          editor: {
+            wordWrap: "on",
+          },
+        },
+      },
+    });
+
+    const result = await loadAppSettings();
+
+    expect(result.editor.wordWrap).toBe("on");
+    expect(writtenPaths()).toEqual([]);
+  });
+
+  it("rewrites all split stores after loading an older same-major schema", async () => {
+    const logEntries: LogEntry[] = [];
+    setLoggerSink((entry) => logEntries.push(entry));
+    mockStores({
+      [SETTINGS_FILE]: {
+        version: "0.9.0",
+        settings: {
+          editor: {
+            wordWrap: "on",
+          },
+          diagnostics: {
+            debugConsoleLogging: true,
+          },
+        },
+      },
+    });
+
+    const result = await loadAppSettings();
+
+    expect(result.editor.wordWrap).toBe("on");
+    expect(result.diagnostics.debugConsoleLogging).toBe(true);
+    expect(writtenPaths()).toEqual([
+      SETTINGS_FILE,
+      SESSION_FILE,
+      LAYOUT_FILE,
+      QUERY_HISTORY_FILE,
+      SNIPPETS_FILE,
+      VARIABLES_FILE,
+    ]);
+    expect((writtenJson(SETTINGS_FILE) as { version: string }).version).toBe("1.0.0");
+    expect(logEntries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          event: "settings.migration.start",
+          payload: expect.objectContaining({
+            fromVersion: "0.9.0",
+            toVersion: "1.0.0",
+          }),
+        }),
+        expect.objectContaining({
+          event: "settings.migration.success",
+          payload: expect.objectContaining({
+            fromVersion: "0.9.0",
+            toVersion: "1.0.0",
+          }),
+        }),
+      ]),
+    );
   });
 
   it("returns defaults when settings is not the current schema", async () => {
@@ -262,6 +333,24 @@ describe("loadAppSettings", () => {
     mockReadTextFile.mockResolvedValue("{bad-json");
 
     await expect(loadAppSettings()).rejects.toBeInstanceOf(SyntaxError);
+  });
+
+  it("throws when settings schema is from a newer unsupported major version", async () => {
+    mockStores({
+      [SETTINGS_FILE]: {
+        version: "2.0.0",
+        settings: {
+          editor: {
+            wordWrap: "on",
+          },
+        },
+      },
+    });
+
+    await expect(loadAppSettings()).rejects.toThrow(
+      "Settings schema 2.0.0 is newer than this DBadger build can read.",
+    );
+    expect(writtenPaths()).toEqual([]);
   });
 });
 

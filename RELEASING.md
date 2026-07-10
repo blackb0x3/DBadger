@@ -28,8 +28,18 @@ See https://semver.org for the full specification.
    # e.g. npm run version:bump 0.2.0
    ```
 
-   This updates the version in all three files that must stay in sync:
-   `package.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json`.
+   This updates the app version records that must stay in sync:
+   `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`,
+   `src-tauri/tauri.conf.json`, the DBadger package entry in
+   `src-tauri/Cargo.lock` when present, and the README version badge.
+
+   App settings schema versions are intentionally separate. Only bump them when
+   persisted settings shape changes:
+
+   ```sh
+   npm run version:bump:settings <new-settings-schema-version>
+   # e.g. npm run version:bump:settings 1.1.0
+   ```
 
 3. **Commit the version bump**
 
@@ -86,9 +96,11 @@ a documented macOS smoke-test path. Track that work in
 ## Code signing
 
 Linux artifacts are currently distributed as local `.deb`, `.rpm`, and
-`.AppImage` files. Windows installer signing is required before publishing a
-public alpha. To enable the current Windows signing path, add the following
-secrets to the repository
+`.AppImage` files. Windows installers may be unsigned for public alpha releases,
+but signing is required before a stable or broadly distributed full release.
+Unsigned Windows alpha installers can trigger operating-system trust prompts.
+
+To enable the current Windows signing path, add the following secrets to the repository
 (**Settings → Secrets and variables → Actions**):
 
 | Secret | Platform | Description |

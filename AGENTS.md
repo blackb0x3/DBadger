@@ -166,6 +166,11 @@ variables. Prefer the domain-specific save helpers in `src/lib/settings.ts` and
 `src/hooks/useAppSettings.ts` rather than rewriting every store for a narrow
 state change.
 
+Settings schema migrations run on app startup through `loadAppSettings()`, not
+through platform installers. When the stored settings schema semver is older
+than the current readable schema, startup load should normalize the settings and
+rewrite the split stores at the current schema version.
+
 When changing persisted settings:
 
 1. Add or update versioned normalization/migration in `src/lib/settings.ts`;
@@ -328,10 +333,9 @@ The release workflow supports two modes:
 Use manual dispatch for cross-platform artifact dry runs before any public alpha
 release. Do not create tags or publish releases unless the user explicitly asks.
 
-Release artifacts expected from a successful dry run:
+Alpha release artifacts expected from a successful dry run:
 
 - Linux: `.deb`, `.rpm`, `.AppImage`
-- macOS: `.dmg`
 - Windows: `.msi`, NSIS `.exe`
 
 ## Versioning and release boundaries
@@ -339,13 +343,23 @@ Release artifacts expected from a successful dry run:
 Version numbers must stay in sync across:
 
 - `package.json`
+- `package-lock.json`
 - `src-tauri/Cargo.toml`
 - `src-tauri/tauri.conf.json`
+- DBadger's package entry in `src-tauri/Cargo.lock` when present
+- README version badge
 
 Use:
 
 ```sh
 npm run version:bump <new-version>
+```
+
+App settings schema versions are separate from the app release version. When
+the persisted settings schema changes, update the schema semver with:
+
+```sh
+npm run version:bump:settings <new-settings-schema-version>
 ```
 
 Do not bump versions, create tags, or publish releases as part of ordinary

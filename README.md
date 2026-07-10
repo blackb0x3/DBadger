@@ -154,7 +154,8 @@ npm run tauri dev    # start the desktop app with hot reload
 | `cd src-tauri && cargo test`     | Rust unit tests                    |
 | `cd src-tauri && cargo fmt --check` | Rust formatting check           |
 | `cd src-tauri && cargo clippy --all-targets -- -D warnings` | Rust linting |
-| `npm run version:bump <version>` | Sync version across all three manifest files |
+| `npm run version:bump <version>` | Sync app release version records |
+| `npm run version:bump:settings <version>` | Sync app settings schema version records |
 
 ### Project layout
 
@@ -170,7 +171,7 @@ DBadger/
 │   │   └── lib.rs         # Tauri IPC command handlers
 │   ├── Cargo.toml
 │   └── tauri.conf.json
-├── scripts/               # Version bumping, Cargo audit, and Monaco worker checks
+├── scripts/               # Version/schema bumping, Cargo audit, and Monaco worker checks
 └── .github/workflows/
     ├── ci.yml             # Lint, build, and test on every push and pull request
     └── release.yml        # Cross-platform dry runs and GitHub Release builds
