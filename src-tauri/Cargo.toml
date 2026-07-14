@@ -45,7 +45,7 @@ tokio-util = { version = "0.7.18", features = ["compat"] }
 tauri-plugin-dialog = "2.7.1"
 tauri-plugin-persisted-scope = "2.3.7"
 tauri-plugin-log = "2"
-keyring = "=4.1.4"
+keyring = "=4.1.5"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = { version = "2.0.2", features = ["v2_16"] }
